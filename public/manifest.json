@@ -1,0 +1,24 @@
+{
+  "name": "Vicetagram · GTA VI Online",
+  "short_name": "Vicetagram",
+  "description": "Red social móvil de capturas reales de GTA VI Online con filtro Anti-IA y sistema de 6 estrellas.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ec4899",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
