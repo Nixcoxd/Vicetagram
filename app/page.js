@@ -9,6 +9,9 @@ const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const bodyFont =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
 function VerifiedBadge({ tier, username }) {
   const effectiveTier =
     (username || '').toLowerCase() === 'nixcoxd' ? 'creator' : tier || 'basic';
@@ -25,13 +28,13 @@ function VerifiedBadge({ tier, username }) {
           color: '#a16207',
           border: '1px solid #facc15',
           borderRadius: 999,
-          padding: '1px 7px',
+          padding: '1px 8px',
           fontSize: 11,
-          fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-          letterSpacing: '0.04em'
+          fontWeight: 700,
+          fontFamily: bodyFont
         }}
       >
-        ★ CREADOR ✓
+        ★ Creador ✓
       </span>
     );
   }
@@ -48,13 +51,13 @@ function VerifiedBadge({ tier, username }) {
           color: '#15803d',
           border: '1px solid #4ade80',
           borderRadius: 999,
-          padding: '1px 7px',
+          padding: '1px 8px',
           fontSize: 11,
-          fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-          letterSpacing: '0.04em'
+          fontWeight: 700,
+          fontFamily: bodyFont
         }}
       >
-        ✓ PREMIUM
+        ✓ Premium
       </span>
     );
   }
@@ -621,10 +624,10 @@ export default function VicetagramApp() {
         <div style={styles.introLogoBox}>
           <div style={styles.introV}>V</div>
         </div>
-        <h1 style={styles.introTitle}>VICETAGRAM</h1>
-        <p style={styles.introSub}>GTA VI ONLINE · SOCIAL CAPTURE NETWORK</p>
+        <h1 style={styles.introTitle}>Vicetagram</h1>
+        <p style={styles.introSub}>GTA VI Online · Social Capture Network</p>
         <button onClick={() => setStage('auth')} style={styles.introSkipBtn}>
-          ENTRAR
+          Entrar
         </button>
       </div>
     );
@@ -636,8 +639,8 @@ export default function VicetagramApp() {
         <div style={styles.phoneFrame}>
           <div style={styles.authContainer}>
             <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <div style={styles.gtaviLogoLarge}>VICETAGRAM</div>
-              <div style={{ fontSize: 13, color: '#525252' }}>
+              <div style={styles.gtaviLogoLarge}>Vicetagram</div>
+              <div style={{ fontSize: 13, color: '#525252', marginTop: 4 }}>
                 Capturas reales · Filtro Anti-IA · Seguridad 2FA
               </div>
             </div>
@@ -658,7 +661,7 @@ export default function VicetagramApp() {
                     color: authMode === 'register' ? '#000000' : '#737373'
                   }}
                 >
-                  CREAR CUENTA
+                  Crear cuenta
                 </button>
                 <button
                   type="button"
@@ -674,7 +677,7 @@ export default function VicetagramApp() {
                     color: authMode === 'login' ? '#000000' : '#737373'
                   }}
                 >
-                  INICIAR SESIÓN
+                  Iniciar sesión
                 </button>
               </div>
             )}
@@ -684,31 +687,37 @@ export default function VicetagramApp() {
 
             {authMode === 'register' && (
               <form onSubmit={handleRegisterSubmit} style={styles.authForm}>
-                <label style={styles.label}>ID DE JUGADOR (SERÁ EL NOMBRE DE TU PERFIL) *</label>
+                <label style={styles.label}>ID de jugador (será el nombre de tu perfil) *</label>
                 <input
                   type="text"
                   required
-                  placeholder="Ej: Nixcoxd o Lucia_VC"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="Ej: nixcoxd o lucia_vc"
                   value={regId}
                   onChange={(e) => setRegId(e.target.value)}
                   style={styles.input}
                 />
 
-                <label style={styles.label}>CORREO ELECTRÓNICO (PARA VERIFICAR CUENTA Y 2FA) *</label>
+                <label style={styles.label}>Correo electrónico (para verificar cuenta y 2FA) *</label>
                 <input
                   type="email"
                   required
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   placeholder="tu_correo@ejemplo.com"
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   style={styles.input}
                 />
 
-                <label style={styles.label}>CONTRASEÑA SEGURA *</label>
+                <label style={styles.label}>Contraseña segura *</label>
                 <input
                   type="password"
                   required
-                  placeholder="Mínimo 8 caracteres, 1 Mayúscula y 1 Número"
+                  autoCapitalize="none"
+                  placeholder="Mínimo 8 caracteres, 1 mayúscula y 1 número"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
                   style={styles.input}
@@ -719,14 +728,14 @@ export default function VicetagramApp() {
                     {hasMinLen ? '✓' : '○'} 8+ letras
                   </span>
                   <span style={{ color: hasUpper ? '#15803d' : '#737373' }}>
-                    {hasUpper ? '✓' : '○'} 1 Mayúscula
+                    {hasUpper ? '✓' : '○'} 1 mayúscula
                   </span>
                   <span style={{ color: hasNumber ? '#15803d' : '#737373' }}>
-                    {hasNumber ? '✓' : '○'} 1 Número
+                    {hasNumber ? '✓' : '○'} 1 número
                   </span>
                 </div>
 
-                <label style={styles.label}>TIPO DE CUENTA INICIAL</label>
+                <label style={styles.label}>Tipo de cuenta inicial</label>
                 <select
                   value={regTier}
                   onChange={(e) => setRegTier(e.target.value)}
@@ -737,27 +746,30 @@ export default function VicetagramApp() {
                 </select>
 
                 <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'CREANDO CUENTA...' : 'REGISTRAR Y ENVIAR CÓDIGO 2FA'}
+                  {authLoading ? 'Creando cuenta...' : 'Registrar y enviar código 2FA'}
                 </button>
               </form>
             )}
 
             {authMode === 'login' && (
               <form onSubmit={handleLoginSubmit} style={styles.authForm}>
-                <label style={styles.label}>TU ID O CORREO ELECTRÓNICO</label>
+                <label style={styles.label}>Tu ID o correo electrónico</label>
                 <input
                   type="text"
                   required
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   placeholder="Tu ID de perfil o correo"
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   style={styles.input}
                 />
 
-                <label style={styles.label}>CONTRASEÑA</label>
+                <label style={styles.label}>Contraseña</label>
                 <input
                   type="password"
                   required
+                  autoCapitalize="none"
                   placeholder="••••••••"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
@@ -765,14 +777,14 @@ export default function VicetagramApp() {
                 />
 
                 <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'VALIDANDO...' : 'CONTINUAR A VERIFICACIÓN 2FA'}
+                  {authLoading ? 'Validando...' : 'Continuar a verificación 2FA'}
                 </button>
               </form>
             )}
 
             {authMode === '2fa' && (
               <form onSubmit={handleVerify2FASubmit} style={styles.authForm}>
-                <h3 style={styles.gtaviSectionTitle}>VERIFICACIÓN EN 2 PASOS</h3>
+                <h3 style={styles.gtaviSectionTitle}>Verificación en 2 pasos</h3>
                 <p style={{ fontSize: 13, color: '#333', margin: 0 }}>
                   Ingresa el código de 6 dígitos enviado a <strong>{pendingEmail}</strong> para
                   activar el perfil <strong>@{pendingUser}</strong>.
@@ -795,7 +807,7 @@ export default function VicetagramApp() {
                 />
 
                 <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'VERIFICANDO...' : 'VERIFICAR Y ENTRAR A VICETAGRAM'}
+                  {authLoading ? 'Verificando...' : 'Verificar y entrar a Vicetagram'}
                 </button>
 
                 <button
@@ -803,7 +815,7 @@ export default function VicetagramApp() {
                   onClick={() => setAuthMode('login')}
                   style={styles.outlineBtn}
                 >
-                  VOLVER
+                  Volver
                 </button>
               </form>
             )}
@@ -863,15 +875,15 @@ export default function VicetagramApp() {
                 ←
               </button>
             ) : null}
-            <span style={styles.gtaviLogo}>VICETAGRAM</span>
+            <span style={styles.gtaviLogo}>Vicetagram</span>
             <VerifiedBadge tier={currentProfile.account_tier} username={currentProfile.username} />
           </div>
-          <span style={styles.badge}>GTA VI ONLINE</span>
+          <span style={styles.badge}>GTA VI Online</span>
         </header>
 
         {isPunished && (
           <div style={styles.punishBanner}>
-            <strong style={styles.gtaviSub}>6 ESTRELLAS · CASTIGO ACTIVO PARA TODOS (1 MES)</strong>
+            <strong style={styles.gtaviSub}>6 estrellas · castigo activo para todos (1 mes)</strong>
             <div style={{ fontSize: 12, marginTop: 2 }}>
               Bloqueado hasta {new Date(currentProfile.blocked_until).toLocaleDateString()}. Solo
               puedes dar Me gusta.
@@ -928,7 +940,7 @@ export default function VicetagramApp() {
 
               {posts.length === 0 ? (
                 <div style={styles.emptyCard}>
-                  <div style={styles.gtaviCardTitle}>SIN CAPTURAS EN VICE CITY</div>
+                  <div style={styles.gtaviCardTitle}>Sin capturas en Vice City</div>
                   <p style={{ margin: '6px 0 0', fontSize: 13 }}>
                     Toca <strong>⊕</strong> abajo para publicar tu primera captura real de GTA VI
                     Online.
@@ -940,12 +952,12 @@ export default function VicetagramApp() {
                   return (
                     <article key={post.id} style={styles.card}>
                       {post.reposted_by && (
-                        <div style={styles.repostTag}>↻ REPOSTEADO POR {post.reposted_by}</div>
+                        <div style={styles.repostTag}>↻ Reposteado por {post.reposted_by}</div>
                       )}
 
                       <div style={styles.cardHeader}>
                         <div style={styles.avatarSmall}>
-                          {(post.username || 'V')[0].toUpperCase()}
+                          {(post.username || 'v')[0].toLowerCase()}
                         </div>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -955,7 +967,7 @@ export default function VicetagramApp() {
                               username={post.username}
                             />
                           </div>
-                          <div style={styles.verifiedTag}>✓ CAPTURA GTA VI VERIFICADA</div>
+                          <div style={styles.verifiedTag}>✓ Captura GTA VI verificada</div>
                         </div>
                       </div>
 
@@ -970,7 +982,7 @@ export default function VicetagramApp() {
                           </button>
                           {!isPunished && (
                             <button onClick={() => handleRepost(post)} style={styles.repostBtn}>
-                              ↻ REPOSTEAR
+                              ↻ Repostear
                             </button>
                           )}
                         </div>
@@ -997,6 +1009,7 @@ export default function VicetagramApp() {
                             <div style={styles.commentForm}>
                               <input
                                 type="text"
+                                autoCapitalize="none"
                                 placeholder="Añade un comentario..."
                                 value={commentInputs[post.id] || ''}
                                 onChange={(e) =>
@@ -1011,7 +1024,7 @@ export default function VicetagramApp() {
                                 onClick={() => handleAddComment(post.id)}
                                 style={styles.commentSend}
                               >
-                                ENVIAR
+                                Enviar
                               </button>
                             </div>
                           ) : (
@@ -1030,9 +1043,10 @@ export default function VicetagramApp() {
 
           {tab === 'search' && (
             <div style={styles.card}>
-              <h2 style={styles.gtaviSectionTitle}>BUSCAR JUGADORES Y AMIGOS</h2>
+              <h2 style={styles.gtaviSectionTitle}>Buscar jugadores y amigos</h2>
               <input
                 type="text"
+                autoCapitalize="none"
                 placeholder="Buscar ID de jugador..."
                 value={targetUser}
                 onChange={(e) => setTargetUser(e.target.value)}
@@ -1045,14 +1059,14 @@ export default function VicetagramApp() {
                   onClick={() => handleSendFriendRequest(targetUser)}
                   style={{ ...styles.primaryBtn, width: '100%', marginBottom: 14 }}
                 >
-                  SEGUIR / ENVIAR AMISTAD A {targetUser}
+                  Seguir / enviar amistad a {targetUser || 'jugador'}
                 </button>
               )}
 
               {incomingPending.length > 0 && (
                 <div style={styles.pendingBox}>
                   <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>
-                    SOLICITUDES DE AMISTAD PENDIENTES:
+                    Solicitudes de amistad pendientes:
                   </div>
                   {incomingPending.map((req) => (
                     <div key={req.id} style={styles.pendingRow}>
@@ -1063,14 +1077,14 @@ export default function VicetagramApp() {
                           onClick={() => handleRespondRequest(req.id, 'accepted')}
                           style={styles.acceptBtn}
                         >
-                          ACEPTAR
+                          Aceptar
                         </button>
                         <button
                           type="button"
                           onClick={() => handleRespondRequest(req.id, 'rejected')}
                           style={styles.rejectBtn}
                         >
-                          RECHAZAR
+                          Rechazar
                         </button>
                       </div>
                     </div>
@@ -1081,7 +1095,7 @@ export default function VicetagramApp() {
               {registeredUsersList.map((person) => (
                 <div key={person.username} style={styles.userRow}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={styles.avatarSmall}>{person.username[0].toUpperCase()}</div>
+                    <div style={styles.avatarSmall}>{person.username[0].toLowerCase()}</div>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <strong style={{ fontSize: 14 }}>{person.username}</strong>
@@ -1098,7 +1112,7 @@ export default function VicetagramApp() {
                     }}
                     style={styles.outlineBtn}
                   >
-                    MENSAJE
+                    Mensaje
                   </button>
                 </div>
               ))}
@@ -1108,7 +1122,7 @@ export default function VicetagramApp() {
           {tab === 'upload' && (
             <div>
               <div style={styles.card}>
-                <h2 style={styles.gtaviSectionTitle}>SUBIR CAPTURA DE GTA VI</h2>
+                <h2 style={styles.gtaviSectionTitle}>Subir captura de GTA VI</h2>
                 <p style={styles.subText}>
                   Publicando como <strong>{currentProfile.username}</strong>. El castigo de 6
                   estrellas aplica para todos por igual.
@@ -1123,7 +1137,7 @@ export default function VicetagramApp() {
                     onSubmit={handlePublishPost}
                     style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
                   >
-                    <label style={styles.label}>CAPTURA (PNG, JPG, WEBP)</label>
+                    <label style={styles.label}>Captura (PNG, JPG, WEBP)</label>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -1137,16 +1151,18 @@ export default function VicetagramApp() {
 
                     {previewUrl && <img src={previewUrl} alt="Preview" style={styles.previewImg} />}
 
-                    <label style={styles.label}>DESCRIPCIÓN</label>
+                    <label style={styles.label}>Descripción</label>
                     <textarea
                       rows={2}
+                      autoCapitalize="none"
+                      placeholder="Escribe en minúsculas o como prefieras..."
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
                       style={styles.input}
                     />
 
                     <button type="submit" disabled={loading} style={styles.primaryBtn}>
-                      {loading ? 'VERIFICANDO...' : 'VERIFICAR Y PUBLICAR'}
+                      {loading ? 'Verificando...' : 'Verificar y publicar'}
                     </button>
                   </form>
                 )}
@@ -1154,7 +1170,7 @@ export default function VicetagramApp() {
 
               {!isPunished && (
                 <div style={styles.card}>
-                  <h3 style={styles.gtaviSectionTitle}>PUBLICAR HISTORIA</h3>
+                  <h3 style={styles.gtaviSectionTitle}>Publicar historia</h3>
                   <form
                     onSubmit={handlePublishStory}
                     style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
@@ -1167,13 +1183,14 @@ export default function VicetagramApp() {
                     />
                     <input
                       type="text"
+                      autoCapitalize="none"
                       placeholder="Texto de historia..."
                       value={storyCaption}
                       onChange={(e) => setStoryCaption(e.target.value)}
                       style={styles.input}
                     />
                     <button type="submit" style={styles.outlineBtn}>
-                      SUBIR HISTORIA
+                      Subir historia
                     </button>
                   </form>
                 </div>
@@ -1183,10 +1200,11 @@ export default function VicetagramApp() {
 
           {tab === 'messages' && (
             <div style={styles.card}>
-              <h2 style={styles.gtaviSectionTitle}>MENSAJES DIRECTOS</h2>
-              <label style={styles.label}>ID DEL DESTINATARIO</label>
+              <h2 style={styles.gtaviSectionTitle}>Mensajes directos</h2>
+              <label style={styles.label}>ID del destinatario</label>
               <input
                 type="text"
+                autoCapitalize="none"
                 placeholder="Escribe el ID del jugador..."
                 value={targetUser}
                 onChange={(e) => setTargetUser(e.target.value)}
@@ -1221,13 +1239,14 @@ export default function VicetagramApp() {
                 <form onSubmit={handleSendMessage} style={styles.commentForm}>
                   <input
                     type="text"
-                    placeholder={`Escribe a ${targetUser}...`}
+                    autoCapitalize="none"
+                    placeholder={`Escribe a ${targetUser || 'jugador'}...`}
                     value={chatText}
                     onChange={(e) => setChatText(e.target.value)}
                     style={styles.commentInput}
                   />
                   <button type="submit" style={styles.commentSend}>
-                    ENVIAR
+                    Enviar
                   </button>
                 </form>
               ) : (
@@ -1258,7 +1277,7 @@ export default function VicetagramApp() {
                   <img src={currentProfile.avatar_url} alt="Perfil" style={styles.igAvatar} />
                 ) : (
                   <div style={styles.igAvatarPlaceholder}>
-                    {(currentProfile.username || 'V')[0].toUpperCase()}
+                    {(currentProfile.username || 'v')[0].toLowerCase()}
                   </div>
                 )}
               </div>
@@ -1300,17 +1319,17 @@ export default function VicetagramApp() {
                     onClick={() => setEditingProfile((prev) => !prev)}
                     style={styles.igBlueBtn}
                   >
-                    EDITAR PERFIL / PLAN
+                    Editar perfil / plan
                   </button>
                 )}
                 <button type="button" onClick={handleLogout} style={styles.igGrayBtn}>
-                  CERRAR SESIÓN
+                  Cerrar sesión
                 </button>
               </div>
 
               <div style={styles.starsCard}>
                 <div style={styles.starsHeader}>
-                  <span>COMPORTAMIENTO (6 ESTRELLAS · PARA TODOS)</span>
+                  <span>Comportamiento (6 estrellas · para todos)</span>
                   <span
                     style={{
                       fontWeight: 700,
@@ -1318,8 +1337,8 @@ export default function VicetagramApp() {
                     }}
                   >
                     {currentProfile.stars >= 6
-                      ? '6ª ESTRELLA: CASTIGO 1 MES'
-                      : `${currentProfile.stars || 0} DE 5 ADVERTENCIAS`}
+                      ? '6ª estrella: castigo 1 mes'
+                      : `${currentProfile.stars || 0} de 5 advertencias`}
                   </span>
                 </div>
                 <div style={styles.starsRow}>
@@ -1344,7 +1363,7 @@ export default function VicetagramApp() {
 
               {editingProfile && !isPunished && (
                 <div style={styles.editPanel}>
-                  <label style={styles.label}>ID DE PERFIL (BLOQUEADO)</label>
+                  <label style={styles.label}>ID de perfil (bloqueado)</label>
                   <input
                     type="text"
                     disabled
@@ -1352,7 +1371,7 @@ export default function VicetagramApp() {
                     style={{ ...styles.input, backgroundColor: '#e4e4e7', color: '#525252' }}
                   />
 
-                  <label style={styles.label}>FOTO DE PERFIL</label>
+                  <label style={styles.label}>Foto de perfil</label>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
@@ -1360,23 +1379,25 @@ export default function VicetagramApp() {
                     style={styles.input}
                   />
 
-                  <label style={styles.label}>BIOGRAFÍA</label>
+                  <label style={styles.label}>Biografía</label>
                   <textarea
                     rows={2}
+                    autoCapitalize="none"
                     value={bioInput}
                     onChange={(e) => setBioInput(e.target.value)}
                     style={styles.input}
                   />
 
-                  <label style={styles.label}>ENLACE</label>
+                  <label style={styles.label}>Enlace</label>
                   <input
                     type="text"
+                    autoCapitalize="none"
                     value={websiteInput}
                     onChange={(e) => setWebsiteInput(e.target.value)}
                     style={styles.input}
                   />
 
-                  <label style={styles.label}>CONFIGURACIÓN DE CUENTA</label>
+                  <label style={styles.label}>Configuración de cuenta</label>
                   {currentProfile.username.toLowerCase() === 'nixcoxd' ? (
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#a16207' }}>
                       Cuenta Creador Oficial (Insignia Dorada activa)
@@ -1393,7 +1414,7 @@ export default function VicetagramApp() {
                   )}
 
                   <button type="button" onClick={handleSaveProfile} style={styles.igBlueBtn}>
-                    GUARDAR CAMBIOS
+                    Guardar cambios
                   </button>
                 </div>
               )}
@@ -1409,7 +1430,7 @@ export default function VicetagramApp() {
                     color: profileSubTab === 'grid' ? '#000000' : '#737373'
                   }}
                 >
-                  GRID ({userOwnPosts.length})
+                  Grid ({userOwnPosts.length})
                 </button>
                 <button
                   type="button"
@@ -1421,7 +1442,7 @@ export default function VicetagramApp() {
                     color: profileSubTab === 'reposts' ? '#000000' : '#737373'
                   }}
                 >
-                  REPOSTEOS ({userReposts.length})
+                  Repost ({userReposts.length})
                 </button>
               </div>
 
@@ -1476,6 +1497,7 @@ export default function VicetagramApp() {
 
               <input
                 type="text"
+                autoCapitalize="none"
                 placeholder="Buscar jugador..."
                 value={networkSearch}
                 onChange={(e) => setNetworkSearch(e.target.value)}
@@ -1493,14 +1515,14 @@ export default function VicetagramApp() {
                           onClick={() => handleRespondRequest(req.id, 'accepted')}
                           style={styles.acceptBtn}
                         >
-                          ACEPTAR
+                          Aceptar
                         </button>
                         <button
                           type="button"
                           onClick={() => handleRespondRequest(req.id, 'rejected')}
                           style={styles.rejectBtn}
                         >
-                          RECHAZAR
+                          Rechazar
                         </button>
                       </div>
                     )}
@@ -1516,7 +1538,7 @@ export default function VicetagramApp() {
                 return (
                   <div key={conn.id} style={styles.userRow}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={styles.avatarSmall}>{otherName[0].toUpperCase()}</div>
+                      <div style={styles.avatarSmall}>{otherName[0].toLowerCase()}</div>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <strong style={{ fontSize: 14 }}>{otherName}</strong>
@@ -1591,7 +1613,8 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    textAlign: 'center'
+    textAlign: 'center',
+    fontFamily: bodyFont
   },
   introLogoBox: {
     width: 96,
@@ -1605,16 +1628,18 @@ const styles = {
     backgroundColor: '#ffffff'
   },
   introV: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 900,
     fontSize: 56,
     background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
     WebkitBackgroundClip: 'text',
     WebkitTextFillColor: 'transparent'
   },
   introTitle: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 38,
-    letterSpacing: '0.06em',
+    fontFamily: bodyFont,
+    fontWeight: 800,
+    fontSize: 36,
+    letterSpacing: '-0.02em',
     margin: 0,
     background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
     WebkitBackgroundClip: 'text',
@@ -1622,29 +1647,31 @@ const styles = {
   },
   introSub: {
     fontSize: 13,
-    letterSpacing: '0.12em',
     color: '#525252',
-    marginTop: 6
+    marginTop: 6,
+    fontFamily: bodyFont
   },
   introSkipBtn: {
     marginTop: 22,
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.06em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
     padding: '10px 26px',
     borderRadius: 6,
     border: 'none',
     backgroundColor: '#000000',
     color: '#ffffff',
-    fontSize: 15,
+    fontSize: 14,
     cursor: 'pointer'
   },
   authContainer: {
-    padding: '28px 18px'
+    padding: '28px 18px',
+    fontFamily: bodyFont
   },
   gtaviLogoLarge: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 900,
     fontSize: 34,
-    letterSpacing: '0.05em',
+    letterSpacing: '-0.02em',
     background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
     WebkitBackgroundClip: 'text',
     WebkitTextFillColor: 'transparent'
@@ -1656,12 +1683,12 @@ const styles = {
   },
   authTabBtn: {
     flex: 1,
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.04em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
     background: 'none',
     border: 'none',
     padding: '10px 0',
-    fontSize: 15,
+    fontSize: 14,
     cursor: 'pointer'
   },
   authForm: {
@@ -1680,7 +1707,8 @@ const styles = {
     backgroundColor: '#f4f4f5',
     display: 'flex',
     justifyContent: 'center',
-    color: '#000000'
+    color: '#000000',
+    fontFamily: bodyFont
   },
   phoneFrame: {
     width: '100%',
@@ -1690,7 +1718,8 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     borderLeft: '1px solid #e4e4e7',
-    borderRight: '1px solid #e4e4e7'
+    borderRight: '1px solid #e4e4e7',
+    fontFamily: bodyFont
   },
   header: {
     position: 'sticky',
@@ -1704,28 +1733,29 @@ const styles = {
     alignItems: 'center'
   },
   gtaviLogo: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 25,
-    letterSpacing: '0.04em',
+    fontFamily: bodyFont,
+    fontWeight: 900,
+    fontSize: 24,
+    letterSpacing: '-0.02em',
     background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
     WebkitBackgroundClip: 'text',
     WebkitTextFillColor: 'transparent'
   },
   gtaviSub: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.03em'
+    fontFamily: bodyFont,
+    fontWeight: 700
   },
   gtaviSectionTitle: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 20,
-    letterSpacing: '0.03em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
+    fontSize: 18,
     margin: '0 0 8px',
     color: '#000000'
   },
   gtaviCardTitle: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 18,
-    letterSpacing: '0.03em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
+    fontSize: 17,
     color: '#000000'
   },
   backBtn: {
@@ -1738,10 +1768,10 @@ const styles = {
     padding: 0
   },
   badge: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     fontSize: 12,
-    letterSpacing: '0.04em',
-    padding: '4px 8px',
+    padding: '4px 9px',
     borderRadius: 999,
     backgroundColor: '#fdf2f8',
     color: '#db2777',
@@ -1839,9 +1869,9 @@ const styles = {
     padding: 14
   },
   repostTag: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     fontSize: 12,
-    letterSpacing: '0.03em',
     color: '#0284c7',
     marginBottom: 6
   },
@@ -1862,21 +1892,22 @@ const styles = {
     borderRadius: '50%',
     background: 'linear-gradient(135deg, #ec4899, #06b6d4)',
     color: '#ffffff',
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 18,
+    fontFamily: bodyFont,
+    fontWeight: 700,
+    fontSize: 17,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center'
   },
   postUser: {
     fontWeight: 700,
-    fontSize: 15,
+    fontSize: 14,
     color: '#000000'
   },
   verifiedTag: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     fontSize: 11,
-    letterSpacing: '0.03em',
     color: '#0284c7'
   },
   postImg: {
@@ -1906,8 +1937,8 @@ const styles = {
     cursor: 'pointer'
   },
   repostBtn: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.03em',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     backgroundColor: '#f4f4f5',
     color: '#000000',
     border: '1px solid #d4d4d8',
@@ -1944,11 +1975,12 @@ const styles = {
     border: '1px solid #d4d4d8',
     fontSize: 14,
     color: '#000000',
-    backgroundColor: '#ffffff'
+    backgroundColor: '#ffffff',
+    fontFamily: bodyFont
   },
   commentSend: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.04em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
     padding: '7px 14px',
     borderRadius: 6,
     border: 'none',
@@ -1967,9 +1999,9 @@ const styles = {
     color: '#27272a'
   },
   label: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     fontSize: 13,
-    letterSpacing: '0.03em',
     color: '#000000'
   },
   input: {
@@ -1978,7 +2010,8 @@ const styles = {
     border: '1px solid #d4d4d8',
     fontSize: 14,
     backgroundColor: '#ffffff',
-    color: '#000000'
+    color: '#000000',
+    fontFamily: bodyFont
   },
   previewImg: {
     width: '100%',
@@ -1987,19 +2020,19 @@ const styles = {
     borderRadius: 6
   },
   primaryBtn: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.04em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
     padding: '11px',
     borderRadius: 6,
     border: 'none',
     background: 'linear-gradient(90deg, #ec4899, #8b5cf6)',
     color: '#ffffff',
-    fontSize: 15,
+    fontSize: 14,
     cursor: 'pointer'
   },
   outlineBtn: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.03em',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     padding: '7px 12px',
     borderRadius: 6,
     border: '1px solid #d4d4d8',
@@ -2022,7 +2055,8 @@ const styles = {
     marginTop: 6
   },
   acceptBtn: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     backgroundColor: '#16a34a',
     color: '#ffffff',
     border: 'none',
@@ -2032,7 +2066,8 @@ const styles = {
     cursor: 'pointer'
   },
   rejectBtn: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     backgroundColor: '#dc2626',
     color: '#ffffff',
     border: 'none',
@@ -2096,9 +2131,9 @@ const styles = {
     gap: 14
   },
   igDisplayName: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 22,
-    letterSpacing: '0.02em',
+    fontFamily: bodyFont,
+    fontWeight: 800,
+    fontSize: 21,
     color: '#000000'
   },
   igHandle: {
@@ -2130,8 +2165,9 @@ const styles = {
     borderRadius: '50%',
     background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
     color: '#ffffff',
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 34,
+    fontFamily: bodyFont,
+    fontWeight: 800,
+    fontSize: 32,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -2150,7 +2186,8 @@ const styles = {
     padding: 0,
     cursor: 'pointer',
     fontSize: 14,
-    color: '#000000'
+    color: '#000000',
+    fontFamily: bodyFont
   },
   igActionButtons: {
     display: 'flex',
@@ -2159,26 +2196,26 @@ const styles = {
   },
   igBlueBtn: {
     flex: 1,
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.04em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
     backgroundColor: '#3897f0',
     color: '#ffffff',
     border: 'none',
     borderRadius: 4,
     padding: '8px 10px',
-    fontSize: 14,
+    fontSize: 13,
     cursor: 'pointer'
   },
   igGrayBtn: {
     flex: 1,
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.04em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
     backgroundColor: '#ffffff',
     color: '#000000',
     border: '1px solid #dbdbdb',
     borderRadius: 4,
     padding: '8px 10px',
-    fontSize: 14,
+    fontSize: 13,
     cursor: 'pointer'
   },
   starsCard: {
@@ -2189,8 +2226,8 @@ const styles = {
     border: '1px solid #e4e4e7'
   },
   starsHeader: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.03em',
+    fontFamily: bodyFont,
+    fontWeight: 600,
     display: 'flex',
     justifyContent: 'space-between',
     fontSize: 12,
@@ -2218,12 +2255,12 @@ const styles = {
   },
   igTabBtn: {
     flex: 1,
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    letterSpacing: '0.04em',
+    fontFamily: bodyFont,
+    fontWeight: 700,
     background: 'none',
     border: 'none',
     padding: '10px 0',
-    fontSize: 14,
+    fontSize: 13,
     cursor: 'pointer'
   },
   grid: {
@@ -2252,7 +2289,8 @@ const styles = {
     cursor: 'pointer',
     fontWeight: 700,
     fontSize: 15,
-    color: '#000000'
+    color: '#000000',
+    fontFamily: bodyFont
   },
   searchBarInput: {
     width: 'calc(100% - 24px)',
@@ -2262,7 +2300,8 @@ const styles = {
     border: '1px solid #efefef',
     backgroundColor: '#fafafa',
     fontSize: 14,
-    color: '#000000'
+    color: '#000000',
+    fontFamily: bodyFont
   },
   userRow: {
     display: 'flex',
