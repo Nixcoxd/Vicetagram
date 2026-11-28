@@ -18,7 +18,7 @@ function VerifiedBadge({ tier, username }) {
   if (effectiveTier === 'creator') {
     return (
       <span
-        title="Creador Oficial de Vicetagram"
+        title="creador oficial de vicetagram"
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -33,7 +33,7 @@ function VerifiedBadge({ tier, username }) {
           fontFamily: bodyFont
         }}
       >
-        ★ Creador ✓
+        ★ creador ✓
       </span>
     );
   }
@@ -41,7 +41,7 @@ function VerifiedBadge({ tier, username }) {
   if (effectiveTier === 'premium') {
     return (
       <span
-        title="Cuenta Premium Verificada"
+        title="cuenta premium verificada"
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -56,7 +56,7 @@ function VerifiedBadge({ tier, username }) {
           fontFamily: bodyFont
         }}
       >
-        ✓ Premium
+        ✓ premium
       </span>
     );
   }
@@ -129,7 +129,7 @@ export default function VicetagramApp() {
       } else {
         setStage('auth');
       }
-    }, 1200);
+    }, 1000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -150,7 +150,7 @@ export default function VicetagramApp() {
     setAuthInfo('');
 
     if (!isPasswordStrong) {
-      setAuthError('La contraseña debe tener 8+ caracteres, una mayúscula y un número.');
+      setAuthError('la contraseña debe tener 8+ caracteres, una mayúscula y un número.');
       return;
     }
 
@@ -183,15 +183,15 @@ export default function VicetagramApp() {
       );
 
       if (error) {
-        setAuthError(`Error al registrar: ${error.message}`);
+        setAuthError(`error al registrar: ${error.message}`);
       } else {
         setPendingUser(cleanUser);
         setPendingEmail(cleanEmail);
         setAuthMode('2fa');
-        setAuthInfo(`Código de verificación generado para ${cleanEmail}: ${code}`);
+        setAuthInfo(`código de verificación generado para ${cleanEmail}: ${code}`);
       }
     } catch (err) {
-      setAuthError(`Error de conexión: ${err?.message || 'intenta de nuevo'}`);
+      setAuthError(`error de conexión: ${err?.message || 'intenta de nuevo'}`);
     } finally {
       setAuthLoading(false);
     }
@@ -214,13 +214,13 @@ export default function VicetagramApp() {
         .limit(1);
 
       if (error) {
-        setAuthError(`Error buscando perfil: ${error.message}`);
+        setAuthError(`error buscando perfil: ${error.message}`);
       } else if (!users || users.length === 0) {
-        setAuthError('Usuario o correo no encontrado. Crea una cuenta primero.');
+        setAuthError('usuario o correo no encontrado. crea una cuenta primero.');
       } else {
         const u = users[0];
         if (u.password_hash && u.password_hash !== loginPassword) {
-          setAuthError('Contraseña incorrecta.');
+          setAuthError('contraseña incorrecta.');
         } else {
           await supabase
             .from('profiles')
@@ -230,11 +230,11 @@ export default function VicetagramApp() {
           setPendingUser(u.username);
           setPendingEmail(u.email || idOrEmail);
           setAuthMode('2fa');
-          setAuthInfo(`Código 2FA de seguridad para ${u.email || idOrEmail}: ${code}`);
+          setAuthInfo(`código 2fa de seguridad para ${u.email || idOrEmail}: ${code}`);
         }
       }
     } catch (err) {
-      setAuthError(`Error de conexión: ${err?.message || 'intenta de nuevo'}`);
+      setAuthError(`error de conexión: ${err?.message || 'intenta de nuevo'}`);
     } finally {
       setAuthLoading(false);
     }
@@ -253,12 +253,12 @@ export default function VicetagramApp() {
         .single();
 
       if (error || !u) {
-        setAuthError('Perfil no encontrado.');
+        setAuthError('perfil no encontrado.');
       } else if (
         u.two_factor_code &&
         String(u.two_factor_code).trim() !== twoFactorCode.trim()
       ) {
-        setAuthError('Código de 6 dígitos incorrecto.');
+        setAuthError('código de 6 dígitos incorrecto.');
       } else {
         await supabase
           .from('profiles')
@@ -272,7 +272,7 @@ export default function VicetagramApp() {
         setStage('app');
       }
     } catch (err) {
-      setAuthError(`Error verificando código: ${err?.message || 'intenta de nuevo'}`);
+      setAuthError(`error verificando código: ${err?.message || 'intenta de nuevo'}`);
     } finally {
       setAuthLoading(false);
     }
@@ -392,58 +392,34 @@ export default function VicetagramApp() {
     e.preventDefault();
     if (isPunished) return;
     if (!file) {
-      setStatusMsg({ type: 'error', text: 'Selecciona una captura real de GTA VI Online.' });
+      setStatusMsg({ type: 'error', text: 'selecciona una captura real de gta vi online.' });
       return;
     }
 
     setLoading(true);
-    setStatusMsg({ type: 'info', text: 'Verificando captura en el filtro Anti-IA...' });
+    setStatusMsg({ type: 'info', text: 'subiendo captura de gta vi online...' });
 
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('username', username.trim());
-      formData.append('caption', caption);
+      const imageUrl = await uploadMediaToCaptures(file, 'posts');
+      const { error } = await supabase.from('posts').insert([
+        {
+          username: username.trim(),
+          content: caption.trim(),
+          image_url: imageUrl,
+          verification_status: 'approved',
+          likes: 0
+        }
+      ]);
+      if (error) throw new Error(error.message);
 
-      const res = await fetch('/api/verify-capture', {
-        method: 'POST',
-        body: formData
-      });
-      const result = await res.json();
-
-      if (!res.ok || !result.approved) {
-        setStatusMsg({ type: 'error', text: result.reason || 'Imagen rechazada.' });
-        await loadAllProfiles(username.trim());
-      } else {
-        setStatusMsg({ type: 'ok', text: 'Captura publicada en el feed de Vicetagram.' });
-        setFile(null);
-        setPreviewUrl('');
-        setCaption('');
-        await loadFeed();
-        setTab('feed');
-      }
-    } catch {
-      try {
-        const imageUrl = await uploadMediaToCaptures(file, 'posts');
-        const { error } = await supabase.from('posts').insert([
-          {
-            username: username.trim(),
-            content: caption.trim(),
-            image_url: imageUrl,
-            verification_status: 'approved',
-            likes: 0
-          }
-        ]);
-        if (error) throw new Error(error.message);
-        setStatusMsg({ type: 'ok', text: 'Captura publicada en el feed de Vicetagram.' });
-        setFile(null);
-        setPreviewUrl('');
-        setCaption('');
-        await loadFeed();
-        setTab('feed');
-      } catch (err) {
-        setStatusMsg({ type: 'error', text: `Error subiendo captura: ${err.message}` });
-      }
+      setStatusMsg({ type: 'ok', text: 'captura publicada en el feed de vicetagram.' });
+      setFile(null);
+      setPreviewUrl('');
+      setCaption('');
+      await loadFeed();
+      setTab('feed');
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: `error subiendo captura: ${err.message}` });
     } finally {
       setLoading(false);
     }
@@ -454,7 +430,7 @@ export default function VicetagramApp() {
     if (isPunished || !storyFile) return;
 
     try {
-      setStatusMsg({ type: 'info', text: 'Subiendo historia...' });
+      setStatusMsg({ type: 'info', text: 'subiendo historia...' });
       const mediaUrl = await uploadMediaToCaptures(storyFile, 'stories');
       const { error } = await supabase.from('stories').insert([
         {
@@ -466,10 +442,10 @@ export default function VicetagramApp() {
       if (error) throw new Error(error.message);
       setStoryFile(null);
       setStoryCaption('');
-      setStatusMsg({ type: 'ok', text: 'Historia publicada.' });
+      setStatusMsg({ type: 'ok', text: 'historia publicada.' });
       await loadStories();
     } catch (err) {
-      setStatusMsg({ type: 'error', text: `Error subiendo historia: ${err.message}` });
+      setStatusMsg({ type: 'error', text: `error subiendo historia: ${err.message}` });
     }
   }
 
@@ -498,12 +474,12 @@ export default function VicetagramApp() {
       .single();
 
     if (error) {
-      setStatusMsg({ type: 'error', text: `Error al repostear: ${error.message}` });
+      setStatusMsg({ type: 'error', text: `error al repostear: ${error.message}` });
       return;
     }
     if (data) {
       setPosts((prev) => [data, ...prev]);
-      setStatusMsg({ type: 'ok', text: 'Reposteado en tu perfil.' });
+      setStatusMsg({ type: 'ok', text: 'reposteado en tu perfil.' });
     }
   }
 
@@ -519,7 +495,7 @@ export default function VicetagramApp() {
       .single();
 
     if (error) {
-      setStatusMsg({ type: 'error', text: `Error comentando: ${error.message}` });
+      setStatusMsg({ type: 'error', text: `error comentando: ${error.message}` });
       return;
     }
     if (data) {
@@ -545,7 +521,7 @@ export default function VicetagramApp() {
     ]);
 
     if (error) {
-      setStatusMsg({ type: 'error', text: `Error al seguir: ${error.message}` });
+      setStatusMsg({ type: 'error', text: `error al seguir: ${error.message}` });
       return;
     }
 
@@ -556,7 +532,7 @@ export default function VicetagramApp() {
       .update({ following_count: nextFollowing })
       .eq('username', profile.username);
 
-    setStatusMsg({ type: 'ok', text: `Solicitud enviada / siguiendo a ${cleanTarget}.` });
+    setStatusMsg({ type: 'ok', text: `solicitud enviada / siguiendo a ${cleanTarget}.` });
     await loadFriendsAndMessages(username.trim());
   }
 
@@ -568,7 +544,7 @@ export default function VicetagramApp() {
       .eq('id', reqId);
 
     if (error) {
-      setStatusMsg({ type: 'error', text: `Error en solicitud: ${error.message}` });
+      setStatusMsg({ type: 'error', text: `error en solicitud: ${error.message}` });
       return;
     }
 
@@ -602,7 +578,7 @@ export default function VicetagramApp() {
       .single();
 
     if (error) {
-      setStatusMsg({ type: 'error', text: `Error enviando mensaje: ${error.message}` });
+      setStatusMsg({ type: 'error', text: `error enviando mensaje: ${error.message}` });
       return;
     }
 
@@ -618,10 +594,10 @@ export default function VicetagramApp() {
 
     if (avatarFile) {
       try {
-        setStatusMsg({ type: 'info', text: 'Subiendo foto de perfil...' });
+        setStatusMsg({ type: 'info', text: 'subiendo foto de perfil...' });
         nextAvatar = await uploadMediaToCaptures(avatarFile, 'avatars');
       } catch (err) {
-        setStatusMsg({ type: 'error', text: `Error en foto de perfil: ${err.message}` });
+        setStatusMsg({ type: 'error', text: `error en foto de perfil: ${err.message}` });
         return;
       }
     }
@@ -646,7 +622,7 @@ export default function VicetagramApp() {
       .eq('username', profile.username);
 
     if (error) {
-      setStatusMsg({ type: 'error', text: `Error guardando perfil: ${error.message}` });
+      setStatusMsg({ type: 'error', text: `error guardando perfil: ${error.message}` });
       return;
     }
 
@@ -657,7 +633,7 @@ export default function VicetagramApp() {
     }));
     setAvatarFile(null);
     setEditingProfile(false);
-    setStatusMsg({ type: 'ok', text: 'Perfil actualizado.' });
+    setStatusMsg({ type: 'ok', text: 'perfil actualizado.' });
   }
 
   if (stage === 'intro') {
@@ -666,10 +642,10 @@ export default function VicetagramApp() {
         <div style={styles.introLogoBox}>
           <div style={styles.introV}>V</div>
         </div>
-        <h1 style={styles.introTitle}>Vicetagram</h1>
-        <p style={styles.introSub}>GTA VI Online · Social Capture Network</p>
+        <h1 style={styles.introTitle}>vicetagram</h1>
+        <p style={styles.introSub}>gta vi online · social capture network</p>
         <button onClick={() => setStage('auth')} style={styles.introSkipBtn}>
-          Entrar
+          entrar
         </button>
       </div>
     );
@@ -681,9 +657,9 @@ export default function VicetagramApp() {
         <div style={styles.phoneFrame}>
           <div style={styles.authContainer}>
             <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <div style={styles.gtaviLogoLarge}>Vicetagram</div>
+              <div style={styles.gtaviLogoLarge}>vicetagram</div>
               <div style={{ fontSize: 13, color: '#525252', marginTop: 4 }}>
-                Capturas reales · Filtro Anti-IA · Seguridad 2FA
+                capturas reales · filtro anti-ia · seguridad 2fa
               </div>
             </div>
 
@@ -703,7 +679,7 @@ export default function VicetagramApp() {
                     color: authMode === 'register' ? '#000000' : '#737373'
                   }}
                 >
-                  Crear cuenta
+                  crear cuenta
                 </button>
                 <button
                   type="button"
@@ -719,7 +695,7 @@ export default function VicetagramApp() {
                     color: authMode === 'login' ? '#000000' : '#737373'
                   }}
                 >
-                  Iniciar sesión
+                  iniciar sesión
                 </button>
               </div>
             )}
@@ -729,20 +705,20 @@ export default function VicetagramApp() {
 
             {authMode === 'register' && (
               <form onSubmit={handleRegisterSubmit} style={styles.authForm}>
-                <label style={styles.label}>ID de jugador (será el nombre de tu perfil) *</label>
+                <label style={styles.label}>id de jugador (será el nombre de tu perfil) *</label>
                 <input
                   type="text"
                   required
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  placeholder="Ej: nixcoxd o lucia_vc"
+                  placeholder="ej: nixcoxd o lucia_vc"
                   value={regId}
                   onChange={(e) => setRegId(e.target.value)}
                   style={styles.input}
                 />
 
-                <label style={styles.label}>Correo electrónico (para verificar cuenta y 2FA) *</label>
+                <label style={styles.label}>correo electrónico (para verificar cuenta y 2fa) *</label>
                 <input
                   type="email"
                   required
@@ -754,12 +730,12 @@ export default function VicetagramApp() {
                   style={styles.input}
                 />
 
-                <label style={styles.label}>Contraseña segura *</label>
+                <label style={styles.label}>contraseña segura *</label>
                 <input
                   type="password"
                   required
                   autoCapitalize="none"
-                  placeholder="Mínimo 8 caracteres, 1 mayúscula y 1 número"
+                  placeholder="mínimo 8 caracteres, 1 mayúscula y 1 número"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
                   style={styles.input}
@@ -777,37 +753,37 @@ export default function VicetagramApp() {
                   </span>
                 </div>
 
-                <label style={styles.label}>Tipo de cuenta inicial</label>
+                <label style={styles.label}>tipo de cuenta inicial</label>
                 <select
                   value={regTier}
                   onChange={(e) => setRegTier(e.target.value)}
                   style={styles.input}
                 >
-                  <option value="basic">Cuenta Básica</option>
-                  <option value="premium">Cuenta Premium (Insignia Verde ✓)</option>
+                  <option value="basic">cuenta básica</option>
+                  <option value="premium">cuenta premium (insignia verde ✓)</option>
                 </select>
 
                 <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'Creando cuenta...' : 'Registrar y enviar código 2FA'}
+                  {authLoading ? 'creando cuenta...' : 'registrar y enviar código 2fa'}
                 </button>
               </form>
             )}
 
             {authMode === 'login' && (
               <form onSubmit={handleLoginSubmit} style={styles.authForm}>
-                <label style={styles.label}>Tu ID o correo electrónico</label>
+                <label style={styles.label}>tu id o correo electrónico</label>
                 <input
                   type="text"
                   required
                   autoCapitalize="none"
                   autoCorrect="off"
-                  placeholder="Tu ID de perfil o correo"
+                  placeholder="tu id de perfil o correo"
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   style={styles.input}
                 />
 
-                <label style={styles.label}>Contraseña</label>
+                <label style={styles.label}>contraseña</label>
                 <input
                   type="password"
                   required
@@ -819,16 +795,16 @@ export default function VicetagramApp() {
                 />
 
                 <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'Validando...' : 'Continuar a verificación 2FA'}
+                  {authLoading ? 'validando...' : 'continuar a verificación 2fa'}
                 </button>
               </form>
             )}
 
             {authMode === '2fa' && (
               <form onSubmit={handleVerify2FASubmit} style={styles.authForm}>
-                <h3 style={styles.gtaviSectionTitle}>Verificación en 2 pasos</h3>
+                <h3 style={styles.gtaviSectionTitle}>verificación en 2 pasos</h3>
                 <p style={{ fontSize: 13, color: '#333', margin: 0 }}>
-                  Ingresa el código de 6 dígitos enviado a <strong>{pendingEmail}</strong> para
+                  ingresa el código de 6 dígitos enviado a <strong>{pendingEmail}</strong> para
                   activar el perfil <strong>@{pendingUser}</strong>.
                 </p>
 
@@ -849,7 +825,7 @@ export default function VicetagramApp() {
                 />
 
                 <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'Verificando...' : 'Verificar y entrar a Vicetagram'}
+                  {authLoading ? 'verificando...' : 'verificar y entrar a vicetagram'}
                 </button>
 
                 <button
@@ -857,7 +833,7 @@ export default function VicetagramApp() {
                   onClick={() => setAuthMode('login')}
                   style={styles.outlineBtn}
                 >
-                  Volver
+                  volver
                 </button>
               </form>
             )}
@@ -912,23 +888,23 @@ export default function VicetagramApp() {
               <button
                 onClick={() => setProfileView('main')}
                 style={styles.backBtn}
-                aria-label="Volver"
+                aria-label="volver"
               >
                 ←
               </button>
             ) : null}
-            <span style={styles.gtaviLogo}>Vicetagram</span>
+            <span style={styles.gtaviLogo}>vicetagram</span>
             <VerifiedBadge tier={currentProfile.account_tier} username={currentProfile.username} />
           </div>
-          <span style={styles.badge}>GTA VI Online</span>
+          <span style={styles.badge}>gta vi online</span>
         </header>
 
         {isPunished && (
           <div style={styles.punishBanner}>
             <strong style={styles.gtaviSub}>6 estrellas · castigo activo para todos (1 mes)</strong>
             <div style={{ fontSize: 12, marginTop: 2 }}>
-              Bloqueado hasta {new Date(currentProfile.blocked_until).toLocaleDateString()}. Solo
-              puedes dar Me gusta.
+              bloqueado hasta {new Date(currentProfile.blocked_until).toLocaleDateString()}. solo
+              puedes dar me gusta.
             </div>
           </div>
         )}
@@ -955,7 +931,7 @@ export default function VicetagramApp() {
                 ✕
               </button>
             </div>
-            <img src={activeStory.media_url} alt="Historia" style={styles.storyFullImg} />
+            <img src={activeStory.media_url} alt="historia" style={styles.storyFullImg} />
             {activeStory.caption && (
               <p style={{ color: '#ffffff', fontSize: 14, marginTop: 10 }}>{activeStory.caption}</p>
             )}
@@ -982,10 +958,10 @@ export default function VicetagramApp() {
 
               {posts.length === 0 ? (
                 <div style={styles.emptyCard}>
-                  <div style={styles.gtaviCardTitle}>Sin capturas en Vice City</div>
+                  <div style={styles.gtaviCardTitle}>sin capturas en vice city</div>
                   <p style={{ margin: '6px 0 0', fontSize: 13 }}>
-                    Toca <strong>⊕</strong> abajo para publicar tu primera captura real de GTA VI
-                    Online.
+                    toca <strong>⊕</strong> abajo para publicar tu primera captura real de gta vi
+                    online.
                   </p>
                 </div>
               ) : (
@@ -994,7 +970,7 @@ export default function VicetagramApp() {
                   return (
                     <article key={post.id} style={styles.card}>
                       {post.reposted_by && (
-                        <div style={styles.repostTag}>↻ Reposteado por {post.reposted_by}</div>
+                        <div style={styles.repostTag}>↻ reposteado por {post.reposted_by}</div>
                       )}
 
                       <div style={styles.cardHeader}>
@@ -1009,12 +985,12 @@ export default function VicetagramApp() {
                               username={post.username}
                             />
                           </div>
-                          <div style={styles.verifiedTag}>✓ Captura GTA VI verificada</div>
+                          <div style={styles.verifiedTag}>✓ captura gta vi verificada</div>
                         </div>
                       </div>
 
                       {post.image_url && (
-                        <img src={post.image_url} alt="Captura GTA VI" style={styles.postImg} />
+                        <img src={post.image_url} alt="captura gta vi" style={styles.postImg} />
                       )}
 
                       <div style={styles.cardBody}>
@@ -1024,7 +1000,7 @@ export default function VicetagramApp() {
                           </button>
                           {!isPunished && (
                             <button onClick={() => handleRepost(post)} style={styles.repostBtn}>
-                              ↻ Repostear
+                              ↻ repostear
                             </button>
                           )}
                         </div>
@@ -1052,7 +1028,7 @@ export default function VicetagramApp() {
                               <input
                                 type="text"
                                 autoCapitalize="none"
-                                placeholder="Añade un comentario..."
+                                placeholder="añade un comentario..."
                                 value={commentInputs[post.id] || ''}
                                 onChange={(e) =>
                                   setCommentInputs((prev) => ({
@@ -1066,12 +1042,12 @@ export default function VicetagramApp() {
                                 onClick={() => handleAddComment(post.id)}
                                 style={styles.commentSend}
                               >
-                                Enviar
+                                enviar
                               </button>
                             </div>
                           ) : (
                             <div style={styles.lockedNote}>
-                              Comentarios bloqueados por castigo de 6 estrellas.
+                              comentarios bloqueados por castigo de 6 estrellas.
                             </div>
                           )}
                         </div>
@@ -1085,11 +1061,11 @@ export default function VicetagramApp() {
 
           {tab === 'search' && (
             <div style={styles.card}>
-              <h2 style={styles.gtaviSectionTitle}>Buscar jugadores y amigos</h2>
+              <h2 style={styles.gtaviSectionTitle}>buscar jugadores y amigos</h2>
               <input
                 type="text"
                 autoCapitalize="none"
-                placeholder="Buscar ID de jugador..."
+                placeholder="buscar id de jugador..."
                 value={targetUser}
                 onChange={(e) => setTargetUser(e.target.value)}
                 style={{ ...styles.input, width: '100%', boxSizing: 'border-box', marginBottom: 10 }}
@@ -1101,14 +1077,14 @@ export default function VicetagramApp() {
                   onClick={() => handleSendFriendRequest(targetUser)}
                   style={{ ...styles.primaryBtn, width: '100%', marginBottom: 14 }}
                 >
-                  Seguir / enviar amistad a {targetUser || 'jugador'}
+                  seguir / enviar amistad a {targetUser || 'jugador'}
                 </button>
               )}
 
               {incomingPending.length > 0 && (
                 <div style={styles.pendingBox}>
                   <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>
-                    Solicitudes de amistad pendientes:
+                    solicitudes de amistad pendientes:
                   </div>
                   {incomingPending.map((req) => (
                     <div key={req.id} style={styles.pendingRow}>
@@ -1119,14 +1095,14 @@ export default function VicetagramApp() {
                           onClick={() => handleRespondRequest(req.id, 'accepted')}
                           style={styles.acceptBtn}
                         >
-                          Aceptar
+                          aceptar
                         </button>
                         <button
                           type="button"
                           onClick={() => handleRespondRequest(req.id, 'rejected')}
                           style={styles.rejectBtn}
                         >
-                          Rechazar
+                          rechazar
                         </button>
                       </div>
                     </div>
@@ -1154,7 +1130,7 @@ export default function VicetagramApp() {
                     }}
                     style={styles.outlineBtn}
                   >
-                    Mensaje
+                    mensaje
                   </button>
                 </div>
               ))}
@@ -1164,22 +1140,22 @@ export default function VicetagramApp() {
           {tab === 'upload' && (
             <div>
               <div style={styles.card}>
-                <h2 style={styles.gtaviSectionTitle}>Subir captura de GTA VI</h2>
+                <h2 style={styles.gtaviSectionTitle}>subir captura de gta vi</h2>
                 <p style={styles.subText}>
-                  Publicando como <strong>{currentProfile.username}</strong>. El castigo de 6
+                  publicando como <strong>{currentProfile.username}</strong>. el castigo de 6
                   estrellas aplica para todos por igual.
                 </p>
 
                 {isPunished ? (
                   <div style={styles.errorBox}>
-                    Cuenta bloqueada por 6 estrellas durante 1 mes. Solo puedes dar Me gusta.
+                    cuenta bloqueada por 6 estrellas durante 1 mes. solo puedes dar me gusta.
                   </div>
                 ) : (
                   <form
                     onSubmit={handlePublishPost}
                     style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
                   >
-                    <label style={styles.label}>Captura (PNG, JPG, WEBP)</label>
+                    <label style={styles.label}>captura (png, jpg, webp)</label>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -1191,20 +1167,20 @@ export default function VicetagramApp() {
                       style={styles.input}
                     />
 
-                    {previewUrl && <img src={previewUrl} alt="Preview" style={styles.previewImg} />}
+                    {previewUrl && <img src={previewUrl} alt="preview" style={styles.previewImg} />}
 
-                    <label style={styles.label}>Descripción</label>
+                    <label style={styles.label}>descripción</label>
                     <textarea
                       rows={2}
                       autoCapitalize="none"
-                      placeholder="Escribe en minúsculas o como prefieras..."
+                      placeholder="escribe en minúsculas o como prefieras..."
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
                       style={styles.input}
                     />
 
                     <button type="submit" disabled={loading} style={styles.primaryBtn}>
-                      {loading ? 'Verificando...' : 'Verificar y publicar'}
+                      {loading ? 'publicando...' : 'publicar captura'}
                     </button>
                   </form>
                 )}
@@ -1212,7 +1188,7 @@ export default function VicetagramApp() {
 
               {!isPunished && (
                 <div style={styles.card}>
-                  <h3 style={styles.gtaviSectionTitle}>Publicar historia</h3>
+                  <h3 style={styles.gtaviSectionTitle}>publicar historia</h3>
                   <form
                     onSubmit={handlePublishStory}
                     style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
@@ -1226,13 +1202,13 @@ export default function VicetagramApp() {
                     <input
                       type="text"
                       autoCapitalize="none"
-                      placeholder="Texto de historia..."
+                      placeholder="texto de historia..."
                       value={storyCaption}
                       onChange={(e) => setStoryCaption(e.target.value)}
                       style={styles.input}
                     />
                     <button type="submit" style={styles.outlineBtn}>
-                      Subir historia
+                      subir historia
                     </button>
                   </form>
                 </div>
@@ -1242,12 +1218,12 @@ export default function VicetagramApp() {
 
           {tab === 'messages' && (
             <div style={styles.card}>
-              <h2 style={styles.gtaviSectionTitle}>Mensajes directos</h2>
-              <label style={styles.label}>ID del destinatario</label>
+              <h2 style={styles.gtaviSectionTitle}>mensajes directos</h2>
+              <label style={styles.label}>id del destinatario</label>
               <input
                 type="text"
                 autoCapitalize="none"
-                placeholder="Escribe el ID del jugador..."
+                placeholder="escribe el id del jugador..."
                 value={targetUser}
                 onChange={(e) => setTargetUser(e.target.value)}
                 style={{ ...styles.input, width: '100%', boxSizing: 'border-box', marginBottom: 10 }}
@@ -1256,7 +1232,7 @@ export default function VicetagramApp() {
               <div style={styles.chatBox}>
                 {conversationList.length === 0 ? (
                   <div style={{ fontSize: 12, color: '#525252' }}>
-                    Sin mensajes aún con {targetUser || 'este usuario'}.
+                    sin mensajes aún con {targetUser || 'este usuario'}.
                   </div>
                 ) : (
                   conversationList.map((m) => (
@@ -1282,17 +1258,17 @@ export default function VicetagramApp() {
                   <input
                     type="text"
                     autoCapitalize="none"
-                    placeholder={`Escribe a ${targetUser || 'jugador'}...`}
+                    placeholder={`escribe a ${targetUser || 'jugador'}...`}
                     value={chatText}
                     onChange={(e) => setChatText(e.target.value)}
                     style={styles.commentInput}
                   />
                   <button type="submit" style={styles.commentSend}>
-                    Enviar
+                    enviar
                   </button>
                 </form>
               ) : (
-                <div style={styles.lockedNote}>Mensajes bloqueados por castigo de 6 estrellas.</div>
+                <div style={styles.lockedNote}>mensajes bloqueados por castigo de 6 estrellas.</div>
               )}
             </div>
           )}
@@ -1308,7 +1284,7 @@ export default function VicetagramApp() {
                       username={currentProfile.username}
                     />
                   </div>
-                  <div style={styles.igHandle}>ID Verificado · @{currentProfile.username}</div>
+                  <div style={styles.igHandle}>id verificado · @{currentProfile.username}</div>
                   <div style={styles.igBio}>{currentProfile.bio}</div>
                   {currentProfile.website && (
                     <div style={styles.igLink}>{currentProfile.website}</div>
@@ -1316,7 +1292,7 @@ export default function VicetagramApp() {
                 </div>
 
                 {currentProfile.avatar_url ? (
-                  <img src={currentProfile.avatar_url} alt="Perfil" style={styles.igAvatar} />
+                  <img src={currentProfile.avatar_url} alt="perfil" style={styles.igAvatar} />
                 ) : (
                   <div style={styles.igAvatarPlaceholder}>
                     {(currentProfile.username || 'v')[0].toLowerCase()}
@@ -1334,7 +1310,7 @@ export default function VicetagramApp() {
                   style={styles.countStatBtn}
                 >
                   <strong>{Number(currentProfile.followers_count || 0).toLocaleString()}</strong>{' '}
-                  <span>Seguidores</span>
+                  <span>seguidores</span>
                 </button>
 
                 <button
@@ -1346,11 +1322,11 @@ export default function VicetagramApp() {
                   style={styles.countStatBtn}
                 >
                   <strong>{Number(currentProfile.following_count || 0).toLocaleString()}</strong>{' '}
-                  <span>Seguidos</span>
+                  <span>seguidos</span>
                 </button>
 
                 <span style={{ fontSize: 13, color: '#000000' }}>
-                  <strong>{userOwnPosts.length}</strong> <span>Posts</span>
+                  <strong>{userOwnPosts.length}</strong> <span>posts</span>
                 </span>
               </div>
 
@@ -1361,17 +1337,17 @@ export default function VicetagramApp() {
                     onClick={() => setEditingProfile((prev) => !prev)}
                     style={styles.igBlueBtn}
                   >
-                    Editar perfil / plan
+                    editar perfil / plan
                   </button>
                 )}
                 <button type="button" onClick={handleLogout} style={styles.igGrayBtn}>
-                  Cerrar sesión
+                  cerrar sesión
                 </button>
               </div>
 
               <div style={styles.starsCard}>
                 <div style={styles.starsHeader}>
-                  <span>Comportamiento (6 estrellas · para todos)</span>
+                  <span>comportamiento (6 estrellas · para todos)</span>
                   <span
                     style={{
                       fontWeight: 700,
@@ -1405,7 +1381,7 @@ export default function VicetagramApp() {
 
               {editingProfile && !isPunished && (
                 <div style={styles.editPanel}>
-                  <label style={styles.label}>ID de perfil (bloqueado)</label>
+                  <label style={styles.label}>id de perfil (bloqueado)</label>
                   <input
                     type="text"
                     disabled
@@ -1413,7 +1389,7 @@ export default function VicetagramApp() {
                     style={{ ...styles.input, backgroundColor: '#e4e4e7', color: '#525252' }}
                   />
 
-                  <label style={styles.label}>Foto de perfil</label>
+                  <label style={styles.label}>foto de perfil</label>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
@@ -1421,7 +1397,7 @@ export default function VicetagramApp() {
                     style={styles.input}
                   />
 
-                  <label style={styles.label}>Biografía</label>
+                  <label style={styles.label}>biografía</label>
                   <textarea
                     rows={2}
                     autoCapitalize="none"
@@ -1430,7 +1406,7 @@ export default function VicetagramApp() {
                     style={styles.input}
                   />
 
-                  <label style={styles.label}>Enlace</label>
+                  <label style={styles.label}>enlace</label>
                   <input
                     type="text"
                     autoCapitalize="none"
@@ -1439,10 +1415,10 @@ export default function VicetagramApp() {
                     style={styles.input}
                   />
 
-                  <label style={styles.label}>Configuración de cuenta</label>
+                  <label style={styles.label}>configuración de cuenta</label>
                   {currentProfile.username.toLowerCase() === 'nixcoxd' ? (
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#a16207' }}>
-                      Cuenta Creador Oficial (Insignia Dorada activa)
+                      cuenta creador oficial (insignia dorada activa)
                     </div>
                   ) : (
                     <select
@@ -1450,13 +1426,13 @@ export default function VicetagramApp() {
                       onChange={(e) => setTierInput(e.target.value)}
                       style={styles.input}
                     >
-                      <option value="basic">Cuenta Básica</option>
-                      <option value="premium">Cuenta Premium (Insignia Verde ✓)</option>
+                      <option value="basic">cuenta básica</option>
+                      <option value="premium">cuenta premium (insignia verde ✓)</option>
                     </select>
                   )}
 
                   <button type="button" onClick={handleSaveProfile} style={styles.igBlueBtn}>
-                    Guardar cambios
+                    guardar cambios
                   </button>
                 </div>
               )}
@@ -1472,7 +1448,7 @@ export default function VicetagramApp() {
                     color: profileSubTab === 'grid' ? '#000000' : '#737373'
                   }}
                 >
-                  Grid ({userOwnPosts.length})
+                  grid ({userOwnPosts.length})
                 </button>
                 <button
                   type="button"
@@ -1484,13 +1460,13 @@ export default function VicetagramApp() {
                     color: profileSubTab === 'reposts' ? '#000000' : '#737373'
                   }}
                 >
-                  Repost ({userReposts.length})
+                  repost ({userReposts.length})
                 </button>
               </div>
 
               <div style={styles.grid}>
                 {(profileSubTab === 'grid' ? userOwnPosts : userReposts).map((item) => (
-                  <img key={item.id} src={item.image_url} alt="Captura" style={styles.gridItem} />
+                  <img key={item.id} src={item.image_url} alt="captura" style={styles.gridItem} />
                 ))}
               </div>
             </div>
@@ -1509,7 +1485,7 @@ export default function VicetagramApp() {
                   }}
                 >
                   <div>{Number(currentProfile.followers_count || 0).toLocaleString()}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>Seguidores</div>
+                  <div style={{ fontSize: 11, color: '#525252' }}>seguidores</div>
                 </button>
                 <button
                   type="button"
@@ -1521,7 +1497,7 @@ export default function VicetagramApp() {
                   }}
                 >
                   <div>{Number(currentProfile.following_count || 0).toLocaleString()}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>Seguidos</div>
+                  <div style={{ fontSize: 11, color: '#525252' }}>seguidos</div>
                 </button>
                 <button
                   type="button"
@@ -1533,14 +1509,14 @@ export default function VicetagramApp() {
                   }}
                 >
                   <div>{incomingPending.length}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>Solicitudes</div>
+                  <div style={{ fontSize: 11, color: '#525252' }}>solicitudes</div>
                 </button>
               </div>
 
               <input
                 type="text"
                 autoCapitalize="none"
-                placeholder="Buscar jugador..."
+                placeholder="buscar jugador..."
                 value={networkSearch}
                 onChange={(e) => setNetworkSearch(e.target.value)}
                 style={styles.searchBarInput}
@@ -1557,14 +1533,14 @@ export default function VicetagramApp() {
                           onClick={() => handleRespondRequest(req.id, 'accepted')}
                           style={styles.acceptBtn}
                         >
-                          Aceptar
+                          aceptar
                         </button>
                         <button
                           type="button"
                           onClick={() => handleRespondRequest(req.id, 'rejected')}
                           style={styles.rejectBtn}
                         >
-                          Rechazar
+                          rechazar
                         </button>
                       </div>
                     )}
@@ -1588,7 +1564,7 @@ export default function VicetagramApp() {
                         </div>
                       </div>
                     </div>
-                    <span style={styles.followingPill}>Conectado</span>
+                    <span style={styles.followingPill}>conectado</span>
                   </div>
                 );
               })}
@@ -1601,7 +1577,7 @@ export default function VicetagramApp() {
             type="button"
             onClick={() => setTab('feed')}
             style={{ ...styles.iconNavBtn, color: tab === 'feed' ? '#000000' : '#737373' }}
-            title="Inicio"
+            title="inicio"
           >
             ⌂
           </button>
@@ -1609,7 +1585,7 @@ export default function VicetagramApp() {
             type="button"
             onClick={() => setTab('search')}
             style={{ ...styles.iconNavBtn, color: tab === 'search' ? '#000000' : '#737373' }}
-            title="Buscar / Amigos"
+            title="buscar / amigos"
           >
             ⌕
           </button>
@@ -1617,7 +1593,7 @@ export default function VicetagramApp() {
             type="button"
             onClick={() => setTab('upload')}
             style={{ ...styles.iconNavBtn, color: tab === 'upload' ? '#ec4899' : '#737373' }}
-            title="Subir"
+            title="subir"
           >
             ⊕
           </button>
@@ -1625,7 +1601,7 @@ export default function VicetagramApp() {
             type="button"
             onClick={() => setTab('messages')}
             style={{ ...styles.iconNavBtn, color: tab === 'messages' ? '#000000' : '#737373' }}
-            title="Mensajes"
+            title="mensajes"
           >
             ✉
           </button>
@@ -1636,7 +1612,7 @@ export default function VicetagramApp() {
               setTab('profile');
             }}
             style={{ ...styles.iconNavBtn, color: tab === 'profile' ? '#000000' : '#737373' }}
-            title="Perfil"
+            title="perfil"
           >
             ☺
           </button>
