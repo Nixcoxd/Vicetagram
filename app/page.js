@@ -3,42 +3,95 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
+const SUPABASE_URL =
+  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://hbxffbyrwdsuvxjaftmzg.supabase.co';
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
-const DEFAULT_NETWORK = [
-  { username: 'jason_duval_vc', displayName: 'Jason Duval', status: 'following' },
-  { username: 'lucia_caminos_vc', displayName: 'Lucia Caminos', status: 'following' },
-  { username: 'cal_hampton_vc', displayName: 'Cal Hampton', status: 'follower' },
-  { username: 'dre_vice_vc', displayName: 'Dre Vice', status: 'follower' },
-  { username: 'raúl_bautista_vc', displayName: 'Raúl Bautista', status: 'following' }
-];
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+function VerifiedBadge({ tier, username }) {
+  const effectiveTier =
+    (username || '').toLowerCase() === 'nixcoxd' ? 'creator' : tier || 'basic';
+
+  if (effectiveTier === 'creator') {
+    return (
+      <span
+        title="Creador Oficial de Vicetagram"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          backgroundColor: '#fef9c3',
+          color: '#a16207',
+          border: '1px solid #facc15',
+          borderRadius: 999,
+          padding: '1px 7px',
+          fontSize: 11,
+          fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+          letterSpacing: '0.04em'
+        }}
+      >
+        ★ CREADOR ✓
+      </span>
+    );
+  }
+
+  if (effectiveTier === 'premium') {
+    return (
+      <span
+        title="Cuenta Premium Verificada"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          backgroundColor: '#dcfce7',
+          color: '#15803d',
+          border: '1px solid #4ade80',
+          borderRadius: 999,
+          padding: '1px 7px',
+          fontSize: 11,
+          fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+          letterSpacing: '0.04em'
+        }}
+      >
+        ✓ PREMIUM
+      </span>
+    );
+  }
+
+  return null;
+}
 
 export default function VicetagramApp() {
-  const [tab, setTab] = useState('feed'); // 'feed' | 'search' | 'upload' | 'messages' | 'profile'
-  const [profileView, setProfileView] = useState('main'); // 'main' | 'network'
-  const [networkTab, setNetworkTab] = useState('followers'); // 'followers' | 'following' | 'requests'
-  const [networkSearch, setNetworkSearch] = useState('');
-  const [profileSubTab, setProfileSubTab] = useState('grid'); // 'grid' | 'reposts'
+  const [stage, setStage] = useState('intro'); // 'intro' | 'auth' | 'app'
+  const [authMode, setAuthMode] = useState('register'); // 'register' | 'login' | '2fa'
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authInfo, setAuthInfo] = useState('');
 
-  const [username, setUsername] = useState('PLAYER_LUCIA_VC');
-  const [profile, setProfile] = useState({
-    username: 'PLAYER_LUCIA_VC',
-    display_name: 'Lucia · Vice City',
-    bio: 'Vice City Native · Street Racer en GTA VI Online',
-    website: 'vicetagram.vc/lucia',
-    avatar_url: '',
-    account_tier: 'basic',
-    followers_count: 1242,
-    following_count: 398,
-    stars: 0,
-    blocked_until: null
-  });
+  const [regId, setRegId] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regTier, setRegTier] = useState('basic');
+
+  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  const [pendingUser, setPendingUser] = useState('');
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+
+  const [tab, setTab] = useState('feed');
+  const [profileView, setProfileView] = useState('main');
+  const [networkTab, setNetworkTab] = useState('followers');
+  const [networkSearch, setNetworkSearch] = useState('');
+  const [profileSubTab, setProfileSubTab] = useState('grid');
+
+  const [username, setUsername] = useState('');
+  const [profile, setProfile] = useState(null);
+  const [allProfilesMap, setAllProfilesMap] = useState({});
 
   const [editingProfile, setEditingProfile] = useState(false);
-  const [displayNameInput, setDisplayNameInput] = useState('');
   const [bioInput, setBioInput] = useState('');
   const [websiteInput, setWebsiteInput] = useState('');
   const [avatarFile, setAvatarFile] = useState(null);
@@ -53,8 +106,7 @@ export default function VicetagramApp() {
   const [commentsMap, setCommentsMap] = useState({});
   const [commentInputs, setCommentInputs] = useState({});
 
-  const [networkList, setNetworkList] = useState(DEFAULT_NETWORK);
-  const [targetUser, setTargetUser] = useState('jason_duval_vc');
+  const [targetUser, setTargetUser] = useState('');
   const [friendRequests, setFriendRequests] = useState([]);
   const [messages, setMessages] = useState([]);
   const [chatText, setChatText] = useState('');
@@ -65,62 +117,176 @@ export default function VicetagramApp() {
   const [statusMsg, setStatusMsg] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const isPunished =
-    profile.stars >= 6 &&
-    profile.blocked_until &&
-    new Date(profile.blocked_until) > new Date();
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const savedUser =
+        typeof window !== 'undefined' ? localStorage.getItem('vicetagram_user') : null;
+      if (savedUser) {
+        setUsername(savedUser);
+        setStage('app');
+      } else {
+        setStage('auth');
+      }
+    }, 2200);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    syncAll(username);
-  }, [username]);
+    if (stage === 'app' && username) {
+      syncAll(username);
+    }
+  }, [stage, username]);
+
+  const hasMinLen = regPassword.length >= 8;
+  const hasUpper = /[A-Z]/.test(regPassword);
+  const hasNumber = /[0-9]/.test(regPassword);
+  const isPasswordStrong = hasMinLen && hasUpper && hasNumber;
+
+  async function handleRegisterSubmit(e) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthInfo('');
+
+    if (!isPasswordStrong) {
+      setAuthError('La contraseña debe tener 8+ caracteres, una mayúscula y un número.');
+      return;
+    }
+
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'register',
+          userId: regId,
+          email: regEmail,
+          password: regPassword,
+          tier: regTier
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAuthError(data.error || 'No se pudo crear la cuenta.');
+      } else {
+        setPendingUser(data.username);
+        setPendingEmail(data.email);
+        setAuthMode('2fa');
+        setAuthInfo(
+          data.sentViaEmail
+            ? `Enviamos un código de 6 dígitos a ${data.email}.`
+            : `Código de verificación generado para ${data.email}: ${data.devCode}`
+        );
+      }
+    } catch {
+      setAuthError('Error de red al registrar la cuenta.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleLoginSubmit(e) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthInfo('');
+    setAuthLoading(true);
+
+    try {
+      const res = await fetch('/api/auth-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          identifier: loginIdentifier,
+          password: loginPassword
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAuthError(data.error || 'Credenciales inválidas.');
+      } else {
+        setPendingUser(data.username);
+        setPendingEmail(data.email);
+        setAuthMode('2fa');
+        setAuthInfo(
+          data.sentViaEmail
+            ? `Verificación en 2 pasos: código enviado a ${data.email}.`
+            : `Código 2FA de seguridad para ${data.email}: ${data.devCode}`
+        );
+      }
+    } catch {
+      setAuthError('Error de conexión al iniciar sesión.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleVerify2FASubmit(e) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+
+    try {
+      const res = await fetch('/api/auth-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify_code',
+          username: pendingUser,
+          code: twoFactorCode
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAuthError(data.error || 'Código incorrecto.');
+      } else {
+        localStorage.setItem('vicetagram_user', data.profile.username);
+        setUsername(data.profile.username);
+        setProfile(data.profile);
+        setTwoFactorCode('');
+        setStage('app');
+      }
+    } catch {
+      setAuthError('Error verificando código 2FA.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  function handleLogout() {
+    localStorage.removeItem('vicetagram_user');
+    setProfile(null);
+    setUsername('');
+    setAuthMode('login');
+    setAuthError('');
+    setAuthInfo('');
+    setStage('auth');
+  }
 
   async function syncAll(activeUser) {
     if (!activeUser.trim()) return;
-    await loadProfile(activeUser.trim());
+    await loadAllProfiles(activeUser.trim());
     await loadFeed();
     await loadStories();
     await loadFriendsAndMessages(activeUser.trim());
   }
 
-  async function loadProfile(user) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('username', user)
-      .maybeSingle();
+  async function loadAllProfiles(activeUser) {
+    const { data: list } = await supabase.from('profiles').select('*');
+    if (list) {
+      const map = {};
+      list.forEach((p) => {
+        map[p.username] = p;
+      });
+      setAllProfilesMap(map);
 
-    if (data) {
-      const merged = {
-        display_name: data.display_name || user,
-        website: data.website || 'vicetagram.vc',
-        followers_count: data.followers_count ?? 1242,
-        following_count: data.following_count ?? 398,
-        ...data
-      };
-      setProfile(merged);
-      setDisplayNameInput(merged.display_name);
-      setBioInput(merged.bio || '');
-      setWebsiteInput(merged.website || '');
-      setTierInput(merged.account_tier || 'basic');
-    } else {
-      const fresh = {
-        username: user,
-        display_name: 'Vice Citizen',
-        bio: 'Jugador activo en GTA VI Online · Leonida',
-        website: 'vicetagram.vc',
-        avatar_url: '',
-        account_tier: 'basic',
-        followers_count: 1242,
-        following_count: 398,
-        stars: 0,
-        blocked_until: null
-      };
-      await supabase.from('profiles').insert([fresh]);
-      setProfile(fresh);
-      setDisplayNameInput(fresh.display_name);
-      setBioInput(fresh.bio);
-      setWebsiteInput(fresh.website);
-      setTierInput('basic');
+      if (map[activeUser]) {
+        const current = map[activeUser];
+        setProfile(current);
+        setBioInput(current.bio || '');
+        setWebsiteInput(current.website || '');
+        setTierInput(current.account_tier === 'creator' ? 'creator' : current.account_tier || 'basic');
+      }
     }
   }
 
@@ -174,19 +340,26 @@ export default function VicetagramApp() {
   }
 
   async function uploadMediaToCaptures(mediaFile, prefixFolder) {
-    const ext = mediaFile.name?.split('.').pop() || 'jpg';
-    const cleanUser = username.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+    const ext =
+      (mediaFile.name?.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const cleanUser = username.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'player';
     const path = `${prefixFolder}/${cleanUser}_${Date.now()}.${ext}`;
 
     const { error } = await supabase.storage
       .from('captures')
-      .upload(path, mediaFile, { contentType: mediaFile.type, upsert: false });
+      .upload(path, mediaFile, { contentType: mediaFile.type || 'image/jpeg', upsert: true });
 
     if (error) throw new Error(error.message);
 
     const { data } = supabase.storage.from('captures').getPublicUrl(path);
     return data.publicUrl;
   }
+
+  const isPunished =
+    profile &&
+    profile.stars >= 6 &&
+    profile.blocked_until &&
+    new Date(profile.blocked_until) > new Date();
 
   async function handlePublishPost(e) {
     e.preventDefault();
@@ -213,7 +386,7 @@ export default function VicetagramApp() {
 
       if (!res.ok || !result.approved) {
         setStatusMsg({ type: 'error', text: result.reason || 'Imagen rechazada.' });
-        await loadProfile(username.trim());
+        await loadAllProfiles(username.trim());
       } else {
         setStatusMsg({ type: 'ok', text: 'Captura publicada en el feed de Vicetagram.' });
         setFile(null);
@@ -222,8 +395,8 @@ export default function VicetagramApp() {
         await loadFeed();
         setTab('feed');
       }
-    } catch {
-      setStatusMsg({ type: 'error', text: 'Error de conexión al verificar la captura.' });
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: `Error de conexión: ${err?.message || 'fetch failed'}` });
     } finally {
       setLoading(false);
     }
@@ -234,19 +407,22 @@ export default function VicetagramApp() {
     if (isPunished || !storyFile) return;
 
     try {
+      setStatusMsg({ type: 'info', text: 'Subiendo historia...' });
       const mediaUrl = await uploadMediaToCaptures(storyFile, 'stories');
-      await supabase.from('stories').insert([
+      const { error } = await supabase.from('stories').insert([
         {
           username: username.trim(),
           media_url: mediaUrl,
           caption: storyCaption.trim()
         }
       ]);
+      if (error) throw new Error(error.message);
       setStoryFile(null);
       setStoryCaption('');
+      setStatusMsg({ type: 'ok', text: 'Historia publicada.' });
       await loadStories();
     } catch (err) {
-      setStatusMsg({ type: 'error', text: `Error en historia: ${err.message}` });
+      setStatusMsg({ type: 'error', text: `Error subiendo historia: ${err.message}` });
     }
   }
 
@@ -258,7 +434,7 @@ export default function VicetagramApp() {
 
   async function handleRepost(post) {
     if (isPunished) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('posts')
       .insert([
         {
@@ -274,8 +450,13 @@ export default function VicetagramApp() {
       .select()
       .single();
 
+    if (error) {
+      setStatusMsg({ type: 'error', text: `Error al repostear: ${error.message}` });
+      return;
+    }
     if (data) {
       setPosts((prev) => [data, ...prev]);
+      setStatusMsg({ type: 'ok', text: 'Reposteado en tu perfil.' });
     }
   }
 
@@ -284,12 +465,16 @@ export default function VicetagramApp() {
     const text = (commentInputs[postId] || '').trim();
     if (!text) return;
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('comments')
       .insert([{ post_id: postId, username: username.trim(), content: text }])
       .select()
       .single();
 
+    if (error) {
+      setStatusMsg({ type: 'error', text: `Error comentando: ${error.message}` });
+      return;
+    }
     if (data) {
       setCommentsMap((prev) => ({
         ...prev,
@@ -300,11 +485,11 @@ export default function VicetagramApp() {
   }
 
   async function handleSendFriendRequest(customTarget) {
-    if (isPunished) return;
+    if (isPunished || !profile) return;
     const cleanTarget = (customTarget || targetUser).trim();
     if (!cleanTarget || cleanTarget === username.trim()) return;
 
-    await supabase.from('friend_requests').insert([
+    const { error } = await supabase.from('friend_requests').insert([
       {
         sender_username: username.trim(),
         receiver_username: cleanTarget,
@@ -312,18 +497,10 @@ export default function VicetagramApp() {
       }
     ]);
 
-    setNetworkList((prev) => {
-      const exists = prev.some((u) => u.username === cleanTarget);
-      if (exists) {
-        return prev.map((u) =>
-          u.username === cleanTarget ? { ...u, status: 'following' } : u
-        );
-      }
-      return [
-        { username: cleanTarget, displayName: cleanTarget, status: 'following' },
-        ...prev
-      ];
-    });
+    if (error) {
+      setStatusMsg({ type: 'error', text: `Error al seguir: ${error.message}` });
+      return;
+    }
 
     const nextFollowing = (profile.following_count || 0) + 1;
     setProfile((prev) => ({ ...prev, following_count: nextFollowing }));
@@ -332,15 +509,21 @@ export default function VicetagramApp() {
       .update({ following_count: nextFollowing })
       .eq('username', profile.username);
 
+    setStatusMsg({ type: 'ok', text: `Solicitud enviada / siguiendo a ${cleanTarget}.` });
     await loadFriendsAndMessages(username.trim());
   }
 
-  async function handleRespondRequest(reqId, senderName, nextStatus) {
-    if (isPunished) return;
-    await supabase
+  async function handleRespondRequest(reqId, nextStatus) {
+    if (isPunished || !profile) return;
+    const { error } = await supabase
       .from('friend_requests')
       .update({ status: nextStatus })
       .eq('id', reqId);
+
+    if (error) {
+      setStatusMsg({ type: 'error', text: `Error en solicitud: ${error.message}` });
+      return;
+    }
 
     if (nextStatus === 'accepted') {
       const nextFollowers = (profile.followers_count || 0) + 1;
@@ -349,21 +532,17 @@ export default function VicetagramApp() {
         .from('profiles')
         .update({ followers_count: nextFollowers })
         .eq('username', profile.username);
-      setNetworkList((prev) => [
-        { username: senderName, displayName: senderName, status: 'follower' },
-        ...prev
-      ]);
     }
     await loadFriendsAndMessages(username.trim());
   }
 
   async function handleSendMessage(e) {
     e.preventDefault();
-    if (isPunished) return;
+    if (isPunished || !profile) return;
     const cleanTarget = targetUser.trim();
     if (!cleanTarget || !chatText.trim()) return;
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('direct_messages')
       .insert([
         {
@@ -375,6 +554,11 @@ export default function VicetagramApp() {
       .select()
       .single();
 
+    if (error) {
+      setStatusMsg({ type: 'error', text: `Error enviando mensaje: ${error.message}` });
+      return;
+    }
+
     if (data) {
       setMessages((prev) => [...prev, data]);
       setChatText('');
@@ -382,11 +566,12 @@ export default function VicetagramApp() {
   }
 
   async function handleSaveProfile() {
-    if (isPunished) return;
+    if (isPunished || !profile) return;
     let nextAvatar = profile.avatar_url || '';
 
     if (avatarFile) {
       try {
+        setStatusMsg({ type: 'info', text: 'Subiendo foto de perfil...' });
         nextAvatar = await uploadMediaToCaptures(avatarFile, 'avatars');
       } catch (err) {
         setStatusMsg({ type: 'error', text: `Error en foto de perfil: ${err.message}` });
@@ -394,55 +579,277 @@ export default function VicetagramApp() {
       }
     }
 
+    const safeTier =
+      profile.username.toLowerCase() === 'nixcoxd'
+        ? 'creator'
+        : tierInput === 'premium'
+        ? 'premium'
+        : 'basic';
+
     const updated = {
-      display_name: displayNameInput.trim() || profile.username,
       bio: bioInput,
       website: websiteInput.trim(),
       avatar_url: nextAvatar,
-      account_tier: tierInput
+      account_tier: safeTier
     };
 
-    await supabase
+    const { error } = await supabase
       .from('profiles')
       .update(updated)
       .eq('username', profile.username);
 
+    if (error) {
+      setStatusMsg({ type: 'error', text: `Error guardando perfil: ${error.message}` });
+      return;
+    }
+
     setProfile((prev) => ({ ...prev, ...updated }));
+    setAllProfilesMap((prev) => ({
+      ...prev,
+      [profile.username]: { ...prev[profile.username], ...updated }
+    }));
     setAvatarFile(null);
     setEditingProfile(false);
+    setStatusMsg({ type: 'ok', text: 'Perfil actualizado.' });
   }
 
+  if (stage === 'intro') {
+    return (
+      <div style={styles.introScreen}>
+        <div style={styles.introLogoBox}>
+          <div style={styles.introV}>V</div>
+        </div>
+        <h1 style={styles.introTitle}>VICETAGRAM</h1>
+        <p style={styles.introSub}>GTA VI ONLINE · SOCIAL CAPTURE NETWORK</p>
+        <button onClick={() => setStage('auth')} style={styles.introSkipBtn}>
+          ENTRAR
+        </button>
+      </div>
+    );
+  }
+
+  if (stage === 'auth') {
+    return (
+      <div style={styles.page}>
+        <div style={styles.phoneFrame}>
+          <div style={styles.authContainer}>
+            <div style={{ textAlign: 'center', marginBottom: 20 }}>
+              <div style={styles.gtaviLogoLarge}>VICETAGRAM</div>
+              <div style={{ fontSize: 13, color: '#525252' }}>
+                Capturas reales · Filtro Anti-IA · Seguridad 2FA
+              </div>
+            </div>
+
+            {authMode !== '2fa' && (
+              <div style={styles.authTabs}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setAuthError('');
+                    setAuthInfo('');
+                  }}
+                  style={{
+                    ...styles.authTabBtn,
+                    borderBottom: authMode === 'register' ? '2px solid #000000' : '2px solid transparent',
+                    color: authMode === 'register' ? '#000000' : '#737373'
+                  }}
+                >
+                  CREAR CUENTA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthError('');
+                    setAuthInfo('');
+                  }}
+                  style={{
+                    ...styles.authTabBtn,
+                    borderBottom: authMode === 'login' ? '2px solid #000000' : '2px solid transparent',
+                    color: authMode === 'login' ? '#000000' : '#737373'
+                  }}
+                >
+                  INICIAR SESIÓN
+                </button>
+              </div>
+            )}
+
+            {authError && <div style={styles.errorBox}>{authError}</div>}
+            {authInfo && <div style={styles.infoBox}>{authInfo}</div>}
+
+            {authMode === 'register' && (
+              <form onSubmit={handleRegisterSubmit} style={styles.authForm}>
+                <label style={styles.label}>ID DE JUGADOR (SERÁ EL NOMBRE DE TU PERFIL) *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej: Nixcoxd o Lucia_VC"
+                  value={regId}
+                  onChange={(e) => setRegId(e.target.value)}
+                  style={styles.input}
+                />
+
+                <label style={styles.label}>CORREO ELECTRÓNICO (PARA VERIFICAR CUENTA Y 2FA) *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="tu_correo@ejemplo.com"
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                  style={styles.input}
+                />
+
+                <label style={styles.label}>CONTRASEÑA SEGURA *</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Mínimo 8 caracteres, 1 Mayúscula y 1 Número"
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  style={styles.input}
+                />
+
+                <div style={styles.pwdRules}>
+                  <span style={{ color: hasMinLen ? '#15803d' : '#737373' }}>
+                    {hasMinLen ? '✓' : '○'} 8+ letras
+                  </span>
+                  <span style={{ color: hasUpper ? '#15803d' : '#737373' }}>
+                    {hasUpper ? '✓' : '○'} 1 Mayúscula
+                  </span>
+                  <span style={{ color: hasNumber ? '#15803d' : '#737373' }}>
+                    {hasNumber ? '✓' : '○'} 1 Número
+                  </span>
+                </div>
+
+                <label style={styles.label}>TIPO DE CUENTA INICIAL</label>
+                <select
+                  value={regTier}
+                  onChange={(e) => setRegTier(e.target.value)}
+                  style={styles.input}
+                >
+                  <option value="basic">Cuenta Básica</option>
+                  <option value="premium">Cuenta Premium (Insignia Verde ✓)</option>
+                </select>
+
+                <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
+                  {authLoading ? 'CREANDO CUENTA...' : 'REGISTRAR Y ENVIAR CÓDIGO 2FA'}
+                </button>
+              </form>
+            )}
+
+            {authMode === 'login' && (
+              <form onSubmit={handleLoginSubmit} style={styles.authForm}>
+                <label style={styles.label}>TU ID O CORREO ELECTRÓNICO</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Tu ID de perfil o correo"
+                  value={loginIdentifier}
+                  onChange={(e) => setLoginIdentifier(e.target.value)}
+                  style={styles.input}
+                />
+
+                <label style={styles.label}>CONTRASEÑA</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  style={styles.input}
+                />
+
+                <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
+                  {authLoading ? 'VALIDANDO...' : 'CONTINUAR A VERIFICACIÓN 2FA'}
+                </button>
+              </form>
+            )}
+
+            {authMode === '2fa' && (
+              <form onSubmit={handleVerify2FASubmit} style={styles.authForm}>
+                <h3 style={styles.gtaviSectionTitle}>VERIFICACIÓN EN 2 PASOS</h3>
+                <p style={{ fontSize: 13, color: '#333', margin: 0 }}>
+                  Ingresa el código de 6 dígitos enviado a <strong>{pendingEmail}</strong> para
+                  activar el perfil <strong>@{pendingUser}</strong>.
+                </p>
+
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  placeholder="000000"
+                  value={twoFactorCode}
+                  onChange={(e) => setTwoFactorCode(e.target.value)}
+                  style={{
+                    ...styles.input,
+                    textAlign: 'center',
+                    fontSize: 22,
+                    letterSpacing: 6,
+                    fontWeight: 700
+                  }}
+                />
+
+                <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
+                  {authLoading ? 'VERIFICANDO...' : 'VERIFICAR Y ENTRAR A VICETAGRAM'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('login')}
+                  style={styles.outlineBtn}
+                >
+                  VOLVER
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const currentProfile = profile || {
+    username,
+    bio: '',
+    website: '',
+    avatar_url: '',
+    account_tier: username.toLowerCase() === 'nixcoxd' ? 'creator' : 'basic',
+    followers_count: 0,
+    following_count: 0,
+    stars: 0,
+    blocked_until: null
+  };
+
   const incomingPending = friendRequests.filter(
-    (r) => r.receiver_username === profile.username && r.status === 'pending'
+    (r) => r.receiver_username === currentProfile.username && r.status === 'pending'
   );
+  const acceptedConnections = friendRequests.filter((r) => r.status === 'accepted');
 
   const userOwnPosts = posts.filter(
-    (p) => p.username === profile.username && !p.reposted_by
+    (p) => p.username === currentProfile.username && !p.reposted_by
   );
-  const userReposts = posts.filter((p) => p.reposted_by === profile.username);
+  const userReposts = posts.filter((p) => p.reposted_by === currentProfile.username);
 
   const conversationList = messages.filter(
     (m) =>
-      (m.sender_username === profile.username && m.receiver_username === targetUser.trim()) ||
-      (m.sender_username === targetUser.trim() && m.receiver_username === profile.username)
+      (m.sender_username === currentProfile.username &&
+        m.receiver_username === targetUser.trim()) ||
+      (m.sender_username === targetUser.trim() &&
+        m.receiver_username === currentProfile.username)
   );
 
-  const filteredNetwork = networkList.filter((item) => {
-    const matchesQuery =
-      item.username.toLowerCase().includes(networkSearch.toLowerCase()) ||
-      item.displayName.toLowerCase().includes(networkSearch.toLowerCase());
-    if (!matchesQuery) return false;
-    if (networkTab === 'followers') return item.status === 'follower' || item.status === 'following';
-    if (networkTab === 'following') return item.status === 'following';
-    return true;
-  });
+  const registeredUsersList = Object.values(allProfilesMap).filter(
+    (u) =>
+      u.username !== currentProfile.username &&
+      u.username.toLowerCase().includes(networkSearch.toLowerCase())
+  );
 
   return (
     <div style={styles.page}>
       <div style={styles.phoneFrame}>
-        {/* Header estilo Instagram con tipografía GTA VI */}
         <header style={styles.header}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {tab === 'profile' && profileView === 'network' ? (
               <button
                 onClick={() => setProfileView('main')}
@@ -453,24 +860,35 @@ export default function VicetagramApp() {
               </button>
             ) : null}
             <span style={styles.gtaviLogo}>VICETAGRAM</span>
-            <span style={styles.tierPill}>
-              {profile.account_tier === 'premium' ? '★ PREMIUM VC' : 'BÁSICA'}
-            </span>
+            <VerifiedBadge tier={currentProfile.account_tier} username={currentProfile.username} />
           </div>
           <span style={styles.badge}>GTA VI ONLINE</span>
         </header>
 
-        {/* Castigo 6 estrellas (1 mes bloqueado: solo Me gusta) */}
         {isPunished && (
           <div style={styles.punishBanner}>
-            <strong style={styles.gtaviSub}>6 ESTRELLAS · CASTIGO ACTIVO (1 MES)</strong>
+            <strong style={styles.gtaviSub}>6 ESTRELLAS · CASTIGO ACTIVO PARA TODOS (1 MES)</strong>
             <div style={{ fontSize: 12, marginTop: 2 }}>
-              Bloqueado hasta {new Date(profile.blocked_until).toLocaleDateString()}. Solo puedes dar Me gusta.
+              Bloqueado hasta {new Date(currentProfile.blocked_until).toLocaleDateString()}. Solo
+              puedes dar Me gusta.
             </div>
           </div>
         )}
 
-        {/* Visor de Historia */}
+        {statusMsg && (
+          <div
+            style={
+              statusMsg.type === 'error'
+                ? styles.errorBox
+                : statusMsg.type === 'ok'
+                ? styles.okBox
+                : styles.infoBox
+            }
+          >
+            {statusMsg.text}
+          </div>
+        )}
+
         {activeStory && (
           <div style={styles.storyModal}>
             <div style={styles.storyTopBar}>
@@ -487,10 +905,8 @@ export default function VicetagramApp() {
         )}
 
         <main style={styles.main}>
-          {/* FEED */}
           {tab === 'feed' && (
             <div>
-              {/* Historias circulares */}
               <div style={styles.storiesStrip}>
                 {stories.map((st) => (
                   <button
@@ -510,91 +926,110 @@ export default function VicetagramApp() {
                 <div style={styles.emptyCard}>
                   <div style={styles.gtaviCardTitle}>SIN CAPTURAS EN VICE CITY</div>
                   <p style={{ margin: '6px 0 0', fontSize: 13 }}>
-                    Toca <strong>+</strong> abajo para subir tu primera captura real de GTA VI Online.
+                    Toca <strong>⊕</strong> abajo para publicar tu primera captura real de GTA VI
+                    Online.
                   </p>
                 </div>
               ) : (
-                posts.map((post) => (
-                  <article key={post.id} style={styles.card}>
-                    {post.reposted_by && (
-                      <div style={styles.repostTag}>↻ REPOSTEADO POR {post.reposted_by}</div>
-                    )}
-
-                    <div style={styles.cardHeader}>
-                      <div style={styles.avatarSmall}>
-                        {(post.username || 'V')[0].toUpperCase()}
-                      </div>
-                      <div>
-                        <div style={styles.postUser}>{post.username}</div>
-                        <div style={styles.verifiedTag}>✓ CAPTURA GTA VI VERIFICADA</div>
-                      </div>
-                    </div>
-
-                    {post.image_url && (
-                      <img src={post.image_url} alt="Captura GTA VI" style={styles.postImg} />
-                    )}
-
-                    <div style={styles.cardBody}>
-                      <div style={styles.actionsRow}>
-                        <button onClick={() => handleLike(post)} style={styles.likeBtn}>
-                          ♥ {post.likes || 0}
-                        </button>
-                        {!isPunished && (
-                          <button onClick={() => handleRepost(post)} style={styles.repostBtn}>
-                            ↻ REPOSTEAR
-                          </button>
-                        )}
-                      </div>
-
-                      {post.content && (
-                        <p style={styles.caption}>
-                          <strong>{post.username}</strong> {post.content}
-                        </p>
+                posts.map((post) => {
+                  const authorProfile = allProfilesMap[post.username] || {};
+                  return (
+                    <article key={post.id} style={styles.card}>
+                      {post.reposted_by && (
+                        <div style={styles.repostTag}>↻ REPOSTEADO POR {post.reposted_by}</div>
                       )}
 
-                      <div style={styles.commentsBox}>
-                        {(commentsMap[post.id] || []).map((c) => (
-                          <div key={c.id} style={styles.commentLine}>
-                            <strong>{c.username}:</strong> {c.content}
-                          </div>
-                        ))}
-
-                        {!isPunished ? (
-                          <div style={styles.commentForm}>
-                            <input
-                              type="text"
-                              placeholder="Añade un comentario..."
-                              value={commentInputs[post.id] || ''}
-                              onChange={(e) =>
-                                setCommentInputs((prev) => ({ ...prev, [postId]: e.target.value }))
-                              }
-                              style={styles.commentInput}
+                      <div style={styles.cardHeader}>
+                        <div style={styles.avatarSmall}>
+                          {(post.username || 'V')[0].toUpperCase()}
+                        </div>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={styles.postUser}>{post.username}</span>
+                            <VerifiedBadge
+                              tier={authorProfile.account_tier}
+                              username={post.username}
                             />
-                            <button
-                              onClick={() => handleAddComment(post.id)}
-                              style={styles.commentSend}
-                            >
-                              ENVIAR
-                            </button>
                           </div>
-                        ) : (
-                          <div style={styles.lockedNote}>Comentarios bloqueados por 6 estrellas.</div>
-                        )}
+                          <div style={styles.verifiedTag}>✓ CAPTURA GTA VI VERIFICADA</div>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))
+
+                      {post.image_url && (
+                        <img src={post.image_url} alt="Captura GTA VI" style={styles.postImg} />
+                      )}
+
+                      <div style={styles.cardBody}>
+                        <div style={styles.actionsRow}>
+                          <button onClick={() => handleLike(post)} style={styles.likeBtn}>
+                            ♥ {post.likes || 0}
+                          </button>
+                          {!isPunished && (
+                            <button onClick={() => handleRepost(post)} style={styles.repostBtn}>
+                              ↻ REPOSTEAR
+                            </button>
+                          )}
+                        </div>
+
+                        {post.content && (
+                          <p style={styles.caption}>
+                            <strong>{post.username}</strong> {post.content}
+                          </p>
+                        )}
+
+                        <div style={styles.commentsBox}>
+                          {(commentsMap[post.id] || []).map((c) => {
+                            const cProf = allProfilesMap[c.username] || {};
+                            return (
+                              <div key={c.id} style={styles.commentLine}>
+                                <strong>{c.username}</strong>{' '}
+                                <VerifiedBadge tier={cProf.account_tier} username={c.username} />:{' '}
+                                {c.content}
+                              </div>
+                            );
+                          })}
+
+                          {!isPunished ? (
+                            <div style={styles.commentForm}>
+                              <input
+                                type="text"
+                                placeholder="Añade un comentario..."
+                                value={commentInputs[post.id] || ''}
+                                onChange={(e) =>
+                                  setCommentInputs((prev) => ({
+                                    ...prev,
+                                    [post.id]: e.target.value
+                                  }))
+                                }
+                                style={styles.commentInput}
+                              />
+                              <button
+                                onClick={() => handleAddComment(post.id)}
+                                style={styles.commentSend}
+                              >
+                                ENVIAR
+                              </button>
+                            </div>
+                          ) : (
+                            <div style={styles.lockedNote}>
+                              Comentarios bloqueados por castigo de 6 estrellas.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })
               )}
             </div>
           )}
 
-          {/* BUSCAR / SOLICITUDES DE AMISTAD */}
           {tab === 'search' && (
             <div style={styles.card}>
               <h2 style={styles.gtaviSectionTitle}>BUSCAR JUGADORES Y AMIGOS</h2>
               <input
                 type="text"
-                placeholder="Buscar jugador de GTA VI Online..."
+                placeholder="Buscar ID de jugador..."
                 value={targetUser}
                 onChange={(e) => setTargetUser(e.target.value)}
                 style={{ ...styles.input, width: '100%', boxSizing: 'border-box', marginBottom: 10 }}
@@ -602,30 +1037,33 @@ export default function VicetagramApp() {
 
               {!isPunished && (
                 <button
+                  type="button"
                   onClick={() => handleSendFriendRequest(targetUser)}
                   style={{ ...styles.primaryBtn, width: '100%', marginBottom: 14 }}
                 >
-                  SEGUIR / ENVIAR AMISTAD A {targetUser.toUpperCase()}
+                  SEGUIR / ENVIAR AMISTAD A {targetUser}
                 </button>
               )}
 
               {incomingPending.length > 0 && (
                 <div style={styles.pendingBox}>
                   <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>
-                    SOLICITUDES PENDIENTES:
+                    SOLICITUDES DE AMISTAD PENDIENTES:
                   </div>
                   {incomingPending.map((req) => (
                     <div key={req.id} style={styles.pendingRow}>
                       <span>{req.sender_username}</span>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
-                          onClick={() => handleRespondRequest(req.id, req.sender_username, 'accepted')}
+                          type="button"
+                          onClick={() => handleRespondRequest(req.id, 'accepted')}
                           style={styles.acceptBtn}
                         >
                           ACEPTAR
                         </button>
                         <button
-                          onClick={() => handleRespondRequest(req.id, req.sender_username, 'rejected')}
+                          type="button"
+                          onClick={() => handleRespondRequest(req.id, 'rejected')}
                           style={styles.rejectBtn}
                         >
                           RECHAZAR
@@ -636,16 +1074,20 @@ export default function VicetagramApp() {
                 </div>
               )}
 
-              {networkList.map((person) => (
+              {registeredUsersList.map((person) => (
                 <div key={person.username} style={styles.userRow}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <div style={styles.avatarSmall}>{person.username[0].toUpperCase()}</div>
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{person.username}</div>
-                      <div style={{ fontSize: 12, color: '#525252' }}>{person.displayName}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <strong style={{ fontSize: 14 }}>{person.username}</strong>
+                        <VerifiedBadge tier={person.account_tier} username={person.username} />
+                      </div>
+                      <div style={{ fontSize: 12, color: '#525252' }}>{person.bio}</div>
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => {
                       setTargetUser(person.username);
                       setTab('messages');
@@ -659,13 +1101,13 @@ export default function VicetagramApp() {
             </div>
           )}
 
-          {/* SUBIR CAPTURA O HISTORIA */}
           {tab === 'upload' && (
             <div>
               <div style={styles.card}>
                 <h2 style={styles.gtaviSectionTitle}>SUBIR CAPTURA DE GTA VI</h2>
                 <p style={styles.subText}>
-                  Filtro Anti-IA activo. Si se detecta IA, se suma +1 estrella (en la 6ª estrella castigo de 1 mes).
+                  Publicando como <strong>{currentProfile.username}</strong>. El castigo de 6
+                  estrellas aplica para todos por igual.
                 </p>
 
                 {isPunished ? (
@@ -673,15 +1115,10 @@ export default function VicetagramApp() {
                     Cuenta bloqueada por 6 estrellas durante 1 mes. Solo puedes dar Me gusta.
                   </div>
                 ) : (
-                  <form onSubmit={handlePublishPost} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <label style={styles.label}>USUARIO ACTIVO</label>
-                    <input
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      style={styles.input}
-                    />
-
+                  <form
+                    onSubmit={handlePublishPost}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                  >
                     <label style={styles.label}>CAPTURA (PNG, JPG, WEBP)</label>
                     <input
                       type="file"
@@ -709,26 +1146,15 @@ export default function VicetagramApp() {
                     </button>
                   </form>
                 )}
-
-                {statusMsg && (
-                  <div
-                    style={
-                      statusMsg.type === 'error'
-                        ? styles.errorBox
-                        : statusMsg.type === 'ok'
-                        ? styles.okBox
-                        : styles.infoBox
-                    }
-                  >
-                    {statusMsg.text}
-                  </div>
-                )}
               </div>
 
               {!isPunished && (
                 <div style={styles.card}>
                   <h3 style={styles.gtaviSectionTitle}>PUBLICAR HISTORIA</h3>
-                  <form onSubmit={handlePublishStory} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <form
+                    onSubmit={handlePublishStory}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                  >
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -751,13 +1177,13 @@ export default function VicetagramApp() {
             </div>
           )}
 
-          {/* MENSAJES DIRECTOS */}
           {tab === 'messages' && (
             <div style={styles.card}>
               <h2 style={styles.gtaviSectionTitle}>MENSAJES DIRECTOS</h2>
-              <label style={styles.label}>CONVERSAR CON</label>
+              <label style={styles.label}>ID DEL DESTINATARIO</label>
               <input
                 type="text"
+                placeholder="Escribe el ID del jugador..."
                 value={targetUser}
                 onChange={(e) => setTargetUser(e.target.value)}
                 style={{ ...styles.input, width: '100%', boxSizing: 'border-box', marginBottom: 10 }}
@@ -766,7 +1192,7 @@ export default function VicetagramApp() {
               <div style={styles.chatBox}>
                 {conversationList.length === 0 ? (
                   <div style={{ fontSize: 12, color: '#525252' }}>
-                    Sin mensajes aún con {targetUser}.
+                    Sin mensajes aún con {targetUser || 'este usuario'}.
                   </div>
                 ) : (
                   conversationList.map((m) => (
@@ -774,9 +1200,10 @@ export default function VicetagramApp() {
                       key={m.id}
                       style={{
                         ...styles.bubble,
-                        alignSelf: m.sender_username === profile.username ? 'flex-end' : 'flex-start',
+                        alignSelf:
+                          m.sender_username === currentProfile.username ? 'flex-end' : 'flex-start',
                         backgroundColor:
-                          m.sender_username === profile.username ? '#fdf2f8' : '#f4f4f5'
+                          m.sender_username === currentProfile.username ? '#fdf2f8' : '#f4f4f5'
                       }}
                     >
                       <div style={{ fontSize: 11, fontWeight: 700 }}>{m.sender_username}</div>
@@ -800,55 +1227,60 @@ export default function VicetagramApp() {
                   </button>
                 </form>
               ) : (
-                <div style={styles.lockedNote}>Mensajes bloqueados por 6 estrellas.</div>
+                <div style={styles.lockedNote}>Mensajes bloqueados por castigo de 6 estrellas.</div>
               )}
             </div>
           )}
 
-          {/* PERFIL ESTILO INSTAGRAM DE LA REFERENCIA */}
           {tab === 'profile' && profileView === 'main' && (
             <div style={styles.profileWrap}>
-              {/* Bloque superior: Nombre, Bio, Link a la izquierda + Avatar circular a la derecha */}
               <div style={styles.igTopBlock}>
                 <div style={{ flex: 1 }}>
-                  <div style={styles.igDisplayName}>{profile.display_name || profile.username}</div>
-                  <div style={styles.igHandle}>@{profile.username}</div>
-                  <div style={styles.igBio}>{profile.bio}</div>
-                  {profile.website && (
-                    <div style={styles.igLink}>{profile.website}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={styles.igDisplayName}>{currentProfile.username}</span>
+                    <VerifiedBadge
+                      tier={currentProfile.account_tier}
+                      username={currentProfile.username}
+                    />
+                  </div>
+                  <div style={styles.igHandle}>ID Verificado · @{currentProfile.username}</div>
+                  <div style={styles.igBio}>{currentProfile.bio}</div>
+                  {currentProfile.website && (
+                    <div style={styles.igLink}>{currentProfile.website}</div>
                   )}
                 </div>
 
-                {profile.avatar_url ? (
-                  <img src={profile.avatar_url} alt="Perfil" style={styles.igAvatar} />
+                {currentProfile.avatar_url ? (
+                  <img src={currentProfile.avatar_url} alt="Perfil" style={styles.igAvatar} />
                 ) : (
                   <div style={styles.igAvatarPlaceholder}>
-                    {(profile.username || 'V')[0].toUpperCase()}
+                    {(currentProfile.username || 'V')[0].toUpperCase()}
                   </div>
                 )}
               </div>
 
-              {/* Contador Seguidores y Seguidos estilo referencia */}
               <div style={styles.igCountsRow}>
                 <button
+                  type="button"
                   onClick={() => {
                     setNetworkTab('followers');
                     setProfileView('network');
                   }}
                   style={styles.countStatBtn}
                 >
-                  <strong>{Number(profile.followers_count || 0).toLocaleString()}</strong>{' '}
+                  <strong>{Number(currentProfile.followers_count || 0).toLocaleString()}</strong>{' '}
                   <span>Seguidores</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setNetworkTab('following');
                     setProfileView('network');
                   }}
                   style={styles.countStatBtn}
                 >
-                  <strong>{Number(profile.following_count || 0).toLocaleString()}</strong>{' '}
+                  <strong>{Number(currentProfile.following_count || 0).toLocaleString()}</strong>{' '}
                   <span>Seguidos</span>
                 </button>
 
@@ -857,29 +1289,33 @@ export default function VicetagramApp() {
                 </span>
               </div>
 
-              {/* Botones Follow / Message y Editar Perfil */}
               <div style={styles.igActionButtons}>
                 {!isPunished && (
                   <button
+                    type="button"
                     onClick={() => setEditingProfile((prev) => !prev)}
                     style={styles.igBlueBtn}
                   >
                     EDITAR PERFIL / PLAN
                   </button>
                 )}
-                <button onClick={() => setTab('messages')} style={styles.igGrayBtn}>
-                  MENSAJES
+                <button type="button" onClick={handleLogout} style={styles.igGrayBtn}>
+                  CERRAR SESIÓN
                 </button>
               </div>
 
-              {/* 6 Estrellas de comportamiento */}
               <div style={styles.starsCard}>
                 <div style={styles.starsHeader}>
-                  <span>COMPORTAMIENTO (6 ESTRELLAS)</span>
-                  <span style={{ fontWeight: 700, color: profile.stars >= 6 ? '#dc2626' : '#d97706' }}>
-                    {profile.stars >= 6
+                  <span>COMPORTAMIENTO (6 ESTRELLAS · PARA TODOS)</span>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: currentProfile.stars >= 6 ? '#dc2626' : '#d97706'
+                    }}
+                  >
+                    {currentProfile.stars >= 6
                       ? '6ª ESTRELLA: CASTIGO 1 MES'
-                      : `${profile.stars} DE 5 ADVERTENCIAS`}
+                      : `${currentProfile.stars || 0} DE 5 ADVERTENCIAS`}
                   </span>
                 </div>
                 <div style={styles.starsRow}>
@@ -888,7 +1324,12 @@ export default function VicetagramApp() {
                       key={n}
                       style={{
                         fontSize: 22,
-                        color: n > profile.stars ? '#d4d4d8' : n === 6 ? '#dc2626' : '#f59e0b'
+                        color:
+                          n > (currentProfile.stars || 0)
+                            ? '#d4d4d8'
+                            : n === 6
+                            ? '#dc2626'
+                            : '#f59e0b'
                       }}
                     >
                       ★
@@ -897,15 +1338,14 @@ export default function VicetagramApp() {
                 </div>
               </div>
 
-              {/* Editor de foto, nombre, bio, enlace y plan Básica/Premium */}
               {editingProfile && !isPunished && (
                 <div style={styles.editPanel}>
-                  <label style={styles.label}>NOMBRE VISIBLE</label>
+                  <label style={styles.label}>ID DE PERFIL (BLOQUEADO)</label>
                   <input
                     type="text"
-                    value={displayNameInput}
-                    onChange={(e) => setDisplayNameInput(e.target.value)}
-                    style={styles.input}
+                    disabled
+                    value={currentProfile.username}
+                    style={{ ...styles.input, backgroundColor: '#e4e4e7', color: '#525252' }}
                   />
 
                   <label style={styles.label}>FOTO DE PERFIL</label>
@@ -933,38 +1373,47 @@ export default function VicetagramApp() {
                   />
 
                   <label style={styles.label}>CONFIGURACIÓN DE CUENTA</label>
-                  <select
-                    value={tierInput}
-                    onChange={(e) => setTierInput(e.target.value)}
-                    style={styles.input}
-                  >
-                    <option value="basic">Cuenta Básica</option>
-                    <option value="premium">Cuenta Premium (★ VC)</option>
-                  </select>
+                  {currentProfile.username.toLowerCase() === 'nixcoxd' ? (
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#a16207' }}>
+                      Cuenta Creador Oficial (Insignia Dorada activa)
+                    </div>
+                  ) : (
+                    <select
+                      value={tierInput}
+                      onChange={(e) => setTierInput(e.target.value)}
+                      style={styles.input}
+                    >
+                      <option value="basic">Cuenta Básica</option>
+                      <option value="premium">Cuenta Premium (Insignia Verde ✓)</option>
+                    </select>
+                  )}
 
-                  <button onClick={handleSaveProfile} style={styles.igBlueBtn}>
+                  <button type="button" onClick={handleSaveProfile} style={styles.igBlueBtn}>
                     GUARDAR CAMBIOS
                   </button>
                 </div>
               )}
 
-              {/* Pestañas estilo referencia: Grid / Reposteos */}
               <div style={styles.igTabsBar}>
                 <button
+                  type="button"
                   onClick={() => setProfileSubTab('grid')}
                   style={{
                     ...styles.igTabBtn,
-                    borderBottom: profileSubTab === 'grid' ? '2px solid #000000' : '2px solid transparent',
+                    borderBottom:
+                      profileSubTab === 'grid' ? '2px solid #000000' : '2px solid transparent',
                     color: profileSubTab === 'grid' ? '#000000' : '#737373'
                   }}
                 >
                   GRID ({userOwnPosts.length})
                 </button>
                 <button
+                  type="button"
                   onClick={() => setProfileSubTab('reposts')}
                   style={{
                     ...styles.igTabBtn,
-                    borderBottom: profileSubTab === 'reposts' ? '2px solid #000000' : '2px solid transparent',
+                    borderBottom:
+                      profileSubTab === 'reposts' ? '2px solid #000000' : '2px solid transparent',
                     color: profileSubTab === 'reposts' ? '#000000' : '#737373'
                   }}
                 >
@@ -980,45 +1429,50 @@ export default function VicetagramApp() {
             </div>
           )}
 
-          {/* SUBPANTALLA SEGUIDORES / SEGUIDOS / SOLICITUDES (COMO LA VISTA CENTRAL DE LA REFERENCIA) */}
           {tab === 'profile' && profileView === 'network' && (
             <div style={styles.networkWrap}>
               <div style={styles.networkTabs}>
                 <button
+                  type="button"
                   onClick={() => setNetworkTab('followers')}
                   style={{
                     ...styles.networkTabBtn,
-                    borderBottom: networkTab === 'followers' ? '2px solid #000000' : '2px solid transparent'
+                    borderBottom:
+                      networkTab === 'followers' ? '2px solid #000000' : '2px solid transparent'
                   }}
                 >
-                  <div>{Number(profile.followers_count || 0).toLocaleString()}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>followers</div>
+                  <div>{Number(currentProfile.followers_count || 0).toLocaleString()}</div>
+                  <div style={{ fontSize: 11, color: '#525252' }}>Seguidores</div>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setNetworkTab('following')}
                   style={{
                     ...styles.networkTabBtn,
-                    borderBottom: networkTab === 'following' ? '2px solid #000000' : '2px solid transparent'
+                    borderBottom:
+                      networkTab === 'following' ? '2px solid #000000' : '2px solid transparent'
                   }}
                 >
-                  <div>{Number(profile.following_count || 0).toLocaleString()}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>following</div>
+                  <div>{Number(currentProfile.following_count || 0).toLocaleString()}</div>
+                  <div style={{ fontSize: 11, color: '#525252' }}>Seguidos</div>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setNetworkTab('requests')}
                   style={{
                     ...styles.networkTabBtn,
-                    borderBottom: networkTab === 'requests' ? '2px solid #000000' : '2px solid transparent'
+                    borderBottom:
+                      networkTab === 'requests' ? '2px solid #000000' : '2px solid transparent'
                   }}
                 >
                   <div>{incomingPending.length}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>amigos</div>
+                  <div style={{ fontSize: 11, color: '#525252' }}>Solicitudes</div>
                 </button>
               </div>
 
               <input
                 type="text"
-                placeholder="Search"
+                placeholder="Buscar jugador..."
                 value={networkSearch}
                 onChange={(e) => setNetworkSearch(e.target.value)}
                 style={styles.searchBarInput}
@@ -1031,13 +1485,15 @@ export default function VicetagramApp() {
                     {!isPunished && (
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
-                          onClick={() => handleRespondRequest(req.id, req.sender_username, 'accepted')}
+                          type="button"
+                          onClick={() => handleRespondRequest(req.id, 'accepted')}
                           style={styles.acceptBtn}
                         >
                           ACEPTAR
                         </button>
                         <button
-                          onClick={() => handleRespondRequest(req.id, req.sender_username, 'rejected')}
+                          type="button"
+                          onClick={() => handleRespondRequest(req.id, 'rejected')}
                           style={styles.rejectBtn}
                         >
                           RECHAZAR
@@ -1047,25 +1503,34 @@ export default function VicetagramApp() {
                   </div>
                 ))}
 
-              {filteredNetwork.map((person) => (
-                <div key={person.username} style={styles.userRow}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={styles.avatarSmall}>{person.username[0].toUpperCase()}</div>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{person.username}</div>
-                      <div style={{ fontSize: 12, color: '#525252' }}>{person.displayName}</div>
+              {acceptedConnections.map((conn) => {
+                const otherName =
+                  conn.sender_username === currentProfile.username
+                    ? conn.receiver_username
+                    : conn.sender_username;
+                const otherProf = allProfilesMap[otherName] || {};
+                return (
+                  <div key={conn.id} style={styles.userRow}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={styles.avatarSmall}>{otherName[0].toUpperCase()}</div>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <strong style={{ fontSize: 14 }}>{otherName}</strong>
+                          <VerifiedBadge tier={otherProf.account_tier} username={otherName} />
+                        </div>
+                      </div>
                     </div>
+                    <span style={styles.followingPill}>Conectado</span>
                   </div>
-                  <span style={styles.followingPill}>Following</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </main>
 
-        {/* Barra inferior con 5 íconos estilo Instagram */}
         <nav style={styles.nav}>
           <button
+            type="button"
             onClick={() => setTab('feed')}
             style={{ ...styles.iconNavBtn, color: tab === 'feed' ? '#000000' : '#737373' }}
             title="Inicio"
@@ -1073,6 +1538,7 @@ export default function VicetagramApp() {
             ⌂
           </button>
           <button
+            type="button"
             onClick={() => setTab('search')}
             style={{ ...styles.iconNavBtn, color: tab === 'search' ? '#000000' : '#737373' }}
             title="Buscar / Amigos"
@@ -1080,6 +1546,7 @@ export default function VicetagramApp() {
             ⌕
           </button>
           <button
+            type="button"
             onClick={() => setTab('upload')}
             style={{ ...styles.iconNavBtn, color: tab === 'upload' ? '#ec4899' : '#737373' }}
             title="Subir"
@@ -1087,6 +1554,7 @@ export default function VicetagramApp() {
             ⊕
           </button>
           <button
+            type="button"
             onClick={() => setTab('messages')}
             style={{ ...styles.iconNavBtn, color: tab === 'messages' ? '#000000' : '#737373' }}
             title="Mensajes"
@@ -1094,6 +1562,7 @@ export default function VicetagramApp() {
             ✉
           </button>
           <button
+            type="button"
             onClick={() => {
               setProfileView('main');
               setTab('profile');
@@ -1110,6 +1579,98 @@ export default function VicetagramApp() {
 }
 
 const styles = {
+  introScreen: {
+    minHeight: '100vh',
+    backgroundColor: '#ffffff',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    textAlign: 'center'
+  },
+  introLogoBox: {
+    width: 96,
+    height: 96,
+    borderRadius: 24,
+    border: '4px solid #ec4899',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    backgroundColor: '#ffffff'
+  },
+  introV: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 56,
+    background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent'
+  },
+  introTitle: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 38,
+    letterSpacing: '0.06em',
+    margin: 0,
+    background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent'
+  },
+  introSub: {
+    fontSize: 13,
+    letterSpacing: '0.12em',
+    color: '#525252',
+    marginTop: 6
+  },
+  introSkipBtn: {
+    marginTop: 22,
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.06em',
+    padding: '10px 26px',
+    borderRadius: 6,
+    border: 'none',
+    backgroundColor: '#000000',
+    color: '#ffffff',
+    fontSize: 15,
+    cursor: 'pointer'
+  },
+  authContainer: {
+    padding: '28px 18px'
+  },
+  gtaviLogoLarge: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 34,
+    letterSpacing: '0.05em',
+    background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent'
+  },
+  authTabs: {
+    display: 'flex',
+    borderBottom: '1px solid #e4e4e7',
+    marginBottom: 16
+  },
+  authTabBtn: {
+    flex: 1,
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.04em',
+    background: 'none',
+    border: 'none',
+    padding: '10px 0',
+    fontSize: 15,
+    cursor: 'pointer'
+  },
+  authForm: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10
+  },
+  pwdRules: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    fontSize: 12,
+    padding: '4px 2px'
+  },
   page: {
     minHeight: '100vh',
     backgroundColor: '#f4f4f5',
@@ -1171,16 +1732,6 @@ const styles = {
     cursor: 'pointer',
     color: '#000000',
     padding: 0
-  },
-  tierPill: {
-    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
-    fontSize: 12,
-    letterSpacing: '0.04em',
-    padding: '2px 7px',
-    borderRadius: 4,
-    backgroundColor: '#fafafa',
-    color: '#000000',
-    border: '1px solid #000000'
   },
   badge: {
     fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
@@ -1505,7 +2056,7 @@ const styles = {
     color: '#000000'
   },
   errorBox: {
-    marginTop: 10,
+    margin: '8px 0',
     padding: 10,
     borderRadius: 6,
     backgroundColor: '#fef2f2',
@@ -1514,7 +2065,7 @@ const styles = {
     fontSize: 13
   },
   okBox: {
-    marginTop: 10,
+    margin: '8px 12px',
     padding: 10,
     borderRadius: 6,
     backgroundColor: '#f0fdf4',
@@ -1523,7 +2074,7 @@ const styles = {
     fontSize: 13
   },
   infoBox: {
-    marginTop: 10,
+    margin: '8px 0',
     padding: 10,
     borderRadius: 6,
     backgroundColor: '#f0f9ff',
@@ -1549,7 +2100,7 @@ const styles = {
   igHandle: {
     fontSize: 13,
     color: '#525252',
-    marginTop: 1
+    marginTop: 2
   },
   igBio: {
     fontSize: 14,
@@ -1730,16 +2281,3 @@ const styles = {
     width: '100%',
     maxWidth: 460,
     backgroundColor: '#ffffff',
-    borderTop: '1px solid #efefef',
-    display: 'flex',
-    justifyContent: 'space-around',
-    padding: '8px 0'
-  },
-  iconNavBtn: {
-    background: 'none',
-    border: 'none',
-    fontSize: 25,
-    cursor: 'pointer',
-    lineHeight: 1
-  }
-};
