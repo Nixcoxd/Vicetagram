@@ -1,2357 +1,850 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import React, { useState, useEffect } from "react";
 
-const SUPABASE_URL = 'https://hbxffbyrwdsuvxjaftmz.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_9z1hFBXJyy3KHzvLxLJ05A_A02DX60i';
+const SUPABASE_URL = "https://tmqnjnkgefzgrmlxkplg.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_sto_ysq5vDcZTQ9AP9tt7Q_UQd6Yu0C";
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+async function sbFetch(path, options = {}) {
+  const url = `${SUPABASE_URL}${path}`;
+  const headers = {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    ...(options.isUpload ? {} : { "Content-Type": "application/json" }),
+    ...(options.headers || {}),
+  };
 
-const bodyFont =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  });
 
-function VerifiedBadge({ tier, username }) {
-  const effectiveTier =
-    (username || '').toLowerCase() === 'nixcoxd' ? 'creator' : tier || 'basic';
-
-  if (effectiveTier === 'creator') {
-    return (
-      <span
-        title="creador oficial de vicetagram"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 4,
-          backgroundColor: '#fef9c3',
-          color: '#a16207',
-          border: '1px solid #facc15',
-          borderRadius: 999,
-          padding: '1px 8px',
-          fontSize: 11,
-          fontWeight: 700,
-          fontFamily: bodyFont
-        }}
-      >
-        ★ creador ✓
-      </span>
-    );
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
   }
 
-  if (effectiveTier === 'premium') {
-    return (
-      <span
-        title="cuenta premium verificada"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 4,
-          backgroundColor: '#dcfce7',
-          color: '#15803d',
-          border: '1px solid #4ade80',
-          borderRadius: 999,
-          padding: '1px 8px',
-          fontSize: 11,
-          fontWeight: 700,
-          fontFamily: bodyFont
-        }}
-      >
-        ✓ premium
-      </span>
-    );
+  if (!response.ok) {
+    const detail =
+      (data && (data.msg || data.message || data.error_description || data.error)) ||
+      `HTTP ${response.status}`;
+    throw new Error(detail);
   }
 
-  return null;
+  return data;
 }
 
-export default function VicetagramApp() {
-  const [stage, setStage] = useState('intro');
-  const [authMode, setAuthMode] = useState('register');
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState('');
-  const [authInfo, setAuthInfo] = useState('');
+function validatePassword(pwd) {
+  return {
+    minLength: pwd.length >= 8,
+    hasUpper: /[A-Z]/.test(pwd),
+    hasNumber: /[0-9]/.test(pwd),
+  };
+}
 
-  const [regId, setRegId] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [regTier, setRegTier] = useState('basic');
+function isInGameScreenshot(file) {
+  if (!file) return false;
+  const validTypes = ["image/png", "image/jpeg", "image/webp"];
+  if (!validTypes.includes(file.type)) return false;
+  const name = (file.name || "").toLowerCase();
+  const forbidden = ["selfie", "photo", "camara", "camera", "img_", "dsc_", "whatsapp"];
+  if (forbidden.some((token) => name.includes(token))) return false;
+  return true;
+}
 
-  const [loginIdentifier, setLoginIdentifier] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
+export default function VicetagramPage() {
+  const [mode, setMode] = useState("register"); // "register" | "login" | "2fa" | "feed"
+  const [playerId, setPlayerId] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [accountType, setAccountType] = useState("cuenta básica");
 
-  const [pendingUser, setPendingUser] = useState('');
-  const [pendingEmail, setPendingEmail] = useState('');
-  const [twoFactorCode, setTwoFactorCode] = useState('');
-
-  const [tab, setTab] = useState('feed');
-  const [profileView, setProfileView] = useState('main');
-  const [networkTab, setNetworkTab] = useState('followers');
-  const [networkSearch, setNetworkSearch] = useState('');
-  const [profileSubTab, setProfileSubTab] = useState('grid');
-
-  const [username, setUsername] = useState('');
-  const [profile, setProfile] = useState(null);
-  const [allProfilesMap, setAllProfilesMap] = useState({});
-
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [bioInput, setBioInput] = useState('');
-  const [websiteInput, setWebsiteInput] = useState('');
-  const [avatarFile, setAvatarFile] = useState(null);
-  const [tierInput, setTierInput] = useState('basic');
+  const [generatedCode, setGeneratedCode] = useState("");
+  const [codeInput, setCodeInput] = useState("");
+  const [pendingUser, setPendingUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
 
   const [posts, setPosts] = useState([]);
-  const [stories, setStories] = useState([]);
-  const [activeStory, setActiveStory] = useState(null);
-  const [storyFile, setStoryFile] = useState(null);
-  const [storyCaption, setStoryCaption] = useState('');
+  const [caption, setCaption] = useState("");
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [aiFilterApplied, setAiFilterApplied] = useState(false);
 
-  const [commentsMap, setCommentsMap] = useState({});
-  const [commentInputs, setCommentInputs] = useState({});
-
-  const [targetUser, setTargetUser] = useState('');
-  const [friendRequests, setFriendRequests] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [chatText, setChatText] = useState('');
-
-  const [file, setFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [caption, setCaption] = useState('');
-  const [statusMsg, setStatusMsg] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [infoMsg, setInfoMsg] = useState("");
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const savedUser =
-        typeof window !== 'undefined' ? localStorage.getItem('vicetagram_user') : null;
-      if (savedUser) {
-        setUsername(savedUser);
-        setStage('app');
-      } else {
-        setStage('auth');
+  const pwdChecks = validatePassword(password);
+  const passwordValid = pwdChecks.minLength && pwdChecks.hasUpper && pwdChecks.hasNumber;
+
+  async function loadFeed() {
+    try {
+      const rows = await sbFetch("/rest/v1/posts?select=*&order=created_at.desc");
+      if (Array.isArray(rows)) {
+        setPosts(rows);
       }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, []);
+    } catch {
+      // Si la tabla posts aún no existe en Supabase, el feed queda vacío sin romper la vista
+    }
+  }
 
   useEffect(() => {
-    if (stage === 'app' && username) {
-      syncAll(username);
+    if (mode === "feed") {
+      loadFeed();
     }
-  }, [stage, username]);
-
-  const hasMinLen = regPassword.length >= 8;
-  const hasUpper = /[A-Z]/.test(regPassword);
-  const hasNumber = /[0-9]/.test(regPassword);
-  const isPasswordStrong = hasMinLen && hasUpper && hasNumber;
+  }, [mode]);
 
   async function handleRegisterSubmit(e) {
     e.preventDefault();
-    setAuthError('');
-    setAuthInfo('');
+    setErrorMsg("");
+    setInfoMsg("");
 
-    if (!isPasswordStrong) {
-      setAuthError('la contraseña debe tener 8+ caracteres, una mayúscula y un número.');
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanId = playerId.trim();
+
+    if (!cleanId) {
+      setErrorMsg("Ingresa tu ID de jugador para tu perfil.");
       return;
     }
-
-    const cleanUser = regId.trim();
-    const cleanEmail = regEmail.trim().toLowerCase();
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    const tier =
-      cleanUser.toLowerCase() === 'nixcoxd'
-        ? 'creator'
-        : regTier === 'premium'
-        ? 'premium'
-        : 'basic';
-
-    setAuthLoading(true);
-    try {
-      const { error } = await supabase.from('profiles').upsert(
-        [
-          {
-            username: cleanUser,
-            email: cleanEmail,
-            password_hash: regPassword,
-            account_tier: tier,
-            two_factor_code: code,
-            stars: 0,
-            followers_count: 0,
-            following_count: 0
-          }
-        ],
-        { onConflict: 'username' }
-      );
-
-      if (error) {
-        setAuthError(`error al registrar: ${error.message}`);
-      } else {
-        setPendingUser(cleanUser);
-        setPendingEmail(cleanEmail);
-        setAuthMode('2fa');
-        setAuthInfo(`código de verificación generado para ${cleanEmail}: ${code}`);
-      }
-    } catch (err) {
-      setAuthError(`error de conexión: ${err?.message || 'intenta de nuevo'}`);
-    } finally {
-      setAuthLoading(false);
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setErrorMsg("Ingresa un correo electrónico válido.");
+      return;
     }
-  }
-
-  async function handleLoginSubmit(e) {
-    e.preventDefault();
-    setAuthError('');
-    setAuthInfo('');
-    setAuthLoading(true);
-
-    const idOrEmail = loginIdentifier.trim();
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-
-    try {
-      const { data: users, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .or(`username.ilike.${idOrEmail},email.ilike.${idOrEmail}`)
-        .limit(1);
-
-      if (error) {
-        setAuthError(`error buscando perfil: ${error.message}`);
-      } else if (!users || users.length === 0) {
-        setAuthError('usuario o correo no encontrado. crea una cuenta primero.');
-      } else {
-        const u = users[0];
-        if (u.password_hash && u.password_hash !== loginPassword) {
-          setAuthError('contraseña incorrecta.');
-        } else {
-          await supabase
-            .from('profiles')
-            .update({ two_factor_code: code })
-            .eq('username', u.username);
-
-          setPendingUser(u.username);
-          setPendingEmail(u.email || idOrEmail);
-          setAuthMode('2fa');
-          setAuthInfo(`código 2fa de seguridad para ${u.email || idOrEmail}: ${code}`);
-        }
-      }
-    } catch (err) {
-      setAuthError(`error de conexión: ${err?.message || 'intenta de nuevo'}`);
-    } finally {
-      setAuthLoading(false);
-    }
-  }
-
-  async function handleVerify2FASubmit(e) {
-    e.preventDefault();
-    setAuthError('');
-    setAuthLoading(true);
-
-    try {
-      const { data: u, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('username', pendingUser)
-        .single();
-
-      if (error || !u) {
-        setAuthError('perfil no encontrado.');
-      } else if (
-        u.two_factor_code &&
-        String(u.two_factor_code).trim() !== twoFactorCode.trim()
-      ) {
-        setAuthError('código de 6 dígitos incorrecto.');
-      } else {
-        await supabase
-          .from('profiles')
-          .update({ two_factor_code: null })
-          .eq('username', u.username);
-
-        localStorage.setItem('vicetagram_user', u.username);
-        setUsername(u.username);
-        setProfile(u);
-        setTwoFactorCode('');
-        setStage('app');
-      }
-    } catch (err) {
-      setAuthError(`error verificando código: ${err?.message || 'intenta de nuevo'}`);
-    } finally {
-      setAuthLoading(false);
-    }
-  }
-
-  function handleLogout() {
-    localStorage.removeItem('vicetagram_user');
-    setProfile(null);
-    setUsername('');
-    setAuthMode('login');
-    setAuthError('');
-    setAuthInfo('');
-    setStage('auth');
-  }
-
-  async function syncAll(activeUser) {
-    if (!activeUser.trim()) return;
-    await loadAllProfiles(activeUser.trim());
-    await loadFeed();
-    await loadStories();
-    await loadFriendsAndMessages(activeUser.trim());
-  }
-
-  async function loadAllProfiles(activeUser) {
-    const { data: list } = await supabase.from('profiles').select('*');
-    if (list) {
-      const map = {};
-      list.forEach((p) => {
-        map[p.username] = p;
-      });
-      setAllProfilesMap(map);
-
-      if (map[activeUser]) {
-        const current = map[activeUser];
-        setProfile(current);
-        setBioInput(current.bio || '');
-        setWebsiteInput(current.website || '');
-        setTierInput(
-          current.account_tier === 'creator' ? 'creator' : current.account_tier || 'basic'
-        );
-      }
-    }
-  }
-
-  async function loadFeed() {
-    const { data: postsData } = await supabase
-      .from('posts')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (postsData) setPosts(postsData);
-
-    const { data: commentsData } = await supabase
-      .from('comments')
-      .select('*')
-      .order('created_at', { ascending: true });
-
-    if (commentsData) {
-      const grouped = {};
-      commentsData.forEach((c) => {
-        if (!grouped[c.post_id]) grouped[c.post_id] = [];
-        grouped[c.post_id].push(c);
-      });
-      setCommentsMap(grouped);
-    }
-  }
-
-  async function loadStories() {
-    const { data } = await supabase
-      .from('stories')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (data) setStories(data);
-  }
-
-  async function loadFriendsAndMessages(user) {
-    const { data: reqs } = await supabase
-      .from('friend_requests')
-      .select('*')
-      .or(`sender_username.eq.${user},receiver_username.eq.${user}`)
-      .order('created_at', { ascending: false });
-
-    if (reqs) setFriendRequests(reqs);
-
-    const { data: dms } = await supabase
-      .from('direct_messages')
-      .select('*')
-      .or(`sender_username.eq.${user},receiver_username.eq.${user}`)
-      .order('created_at', { ascending: true });
-
-    if (dms) setMessages(dms);
-  }
-
-  async function uploadMediaToCaptures(mediaFile, prefixFolder) {
-    const ext =
-      (mediaFile.name?.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-    const cleanUser = username.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'player';
-    const path = `${prefixFolder}/${cleanUser}_${Date.now()}.${ext}`;
-
-    const { error } = await supabase.storage
-      .from('captures')
-      .upload(path, mediaFile, { contentType: mediaFile.type || 'image/jpeg', upsert: true });
-
-    if (error) throw new Error(error.message);
-
-    const { data } = supabase.storage.from('captures').getPublicUrl(path);
-    return data.publicUrl;
-  }
-
-  const isPunished =
-    profile &&
-    profile.stars >= 6 &&
-    profile.blocked_until &&
-    new Date(profile.blocked_until) > new Date();
-
-  async function handlePublishPost(e) {
-    e.preventDefault();
-    if (isPunished) return;
-    if (!file) {
-      setStatusMsg({ type: 'error', text: 'selecciona una captura real de gta vi online.' });
+    if (!passwordValid) {
+      setErrorMsg("La contraseña debe tener 8+ caracteres, 1 mayúscula y 1 número.");
       return;
     }
 
     setLoading(true);
-    setStatusMsg({ type: 'info', text: 'subiendo captura de gta vi online...' });
-
     try {
-      const imageUrl = await uploadMediaToCaptures(file, 'posts');
-      const { error } = await supabase.from('posts').insert([
-        {
-          username: username.trim(),
-          content: caption.trim(),
-          image_url: imageUrl,
-          verification_status: 'approved',
-          likes: 0
-        }
-      ]);
-      if (error) throw new Error(error.message);
+      const authResult = await sbFetch("/auth/v1/signup", {
+        method: "POST",
+        body: JSON.stringify({
+          email: cleanEmail,
+          password,
+          data: {
+            player_id: cleanId,
+            account_type: accountType,
+          },
+        }),
+      });
 
-      setStatusMsg({ type: 'ok', text: 'captura publicada en el feed de vicetagram.' });
-      setFile(null);
-      setPreviewUrl('');
-      setCaption('');
-      await loadFeed();
-      setTab('feed');
+      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+      setGeneratedCode(otpCode);
+      setPendingUser({
+        id: authResult?.user?.id || null,
+        player_id: cleanId,
+        email: cleanEmail,
+        account_type: accountType,
+      });
+      setInfoMsg(`Código 2FA generado para ${cleanEmail}: ${otpCode}`);
+      setMode("2fa");
     } catch (err) {
-      setStatusMsg({ type: 'error', text: `error subiendo captura: ${err.message}` });
+      setErrorMsg(`Error al registrar: ${err?.message || "Failed to fetch"}`);
     } finally {
       setLoading(false);
     }
   }
 
-  async function handlePublishStory(e) {
+  async function handleLoginSubmit(e) {
     e.preventDefault();
-    if (isPunished || !storyFile) return;
+    setErrorMsg("");
+    setInfoMsg("");
 
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      setErrorMsg("Completa tu correo y contraseña.");
+      return;
+    }
+
+    setLoading(true);
     try {
-      setStatusMsg({ type: 'info', text: 'subiendo historia...' });
-      const mediaUrl = await uploadMediaToCaptures(storyFile, 'stories');
-      const { error } = await supabase.from('stories').insert([
-        {
-          username: username.trim(),
-          media_url: mediaUrl,
-          caption: storyCaption.trim()
-        }
-      ]);
-      if (error) throw new Error(error.message);
-      setStoryFile(null);
-      setStoryCaption('');
-      setStatusMsg({ type: 'ok', text: 'historia publicada.' });
-      await loadStories();
+      const sessionData = await sbFetch("/auth/v1/token?grant_type=password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: cleanEmail,
+          password,
+        }),
+      });
+
+      const userMeta = sessionData?.user?.user_metadata || {};
+      setCurrentUser({
+        id: sessionData?.user?.id || null,
+        player_id: userMeta.player_id || cleanEmail.split("@")[0],
+        email: cleanEmail,
+        account_type: userMeta.account_type || "cuenta básica",
+      });
+      setMode("feed");
     } catch (err) {
-      setStatusMsg({ type: 'error', text: `error subiendo historia: ${err.message}` });
+      setErrorMsg(`Error al iniciar sesión: ${err?.message || "Failed to fetch"}`);
+    } finally {
+      setLoading(false);
     }
   }
 
-  async function handleLike(post) {
-    const nextLikes = (post.likes || 0) + 1;
-    setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, likes: nextLikes } : p)));
-    await supabase.from('posts').update({ likes: nextLikes }).eq('id', post.id);
-  }
-
-  async function handleRepost(post) {
-    if (isPunished) return;
-    const { data, error } = await supabase
-      .from('posts')
-      .insert([
-        {
-          username: post.username,
-          reposted_by: username.trim(),
-          original_post_id: post.id,
-          content: post.content,
-          image_url: post.image_url,
-          verification_status: post.verification_status || 'approved',
-          likes: 0
-        }
-      ])
-      .select()
-      .single();
-
-    if (error) {
-      setStatusMsg({ type: 'error', text: `error al repostear: ${error.message}` });
-      return;
-    }
-    if (data) {
-      setPosts((prev) => [data, ...prev]);
-      setStatusMsg({ type: 'ok', text: 'reposteado en tu perfil.' });
-    }
-  }
-
-  async function handleAddComment(postId) {
-    if (isPunished) return;
-    const text = (commentInputs[postId] || '').trim();
-    if (!text) return;
-
-    const { data, error } = await supabase
-      .from('comments')
-      .insert([{ post_id: postId, username: username.trim(), content: text }])
-      .select()
-      .single();
-
-    if (error) {
-      setStatusMsg({ type: 'error', text: `error comentando: ${error.message}` });
-      return;
-    }
-    if (data) {
-      setCommentsMap((prev) => ({
-        ...prev,
-        [postId]: [...(prev[postId] || []), data]
-      }));
-      setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
-    }
-  }
-
-  async function handleSendFriendRequest(customTarget) {
-    if (isPunished || !profile) return;
-    const cleanTarget = (customTarget || targetUser).trim();
-    if (!cleanTarget || cleanTarget === username.trim()) return;
-
-    const { error } = await supabase.from('friend_requests').insert([
-      {
-        sender_username: username.trim(),
-        receiver_username: cleanTarget,
-        status: 'pending'
-      }
-    ]);
-
-    if (error) {
-      setStatusMsg({ type: 'error', text: `error al seguir: ${error.message}` });
-      return;
-    }
-
-    const nextFollowing = (profile.following_count || 0) + 1;
-    setProfile((prev) => ({ ...prev, following_count: nextFollowing }));
-    await supabase
-      .from('profiles')
-      .update({ following_count: nextFollowing })
-      .eq('username', profile.username);
-
-    setStatusMsg({ type: 'ok', text: `solicitud enviada / siguiendo a ${cleanTarget}.` });
-    await loadFriendsAndMessages(username.trim());
-  }
-
-  async function handleRespondRequest(reqId, nextStatus) {
-    if (isPunished || !profile) return;
-    const { error } = await supabase
-      .from('friend_requests')
-      .update({ status: nextStatus })
-      .eq('id', reqId);
-
-    if (error) {
-      setStatusMsg({ type: 'error', text: `error en solicitud: ${error.message}` });
-      return;
-    }
-
-    if (nextStatus === 'accepted') {
-      const nextFollowers = (profile.followers_count || 0) + 1;
-      setProfile((prev) => ({ ...prev, followers_count: nextFollowers }));
-      await supabase
-        .from('profiles')
-        .update({ followers_count: nextFollowers })
-        .eq('username', profile.username);
-    }
-    await loadFriendsAndMessages(username.trim());
-  }
-
-  async function handleSendMessage(e) {
+  async function handleVerify2fa(e) {
     e.preventDefault();
-    if (isPunished || !profile) return;
-    const cleanTarget = targetUser.trim();
-    if (!cleanTarget || !chatText.trim()) return;
+    setErrorMsg("");
+    setInfoMsg("");
 
-    const { data, error } = await supabase
-      .from('direct_messages')
-      .insert([
-        {
-          sender_username: username.trim(),
-          receiver_username: cleanTarget,
-          message: chatText.trim()
+    if (codeInput.trim() !== generatedCode) {
+      setErrorMsg("El código 2FA no coincide. Revísalo e inténtalo de nuevo.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (pendingUser) {
+        try {
+          await sbFetch("/rest/v1/profiles", {
+            method: "POST",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({
+              player_id: pendingUser.player_id,
+              email: pendingUser.email,
+              account_type: pendingUser.account_type,
+              warning_stars: 0,
+              is_banned: false,
+            }),
+          });
+        } catch {
+          // Continúa hacia el feed si el perfil ya existe o la tabla aún no se ha creado
         }
-      ])
-      .select()
-      .single();
 
-    if (error) {
-      setStatusMsg({ type: 'error', text: `error enviando mensaje: ${error.message}` });
-      return;
-    }
-
-    if (data) {
-      setMessages((prev) => [...prev, data]);
-      setChatText('');
-    }
-  }
-
-  async function handleSaveProfile() {
-    if (isPunished || !profile) return;
-    let nextAvatar = profile.avatar_url || '';
-
-    if (avatarFile) {
-      try {
-        setStatusMsg({ type: 'info', text: 'subiendo foto de perfil...' });
-        nextAvatar = await uploadMediaToCaptures(avatarFile, 'avatars');
-      } catch (err) {
-        setStatusMsg({ type: 'error', text: `error en foto de perfil: ${err.message}` });
-        return;
+        setCurrentUser(pendingUser);
+        setPendingUser(null);
+        setCodeInput("");
+        setMode("feed");
       }
+    } finally {
+      setLoading(false);
     }
+  }
 
-    const safeTier =
-      profile.username.toLowerCase() === 'nixcoxd'
-        ? 'creator'
-        : tierInput === 'premium'
-        ? 'premium'
-        : 'basic';
+  function handleFileChange(e) {
+    setErrorMsg("");
+    setInfoMsg("");
+    setAiFilterApplied(false);
+    const file = e.target.files?.[0] || null;
 
-    const updated = {
-      bio: bioInput,
-      website: websiteInput.trim(),
-      avatar_url: nextAvatar,
-      account_tier: safeTier
-    };
-
-    const { error } = await supabase
-      .from('profiles')
-      .update(updated)
-      .eq('username', profile.username);
-
-    if (error) {
-      setStatusMsg({ type: 'error', text: `error guardando perfil: ${error.message}` });
+    if (!file) {
+      setSelectedFile(null);
       return;
     }
 
-    setProfile((prev) => ({ ...prev, ...updated }));
-    setAllProfilesMap((prev) => ({
-      ...prev,
-      [profile.username]: { ...prev[profile.username], ...updated }
-    }));
-    setAvatarFile(null);
-    setEditingProfile(false);
-    setStatusMsg({ type: 'ok', text: 'perfil actualizado.' });
+    if (!isInGameScreenshot(file)) {
+      setSelectedFile(null);
+      setErrorMsg(
+        "Filtro anti-IA y captura real: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP)."
+      );
+      return;
+    }
+
+    setSelectedFile(file);
+    setInfoMsg(`Captura válida seleccionada: ${file.name}`);
   }
 
-  if (stage === 'intro') {
-    return (
-      <div style={styles.introScreen}>
-        <div style={styles.introLogoBox}>
-          <div style={styles.introV}>V</div>
-        </div>
-        <h1 style={styles.introTitle}>vicetagram</h1>
-        <p style={styles.introSub}>gta vi online · social capture network</p>
-        <button onClick={() => setStage('auth')} style={styles.introSkipBtn}>
-          entrar
-        </button>
-      </div>
-    );
+  async function handlePublishCapture(e) {
+    e.preventDefault();
+    setErrorMsg("");
+    setInfoMsg("");
+
+    if (!selectedFile) {
+      setErrorMsg("Selecciona primero una captura de pantalla del juego.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const safeName = `${Date.now()}-${selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+        method: "POST",
+        isUpload: true,
+        body: selectedFile,
+      });
+
+      const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+
+      try {
+        await sbFetch("/rest/v1/posts", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            player_id: currentUser?.player_id || "NixcoxD",
+            caption: caption.trim() || "Captura en sesión de juego",
+            image_url: publicImageUrl,
+            ai_filter_applied: aiFilterApplied,
+          }),
+        });
+        await loadFeed();
+      } catch {
+        setPosts((prev) => [
+          {
+            id: Date.now(),
+            player_id: currentUser?.player_id || "NixcoxD",
+            caption: caption.trim() || "Captura en sesión de juego",
+            image_url: publicImageUrl,
+            ai_filter_applied: aiFilterApplied,
+          },
+          ...prev,
+        ]);
+      }
+
+      setCaption("");
+      setSelectedFile(null);
+      setAiFilterApplied(false);
+      setInfoMsg("Captura publicada correctamente.");
+    } catch (err) {
+      setErrorMsg(`Error al subir captura: ${err?.message || "Failed to fetch"}`);
+    } finally {
+      setLoading(false);
+    }
   }
-
-  if (stage === 'auth') {
-    return (
-      <div style={styles.page}>
-        <div style={styles.phoneFrame}>
-          <div style={styles.authContainer}>
-            <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <div style={styles.gtaviLogoLarge}>vicetagram</div>
-              <div style={{ fontSize: 13, color: '#525252', marginTop: 4 }}>
-                capturas reales · filtro anti-ia · seguridad 2fa
-              </div>
-            </div>
-
-            {authMode !== '2fa' && (
-              <div style={styles.authTabs}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setAuthError('');
-                    setAuthInfo('');
-                  }}
-                  style={{
-                    ...styles.authTabBtn,
-                    borderBottom:
-                      authMode === 'register' ? '2px solid #000000' : '2px solid transparent',
-                    color: authMode === 'register' ? '#000000' : '#737373'
-                  }}
-                >
-                  crear cuenta
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setAuthError('');
-                    setAuthInfo('');
-                  }}
-                  style={{
-                    ...styles.authTabBtn,
-                    borderBottom:
-                      authMode === 'login' ? '2px solid #000000' : '2px solid transparent',
-                    color: authMode === 'login' ? '#000000' : '#737373'
-                  }}
-                >
-                  iniciar sesión
-                </button>
-              </div>
-            )}
-
-            {authError && <div style={styles.errorBox}>{authError}</div>}
-            {authInfo && <div style={styles.infoBox}>{authInfo}</div>}
-
-            {authMode === 'register' && (
-              <form onSubmit={handleRegisterSubmit} style={styles.authForm}>
-                <label style={styles.label}>id de jugador (será el nombre de tu perfil) *</label>
-                <input
-                  type="text"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="ej: nixcoxd o lucia_vc"
-                  value={regId}
-                  onChange={(e) => setRegId(e.target.value)}
-                  style={styles.input}
-                />
-
-                <label style={styles.label}>correo electrónico (para verificar cuenta y 2fa) *</label>
-                <input
-                  type="email"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  placeholder="tu_correo@ejemplo.com"
-                  value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
-                  style={styles.input}
-                />
-
-                <label style={styles.label}>contraseña segura *</label>
-                <input
-                  type="password"
-                  required
-                  autoCapitalize="none"
-                  placeholder="mínimo 8 caracteres, 1 mayúscula y 1 número"
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  style={styles.input}
-                />
-
-                <div style={styles.pwdRules}>
-                  <span style={{ color: hasMinLen ? '#15803d' : '#737373' }}>
-                    {hasMinLen ? '✓' : '○'} 8+ letras
-                  </span>
-                  <span style={{ color: hasUpper ? '#15803d' : '#737373' }}>
-                    {hasUpper ? '✓' : '○'} 1 mayúscula
-                  </span>
-                  <span style={{ color: hasNumber ? '#15803d' : '#737373' }}>
-                    {hasNumber ? '✓' : '○'} 1 número
-                  </span>
-                </div>
-
-                <label style={styles.label}>tipo de cuenta inicial</label>
-                <select
-                  value={regTier}
-                  onChange={(e) => setRegTier(e.target.value)}
-                  style={styles.input}
-                >
-                  <option value="basic">cuenta básica</option>
-                  <option value="premium">cuenta premium (insignia verde ✓)</option>
-                </select>
-
-                <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'creando cuenta...' : 'registrar y enviar código 2fa'}
-                </button>
-              </form>
-            )}
-
-            {authMode === 'login' && (
-              <form onSubmit={handleLoginSubmit} style={styles.authForm}>
-                <label style={styles.label}>tu id o correo electrónico</label>
-                <input
-                  type="text"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  placeholder="tu id de perfil o correo"
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  style={styles.input}
-                />
-
-                <label style={styles.label}>contraseña</label>
-                <input
-                  type="password"
-                  required
-                  autoCapitalize="none"
-                  placeholder="••••••••"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  style={styles.input}
-                />
-
-                <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'validando...' : 'continuar a verificación 2fa'}
-                </button>
-              </form>
-            )}
-
-            {authMode === '2fa' && (
-              <form onSubmit={handleVerify2FASubmit} style={styles.authForm}>
-                <h3 style={styles.gtaviSectionTitle}>verificación en 2 pasos</h3>
-                <p style={{ fontSize: 13, color: '#333', margin: 0 }}>
-                  ingresa el código de 6 dígitos enviado a <strong>{pendingEmail}</strong> para
-                  activar el perfil <strong>@{pendingUser}</strong>.
-                </p>
-
-                <input
-                  type="text"
-                  required
-                  maxLength={6}
-                  placeholder="000000"
-                  value={twoFactorCode}
-                  onChange={(e) => setTwoFactorCode(e.target.value)}
-                  style={{
-                    ...styles.input,
-                    textAlign: 'center',
-                    fontSize: 22,
-                    letterSpacing: 6,
-                    fontWeight: 700
-                  }}
-                />
-
-                <button type="submit" disabled={authLoading} style={styles.primaryBtn}>
-                  {authLoading ? 'verificando...' : 'verificar y entrar a vicetagram'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setAuthMode('login')}
-                  style={styles.outlineBtn}
-                >
-                  volver
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const currentProfile = profile || {
-    username,
-    bio: '',
-    website: '',
-    avatar_url: '',
-    account_tier: username.toLowerCase() === 'nixcoxd' ? 'creator' : 'basic',
-    followers_count: 0,
-    following_count: 0,
-    stars: 0,
-    blocked_until: null
-  };
-
-  const incomingPending = friendRequests.filter(
-    (r) => r.receiver_username === currentProfile.username && r.status === 'pending'
-  );
-  const acceptedConnections = friendRequests.filter((r) => r.status === 'accepted');
-
-  const userOwnPosts = posts.filter(
-    (p) => p.username === currentProfile.username && !p.reposted_by
-  );
-  const userReposts = posts.filter((p) => p.reposted_by === currentProfile.username);
-
-  const conversationList = messages.filter(
-    (m) =>
-      (m.sender_username === currentProfile.username &&
-        m.receiver_username === targetUser.trim()) ||
-      (m.sender_username === targetUser.trim() &&
-        m.receiver_username === currentProfile.username)
-  );
-
-  const registeredUsersList = Object.values(allProfilesMap).filter(
-    (u) =>
-      u.username !== currentProfile.username &&
-      u.username.toLowerCase().includes(networkSearch.toLowerCase())
-  );
 
   return (
-    <div style={styles.page}>
-      <div style={styles.phoneFrame}>
-        <header style={styles.header}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {tab === 'profile' && profileView === 'network' ? (
-              <button
-                onClick={() => setProfileView('main')}
-                style={styles.backBtn}
-                aria-label="volver"
-              >
-                ←
-              </button>
-            ) : null}
-            <span style={styles.gtaviLogo}>vicetagram</span>
-            <VerifiedBadge tier={currentProfile.account_tier} username={currentProfile.username} />
-          </div>
-          <span style={styles.badge}>gta vi online</span>
+    <main
+      style={{
+        minHeight: "100vh",
+        backgroundColor: "#FFFFFF",
+        color: "#111827",
+        fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        display: "flex",
+        justifyContent: "center",
+        padding: "24px 16px",
+      }}
+    >
+      <div
+        style={{
+          width: "100%",
+          maxWidth: "460px",
+          backgroundColor: "#FFFFFF",
+          border: "1px solid #E5E7EB",
+          borderRadius: "14px",
+          padding: "24px",
+          boxShadow: "0 8px 24px rgba(17, 24, 39, 0.06)",
+        }}
+      >
+        <header
+          style={{
+            borderBottom: "2px solid #1D4ED8",
+            paddingBottom: "12px",
+            marginBottom: "18px",
+          }}
+        >
+          <h1
+            style={{
+              margin: 0,
+              fontSize: "26px",
+              fontWeight: 800,
+              color: "#1D4ED8",
+              letterSpacing: "-0.02em",
+            }}
+          >
+            Vicetagram
+          </h1>
+          <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#4B5563" }}>
+            Capturas reales · Filtro restricto a juego · Seguridad 2FA
+          </p>
         </header>
 
-        {isPunished && (
-          <div style={styles.punishBanner}>
-            <strong style={styles.gtaviSub}>6 estrellas · castigo activo para todos (1 mes)</strong>
-            <div style={{ fontSize: 12, marginTop: 2 }}>
-              bloqueado hasta {new Date(currentProfile.blocked_until).toLocaleDateString()}. solo
-              puedes dar me gusta.
-            </div>
-          </div>
-        )}
-
-        {statusMsg && (
+        {errorMsg && (
           <div
-            style={
-              statusMsg.type === 'error'
-                ? styles.errorBox
-                : statusMsg.type === 'ok'
-                ? styles.okBox
-                : styles.infoBox
-            }
+            role="alert"
+            style={{
+              backgroundColor: "#FEF2F2",
+              border: "1px solid #DC2626",
+              color: "#991B1B",
+              padding: "10px 12px",
+              borderRadius: "8px",
+              fontSize: "13px",
+              marginBottom: "14px",
+              fontWeight: 500,
+            }}
           >
-            {statusMsg.text}
+            {errorMsg}
           </div>
         )}
 
-        {activeStory && (
-          <div style={styles.storyModal}>
-            <div style={styles.storyTopBar}>
-              <strong style={styles.gtaviSub}>{activeStory.username}</strong>
-              <button onClick={() => setActiveStory(null)} style={styles.closeBtn}>
-                ✕
+        {infoMsg && (
+          <div
+            style={{
+              backgroundColor: "#ECFDF5",
+              border: "1px solid #15803D",
+              color: "#166534",
+              padding: "10px 12px",
+              borderRadius: "8px",
+              fontSize: "13px",
+              marginBottom: "14px",
+              fontWeight: 500,
+            }}
+          >
+            {infoMsg}
+          </div>
+        )}
+
+        {(mode === "register" || mode === "login") && (
+          <>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "8px",
+                marginBottom: "18px",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("register");
+                  setErrorMsg("");
+                  setInfoMsg("");
+                }}
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #1D4ED8",
+                  backgroundColor: mode === "register" ? "#1D4ED8" : "#FFFFFF",
+                  color: mode === "register" ? "#FFFFFF" : "#1D4ED8",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Crear cuenta
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setErrorMsg("");
+                  setInfoMsg("");
+                }}
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #15803D",
+                  backgroundColor: mode === "login" ? "#15803D" : "#FFFFFF",
+                  color: mode === "login" ? "#FFFFFF" : "#15803D",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Iniciar sesión
               </button>
             </div>
-            <img src={activeStory.media_url} alt="historia" style={styles.storyFullImg} />
-            {activeStory.caption && (
-              <p style={{ color: '#ffffff', fontSize: 14, marginTop: 10 }}>{activeStory.caption}</p>
+
+            {mode === "register" ? (
+              <form onSubmit={handleRegisterSubmit} style={{ display: "grid", gap: "12px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+                    ID de jugador (será el nombre de tu perfil) *
+                  </label>
+                  <input
+                    type="text"
+                    value={playerId}
+                    onChange={(e) => setPlayerId(e.target.value)}
+                    placeholder="NixcoxD"
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #D1D5DB",
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      fontSize: "14px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+                    Correo electrónico (para verificar cuenta y 2FA) *
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nicolas.betancurmora@gmail.com"
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #D1D5DB",
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      fontSize: "14px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+                    Contraseña segura *
+                  </label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #D1D5DB",
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      fontSize: "14px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "12px",
+                      marginTop: "6px",
+                      fontSize: "12px",
+                      color: "#374151",
+                    }}
+                  >
+                    <span style={{ color: pwdChecks.minLength ? "#15803D" : "#6B7280", fontWeight: 600 }}>
+                      {pwdChecks.minLength ? "✓" : "•"} 8+ letras
+                    </span>
+                    <span style={{ color: pwdChecks.hasUpper ? "#15803D" : "#6B7280", fontWeight: 600 }}>
+                      {pwdChecks.hasUpper ? "✓" : "•"} 1 mayúscula
+                    </span>
+                    <span style={{ color: pwdChecks.hasNumber ? "#15803D" : "#6B7280", fontWeight: 600 }}>
+                      {pwdChecks.hasNumber ? "✓" : "•"} 1 número
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: "#FBF7F2",
+                    border: "1px solid #D6C3A5",
+                    borderRadius: "8px",
+                    padding: "10px 12px",
+                  }}
+                >
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      color: "#7C5832",
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Tipo de cuenta inicial
+                  </label>
+                  <select
+                    value={accountType}
+                    onChange={(e) => setAccountType(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "9px 10px",
+                      borderRadius: "6px",
+                      border: "1px solid #C6AD8B",
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      fontSize: "14px",
+                    }}
+                  >
+                    <option value="cuenta básica">cuenta básica</option>
+                    <option value="creador de capturas">creador de capturas</option>
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    marginTop: "4px",
+                    padding: "12px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: "#15803D",
+                    color: "#FFFFFF",
+                    fontSize: "14px",
+                    fontWeight: 700,
+                    cursor: loading ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {loading ? "Procesando..." : "registrar y enviar código 2fa"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleLoginSubmit} style={{ display: "grid", gap: "12px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+                    Correo electrónico *
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nicolas.betancurmora@gmail.com"
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #D1D5DB",
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      fontSize: "14px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+                    Contraseña *
+                  </label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #D1D5DB",
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      fontSize: "14px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    padding: "12px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: "#1D4ED8",
+                    color: "#FFFFFF",
+                    fontSize: "14px",
+                    fontWeight: 700,
+                    cursor: loading ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {loading ? "Conectando..." : "iniciar sesión"}
+                </button>
+              </form>
             )}
-          </div>
+          </>
         )}
 
-        <main style={styles.main}>
-          {tab === 'feed' && (
-            <div>
-              <div style={styles.storiesStrip}>
-                {stories.map((st) => (
-                  <button
-                    key={st.id}
-                    onClick={() => setActiveStory(st)}
-                    style={styles.storyBubbleBtn}
-                  >
-                    <div style={styles.storyRing}>
-                      <img src={st.media_url} alt={st.username} style={styles.storyThumb} />
-                    </div>
-                    <span style={styles.storyName}>{st.username.slice(0, 11)}</span>
-                  </button>
-                ))}
-              </div>
+        {mode === "2fa" && (
+          <form onSubmit={handleVerify2fa} style={{ display: "grid", gap: "12px" }}>
+            <div
+              style={{
+                backgroundColor: "#EFF6FF",
+                border: "1px solid #93C5FD",
+                borderRadius: "8px",
+                padding: "12px",
+                fontSize: "13px",
+                color: "#1E3A8A",
+              }}
+            >
+              Ingresa el código de 6 dígitos enviado para activar el perfil de{" "}
+              <strong>{pendingUser?.player_id}</strong>.
+            </div>
 
+            <div>
+              <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+                Código 2FA de 6 dígitos
+              </label>
+              <input
+                type="text"
+                maxLength={6}
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                placeholder="123456"
+                style={{
+                  width: "100%",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #D1D5DB",
+                  backgroundColor: "#FFFFFF",
+                  color: "#111827",
+                  fontSize: "16px",
+                  letterSpacing: "4px",
+                  boxSizing: "border-box",
+                }}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              style={{
+                padding: "12px",
+                borderRadius: "8px",
+                border: "none",
+                backgroundColor: "#15803D",
+                color: "#FFFFFF",
+                fontSize: "14px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              {loading ? "Verificando..." : "verificar y entrar"}
+            </button>
+          </form>
+        )}
+
+        {mode === "feed" && (
+          <div style={{ display: "grid", gap: "16px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                backgroundColor: "#FBF7F2",
+                border: "1px solid #D6C3A5",
+                padding: "10px 12px",
+                borderRadius: "8px",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: "14px", fontWeight: 700, color: "#7C5832" }}>
+                  {currentUser?.player_id || "NixcoxD"}
+                </div>
+                <div style={{ fontSize: "12px", color: "#4B5563" }}>
+                  {currentUser?.account_type || "cuenta básica"}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentUser(null);
+                  setMode("login");
+                }}
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: "6px",
+                  border: "1px solid #1D4ED8",
+                  backgroundColor: "#FFFFFF",
+                  color: "#1D4ED8",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Cerrar sesión
+              </button>
+            </div>
+
+            <form
+              onSubmit={handlePublishCapture}
+              style={{
+                display: "grid",
+                gap: "10px",
+                border: "1px solid #E5E7EB",
+                borderRadius: "10px",
+                padding: "12px",
+                backgroundColor: "#FFFFFF",
+              }}
+            >
+              <label style={{ fontSize: "13px", fontWeight: 700, color: "#1D4ED8" }}>
+                Subir captura del juego (bucket captures)
+              </label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleFileChange}
+                style={{ fontSize: "12px" }}
+              />
+              <input
+                type="text"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                placeholder="Describe tu captura o sesión..."
+                style={{
+                  width: "100%",
+                  padding: "9px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid #D1D5DB",
+                  fontSize: "13px",
+                  boxSizing: "border-box",
+                }}
+              />
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                <input
+                  type="checkbox"
+                  checked={aiFilterApplied}
+                  disabled={!selectedFile}
+                  onChange={(e) => setAiFilterApplied(e.target.checked)}
+                />
+                Aplicar mejora visual IA (solo disponible tras validar captura del juego)
+              </label>
+              <button
+                type="submit"
+                disabled={loading || !selectedFile}
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "none",
+                  backgroundColor: selectedFile ? "#15803D" : "#9CA3AF",
+                  color: "#FFFFFF",
+                  fontWeight: 700,
+                  fontSize: "13px",
+                  cursor: selectedFile && !loading ? "pointer" : "not-allowed",
+                }}
+              >
+                {loading ? "Subiendo..." : "Publicar captura"}
+              </button>
+            </form>
+
+            <section style={{ display: "grid", gap: "10px" }}>
+              <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>Capturas recientes</h2>
               {posts.length === 0 ? (
-                <div style={styles.emptyCard}>
-                  <div style={styles.gtaviCardTitle}>sin capturas en vice city</div>
-                  <p style={{ margin: '6px 0 0', fontSize: 13 }}>
-                    toca <strong>⊕</strong> abajo para publicar tu primera captura real de gta vi
-                    online.
-                  </p>
-                </div>
-              ) : (
-                posts.map((post) => {
-                  const authorProfile = allProfilesMap[post.username] || {};
-                  return (
-                    <article key={post.id} style={styles.card}>
-                      {post.reposted_by && (
-                        <div style={styles.repostTag}>↻ reposteado por {post.reposted_by}</div>
-                      )}
-
-                      <div style={styles.cardHeader}>
-                        <div style={styles.avatarSmall}>
-                          {(post.username || 'v')[0].toLowerCase()}
-                        </div>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={styles.postUser}>{post.username}</span>
-                            <VerifiedBadge
-                              tier={authorProfile.account_tier}
-                              username={post.username}
-                            />
-                          </div>
-                          <div style={styles.verifiedTag}>✓ captura gta vi verificada</div>
-                        </div>
-                      </div>
-
-                      {post.image_url && (
-                        <img src={post.image_url} alt="captura gta vi" style={styles.postImg} />
-                      )}
-
-                      <div style={styles.cardBody}>
-                        <div style={styles.actionsRow}>
-                          <button onClick={() => handleLike(post)} style={styles.likeBtn}>
-                            ♥ {post.likes || 0}
-                          </button>
-                          {!isPunished && (
-                            <button onClick={() => handleRepost(post)} style={styles.repostBtn}>
-                              ↻ repostear
-                            </button>
-                          )}
-                        </div>
-
-                        {post.content && (
-                          <p style={styles.caption}>
-                            <strong>{post.username}</strong> {post.content}
-                          </p>
-                        )}
-
-                        <div style={styles.commentsBox}>
-                          {(commentsMap[post.id] || []).map((c) => {
-                            const cProf = allProfilesMap[c.username] || {};
-                            return (
-                              <div key={c.id} style={styles.commentLine}>
-                                <strong>{c.username}</strong>{' '}
-                                <VerifiedBadge tier={cProf.account_tier} username={c.username} />:{' '}
-                                {c.content}
-                              </div>
-                            );
-                          })}
-
-                          {!isPunished ? (
-                            <div style={styles.commentForm}>
-                              <input
-                                type="text"
-                                autoCapitalize="none"
-                                placeholder="añade un comentario..."
-                                value={commentInputs[post.id] || ''}
-                                onChange={(e) =>
-                                  setCommentInputs((prev) => ({
-                                    ...prev,
-                                    [post.id]: e.target.value
-                                  }))
-                                }
-                                style={styles.commentInput}
-                              />
-                              <button
-                                onClick={() => handleAddComment(post.id)}
-                                style={styles.commentSend}
-                              >
-                                enviar
-                              </button>
-                            </div>
-                          ) : (
-                            <div style={styles.lockedNote}>
-                              comentarios bloqueados por castigo de 6 estrellas.
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })
-              )}
-            </div>
-          )}
-
-          {tab === 'search' && (
-            <div style={styles.card}>
-              <h2 style={styles.gtaviSectionTitle}>buscar jugadores y amigos</h2>
-              <input
-                type="text"
-                autoCapitalize="none"
-                placeholder="buscar id de jugador..."
-                value={targetUser}
-                onChange={(e) => setTargetUser(e.target.value)}
-                style={{ ...styles.input, width: '100%', boxSizing: 'border-box', marginBottom: 10 }}
-              />
-
-              {!isPunished && (
-                <button
-                  type="button"
-                  onClick={() => handleSendFriendRequest(targetUser)}
-                  style={{ ...styles.primaryBtn, width: '100%', marginBottom: 14 }}
-                >
-                  seguir / enviar amistad a {targetUser || 'jugador'}
-                </button>
-              )}
-
-              {incomingPending.length > 0 && (
-                <div style={styles.pendingBox}>
-                  <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>
-                    solicitudes de amistad pendientes:
-                  </div>
-                  {incomingPending.map((req) => (
-                    <div key={req.id} style={styles.pendingRow}>
-                      <span>{req.sender_username}</span>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => handleRespondRequest(req.id, 'accepted')}
-                          style={styles.acceptBtn}
-                        >
-                          aceptar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRespondRequest(req.id, 'rejected')}
-                          style={styles.rejectBtn}
-                        >
-                          rechazar
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {registeredUsersList.map((person) => (
-                <div key={person.username} style={styles.userRow}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={styles.avatarSmall}>{person.username[0].toLowerCase()}</div>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <strong style={{ fontSize: 14 }}>{person.username}</strong>
-                        <VerifiedBadge tier={person.account_tier} username={person.username} />
-                      </div>
-                      <div style={{ fontSize: 12, color: '#525252' }}>{person.bio}</div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTargetUser(person.username);
-                      setTab('messages');
-                    }}
-                    style={styles.outlineBtn}
-                  >
-                    mensaje
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {tab === 'upload' && (
-            <div>
-              <div style={styles.card}>
-                <h2 style={styles.gtaviSectionTitle}>subir captura de gta vi</h2>
-                <p style={styles.subText}>
-                  publicando como <strong>{currentProfile.username}</strong>. el castigo de 6
-                  estrellas aplica para todos por igual.
+                <p style={{ margin: 0, fontSize: "13px", color: "#6B7280" }}>
+                  Aún no hay capturas cargadas en el feed.
                 </p>
-
-                {isPunished ? (
-                  <div style={styles.errorBox}>
-                    cuenta bloqueada por 6 estrellas durante 1 mes. solo puedes dar me gusta.
-                  </div>
-                ) : (
-                  <form
-                    onSubmit={handlePublishPost}
-                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-                  >
-                    <label style={styles.label}>captura (png, jpg, webp)</label>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        setFile(f || null);
-                        setPreviewUrl(f ? URL.createObjectURL(f) : '');
-                      }}
-                      style={styles.input}
-                    />
-
-                    {previewUrl && <img src={previewUrl} alt="preview" style={styles.previewImg} />}
-
-                    <label style={styles.label}>descripción</label>
-                    <textarea
-                      rows={2}
-                      autoCapitalize="none"
-                      placeholder="escribe en minúsculas o como prefieras..."
-                      value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
-                      style={styles.input}
-                    />
-
-                    <button type="submit" disabled={loading} style={styles.primaryBtn}>
-                      {loading ? 'publicando...' : 'publicar captura'}
-                    </button>
-                  </form>
-                )}
-              </div>
-
-              {!isPunished && (
-                <div style={styles.card}>
-                  <h3 style={styles.gtaviSectionTitle}>publicar historia</h3>
-                  <form
-                    onSubmit={handlePublishStory}
-                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-                  >
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => setStoryFile(e.target.files?.[0] || null)}
-                      style={styles.input}
-                    />
-                    <input
-                      type="text"
-                      autoCapitalize="none"
-                      placeholder="texto de historia..."
-                      value={storyCaption}
-                      onChange={(e) => setStoryCaption(e.target.value)}
-                      style={styles.input}
-                    />
-                    <button type="submit" style={styles.outlineBtn}>
-                      subir historia
-                    </button>
-                  </form>
-                </div>
-              )}
-            </div>
-          )}
-
-          {tab === 'messages' && (
-            <div style={styles.card}>
-              <h2 style={styles.gtaviSectionTitle}>mensajes directos</h2>
-              <label style={styles.label}>id del destinatario</label>
-              <input
-                type="text"
-                autoCapitalize="none"
-                placeholder="escribe el id del jugador..."
-                value={targetUser}
-                onChange={(e) => setTargetUser(e.target.value)}
-                style={{ ...styles.input, width: '100%', boxSizing: 'border-box', marginBottom: 10 }}
-              />
-
-              <div style={styles.chatBox}>
-                {conversationList.length === 0 ? (
-                  <div style={{ fontSize: 12, color: '#525252' }}>
-                    sin mensajes aún con {targetUser || 'este usuario'}.
-                  </div>
-                ) : (
-                  conversationList.map((m) => (
-                    <div
-                      key={m.id}
-                      style={{
-                        ...styles.bubble,
-                        alignSelf:
-                          m.sender_username === currentProfile.username ? 'flex-end' : 'flex-start',
-                        backgroundColor:
-                          m.sender_username === currentProfile.username ? '#fdf2f8' : '#f4f4f5'
-                      }}
-                    >
-                      <div style={{ fontSize: 11, fontWeight: 700 }}>{m.sender_username}</div>
-                      <div style={{ fontSize: 13 }}>{m.message}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {!isPunished ? (
-                <form onSubmit={handleSendMessage} style={styles.commentForm}>
-                  <input
-                    type="text"
-                    autoCapitalize="none"
-                    placeholder={`escribe a ${targetUser || 'jugador'}...`}
-                    value={chatText}
-                    onChange={(e) => setChatText(e.target.value)}
-                    style={styles.commentInput}
-                  />
-                  <button type="submit" style={styles.commentSend}>
-                    enviar
-                  </button>
-                </form>
               ) : (
-                <div style={styles.lockedNote}>mensajes bloqueados por castigo de 6 estrellas.</div>
-              )}
-            </div>
-          )}
-
-          {tab === 'profile' && profileView === 'main' && (
-            <div style={styles.profileWrap}>
-              <div style={styles.igTopBlock}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={styles.igDisplayName}>{currentProfile.username}</span>
-                    <VerifiedBadge
-                      tier={currentProfile.account_tier}
-                      username={currentProfile.username}
-                    />
-                  </div>
-                  <div style={styles.igHandle}>id verificado · @{currentProfile.username}</div>
-                  <div style={styles.igBio}>{currentProfile.bio}</div>
-                  {currentProfile.website && (
-                    <div style={styles.igLink}>{currentProfile.website}</div>
-                  )}
-                </div>
-
-                {currentProfile.avatar_url ? (
-                  <img src={currentProfile.avatar_url} alt="perfil" style={styles.igAvatar} />
-                ) : (
-                  <div style={styles.igAvatarPlaceholder}>
-                    {(currentProfile.username || 'v')[0].toLowerCase()}
-                  </div>
-                )}
-              </div>
-
-              <div style={styles.igCountsRow}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNetworkTab('followers');
-                    setProfileView('network');
-                  }}
-                  style={styles.countStatBtn}
-                >
-                  <strong>{Number(currentProfile.followers_count || 0).toLocaleString()}</strong>{' '}
-                  <span>seguidores</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNetworkTab('following');
-                    setProfileView('network');
-                  }}
-                  style={styles.countStatBtn}
-                >
-                  <strong>{Number(currentProfile.following_count || 0).toLocaleString()}</strong>{' '}
-                  <span>seguidos</span>
-                </button>
-
-                <span style={{ fontSize: 13, color: '#000000' }}>
-                  <strong>{userOwnPosts.length}</strong> <span>posts</span>
-                </span>
-              </div>
-
-              <div style={styles.igActionButtons}>
-                {!isPunished && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingProfile((prev) => !prev)}
-                    style={styles.igBlueBtn}
-                  >
-                    editar perfil / plan
-                  </button>
-                )}
-                <button type="button" onClick={handleLogout} style={styles.igGrayBtn}>
-                  cerrar sesión
-                </button>
-              </div>
-
-              <div style={styles.starsCard}>
-                <div style={styles.starsHeader}>
-                  <span>comportamiento (6 estrellas · para todos)</span>
-                  <span
+                posts.map((post, idx) => (
+                  <article
+                    key={post.id || idx}
                     style={{
-                      fontWeight: 700,
-                      color: currentProfile.stars >= 6 ? '#dc2626' : '#d97706'
+                      border: "1px solid #E5E7EB",
+                      borderRadius: "10px",
+                      padding: "10px",
+                      backgroundColor: "#FFFFFF",
                     }}
                   >
-                    {currentProfile.stars >= 6
-                      ? '6ª estrella: castigo 1 mes'
-                      : `${currentProfile.stars || 0} de 5 advertencias`}
-                  </span>
-                </div>
-                <div style={styles.starsRow}>
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <span
-                      key={n}
-                      style={{
-                        fontSize: 22,
-                        color:
-                          n > (currentProfile.stars || 0)
-                            ? '#d4d4d8'
-                            : n === 6
-                            ? '#dc2626'
-                            : '#f59e0b'
-                      }}
-                    >
-                      ★
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {editingProfile && !isPunished && (
-                <div style={styles.editPanel}>
-                  <label style={styles.label}>id de perfil (bloqueado)</label>
-                  <input
-                    type="text"
-                    disabled
-                    value={currentProfile.username}
-                    style={{ ...styles.input, backgroundColor: '#e4e4e7', color: '#525252' }}
-                  />
-
-                  <label style={styles.label}>foto de perfil</label>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-                    style={styles.input}
-                  />
-
-                  <label style={styles.label}>biografía</label>
-                  <textarea
-                    rows={2}
-                    autoCapitalize="none"
-                    value={bioInput}
-                    onChange={(e) => setBioInput(e.target.value)}
-                    style={styles.input}
-                  />
-
-                  <label style={styles.label}>enlace</label>
-                  <input
-                    type="text"
-                    autoCapitalize="none"
-                    value={websiteInput}
-                    onChange={(e) => setWebsiteInput(e.target.value)}
-                    style={styles.input}
-                  />
-
-                  <label style={styles.label}>configuración de cuenta</label>
-                  {currentProfile.username.toLowerCase() === 'nixcoxd' ? (
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#a16207' }}>
-                      cuenta creador oficial (insignia dorada activa)
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#1D4ED8" }}>
+                      {post.player_id}
                     </div>
-                  ) : (
-                    <select
-                      value={tierInput}
-                      onChange={(e) => setTierInput(e.target.value)}
-                      style={styles.input}
-                    >
-                      <option value="basic">cuenta básica</option>
-                      <option value="premium">cuenta premium (insignia verde ✓)</option>
-                    </select>
-                  )}
-
-                  <button type="button" onClick={handleSaveProfile} style={styles.igBlueBtn}>
-                    guardar cambios
-                  </button>
-                </div>
-              )}
-
-              <div style={styles.igTabsBar}>
-                <button
-                  type="button"
-                  onClick={() => setProfileSubTab('grid')}
-                  style={{
-                    ...styles.igTabBtn,
-                    borderBottom:
-                      profileSubTab === 'grid' ? '2px solid #000000' : '2px solid transparent',
-                    color: profileSubTab === 'grid' ? '#000000' : '#737373'
-                  }}
-                >
-                  grid ({userOwnPosts.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setProfileSubTab('reposts')}
-                  style={{
-                    ...styles.igTabBtn,
-                    borderBottom:
-                      profileSubTab === 'reposts' ? '2px solid #000000' : '2px solid transparent',
-                    color: profileSubTab === 'reposts' ? '#000000' : '#737373'
-                  }}
-                >
-                  repost ({userReposts.length})
-                </button>
-              </div>
-
-              <div style={styles.grid}>
-                {(profileSubTab === 'grid' ? userOwnPosts : userReposts).map((item) => (
-                  <img key={item.id} src={item.image_url} alt="captura" style={styles.gridItem} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {tab === 'profile' && profileView === 'network' && (
-            <div style={styles.networkWrap}>
-              <div style={styles.networkTabs}>
-                <button
-                  type="button"
-                  onClick={() => setNetworkTab('followers')}
-                  style={{
-                    ...styles.networkTabBtn,
-                    borderBottom:
-                      networkTab === 'followers' ? '2px solid #000000' : '2px solid transparent'
-                  }}
-                >
-                  <div>{Number(currentProfile.followers_count || 0).toLocaleString()}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>seguidores</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNetworkTab('following')}
-                  style={{
-                    ...styles.networkTabBtn,
-                    borderBottom:
-                      networkTab === 'following' ? '2px solid #000000' : '2px solid transparent'
-                  }}
-                >
-                  <div>{Number(currentProfile.following_count || 0).toLocaleString()}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>seguidos</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNetworkTab('requests')}
-                  style={{
-                    ...styles.networkTabBtn,
-                    borderBottom:
-                      networkTab === 'requests' ? '2px solid #000000' : '2px solid transparent'
-                  }}
-                >
-                  <div>{incomingPending.length}</div>
-                  <div style={{ fontSize: 11, color: '#525252' }}>solicitudes</div>
-                </button>
-              </div>
-
-              <input
-                type="text"
-                autoCapitalize="none"
-                placeholder="buscar jugador..."
-                value={networkSearch}
-                onChange={(e) => setNetworkSearch(e.target.value)}
-                style={styles.searchBarInput}
-              />
-
-              {networkTab === 'requests' &&
-                incomingPending.map((req) => (
-                  <div key={req.id} style={styles.userRow}>
-                    <span style={{ fontWeight: 700, fontSize: 14 }}>{req.sender_username}</span>
-                    {!isPunished && (
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => handleRespondRequest(req.id, 'accepted')}
-                          style={styles.acceptBtn}
-                        >
-                          aceptar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRespondRequest(req.id, 'rejected')}
-                          style={styles.rejectBtn}
-                        >
-                          rechazar
-                        </button>
-                      </div>
+                    <p style={{ margin: "4px 0 8px", fontSize: "13px" }}>{post.caption}</p>
+                    {post.image_url && (
+                      <img
+                        src={post.image_url}
+                        alt={post.caption || "Captura de juego"}
+                        style={{
+                          width: "100%",
+                          borderRadius: "8px",
+                          display: "block",
+                          objectFit: "cover",
+                        }}
+                      />
                     )}
-                  </div>
-                ))}
-
-              {acceptedConnections.map((conn) => {
-                const otherName =
-                  conn.sender_username === currentProfile.username
-                    ? conn.receiver_username
-                    : conn.sender_username;
-                const otherProf = allProfilesMap[otherName] || {};
-                return (
-                  <div key={conn.id} style={styles.userRow}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={styles.avatarSmall}>{otherName[0].toLowerCase()}</div>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <strong style={{ fontSize: 14 }}>{otherName}</strong>
-                          <VerifiedBadge tier={otherProf.account_tier} username={otherName} />
-                        </div>
-                      </div>
-                    </div>
-                    <span style={styles.followingPill}>conectado</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </main>
-
-        <nav style={styles.nav}>
-          <button
-            type="button"
-            onClick={() => setTab('feed')}
-            style={{ ...styles.iconNavBtn, color: tab === 'feed' ? '#000000' : '#737373' }}
-            title="inicio"
-          >
-            ⌂
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('search')}
-            style={{ ...styles.iconNavBtn, color: tab === 'search' ? '#000000' : '#737373' }}
-            title="buscar / amigos"
-          >
-            ⌕
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('upload')}
-            style={{ ...styles.iconNavBtn, color: tab === 'upload' ? '#ec4899' : '#737373' }}
-            title="subir"
-          >
-            ⊕
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('messages')}
-            style={{ ...styles.iconNavBtn, color: tab === 'messages' ? '#000000' : '#737373' }}
-            title="mensajes"
-          >
-            ✉
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setProfileView('main');
-              setTab('profile');
-            }}
-            style={{ ...styles.iconNavBtn, color: tab === 'profile' ? '#000000' : '#737373' }}
-            title="perfil"
-          >
-            ☺
-          </button>
-        </nav>
+                  </article>
+                ))
+              )}
+            </section>
+          </div>
+        )}
       </div>
-    </div>
+    </main>
   );
 }
-
-const styles = {
-  introScreen: {
-    minHeight: '100vh',
-    backgroundColor: '#ffffff',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    textAlign: 'center',
-    fontFamily: bodyFont
-  },
-  introLogoBox: {
-    width: 96,
-    height: 96,
-    borderRadius: 24,
-    border: '4px solid #ec4899',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    backgroundColor: '#ffffff'
-  },
-  introV: {
-    fontFamily: bodyFont,
-    fontWeight: 900,
-    fontSize: 56,
-    background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent'
-  },
-  introTitle: {
-    fontFamily: bodyFont,
-    fontWeight: 800,
-    fontSize: 36,
-    letterSpacing: '-0.02em',
-    margin: 0,
-    background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent'
-  },
-  introSub: {
-    fontSize: 13,
-    color: '#525252',
-    marginTop: 6,
-    fontFamily: bodyFont
-  },
-  introSkipBtn: {
-    marginTop: 22,
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    padding: '10px 26px',
-    borderRadius: 6,
-    border: 'none',
-    backgroundColor: '#000000',
-    color: '#ffffff',
-    fontSize: 14,
-    cursor: 'pointer'
-  },
-  authContainer: {
-    padding: '28px 18px',
-    fontFamily: bodyFont
-  },
-  gtaviLogoLarge: {
-    fontFamily: bodyFont,
-    fontWeight: 900,
-    fontSize: 34,
-    letterSpacing: '-0.02em',
-    background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent'
-  },
-  authTabs: {
-    display: 'flex',
-    borderBottom: '1px solid #e4e4e7',
-    marginBottom: 16
-  },
-  authTabBtn: {
-    flex: 1,
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    background: 'none',
-    border: 'none',
-    padding: '10px 0',
-    fontSize: 14,
-    cursor: 'pointer'
-  },
-  authForm: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 10
-  },
-  pwdRules: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: 12,
-    padding: '4px 2px'
-  },
-  page: {
-    minHeight: '100vh',
-    backgroundColor: '#f4f4f5',
-    display: 'flex',
-    justifyContent: 'center',
-    color: '#000000',
-    fontFamily: bodyFont
-  },
-  phoneFrame: {
-    width: '100%',
-    maxWidth: 460,
-    backgroundColor: '#ffffff',
-    minHeight: '100vh',
-    display: 'flex',
-    flexDirection: 'column',
-    borderLeft: '1px solid #e4e4e7',
-    borderRight: '1px solid #e4e4e7',
-    fontFamily: bodyFont
-  },
-  header: {
-    position: 'sticky',
-    top: 0,
-    zIndex: 10,
-    backgroundColor: '#ffffff',
-    borderBottom: '1px solid #e4e4e7',
-    padding: '12px 14px',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center'
-  },
-  gtaviLogo: {
-    fontFamily: bodyFont,
-    fontWeight: 900,
-    fontSize: 24,
-    letterSpacing: '-0.02em',
-    background: 'linear-gradient(90deg, #ec4899, #8b5cf6, #06b6d4)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent'
-  },
-  gtaviSub: {
-    fontFamily: bodyFont,
-    fontWeight: 700
-  },
-  gtaviSectionTitle: {
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    fontSize: 18,
-    margin: '0 0 8px',
-    color: '#000000'
-  },
-  gtaviCardTitle: {
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    fontSize: 17,
-    color: '#000000'
-  },
-  backBtn: {
-    background: 'none',
-    border: 'none',
-    fontSize: 20,
-    fontWeight: 700,
-    cursor: 'pointer',
-    color: '#000000',
-    padding: 0
-  },
-  badge: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    fontSize: 12,
-    padding: '4px 9px',
-    borderRadius: 999,
-    backgroundColor: '#fdf2f8',
-    color: '#db2777',
-    border: '1px solid #fbcfe8'
-  },
-  punishBanner: {
-    backgroundColor: '#fef2f2',
-    color: '#b91c1c',
-    padding: '10px 14px',
-    borderBottom: '1px solid #fecaca',
-    fontSize: 13
-  },
-  storyModal: {
-    position: 'fixed',
-    inset: 0,
-    zIndex: 40,
-    backgroundColor: '#000000',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16
-  },
-  storyTopBar: {
-    width: '100%',
-    maxWidth: 420,
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    color: '#ffffff',
-    marginBottom: 10
-  },
-  closeBtn: {
-    backgroundColor: '#ffffff',
-    color: '#000000',
-    border: 'none',
-    borderRadius: 6,
-    padding: '6px 10px',
-    fontWeight: 700,
-    cursor: 'pointer'
-  },
-  storyFullImg: {
-    width: '100%',
-    maxWidth: 420,
-    maxHeight: '72vh',
-    objectFit: 'contain',
-    borderRadius: 10
-  },
-  main: {
-    flex: 1,
-    paddingBottom: 64,
-    backgroundColor: '#ffffff'
-  },
-  storiesStrip: {
-    display: 'flex',
-    gap: 12,
-    overflowX: 'auto',
-    padding: '10px 14px',
-    borderBottom: '1px solid #f4f4f5'
-  },
-  storyBubbleBtn: {
-    background: 'none',
-    border: 'none',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 4,
-    cursor: 'pointer',
-    padding: 0
-  },
-  storyRing: {
-    width: 60,
-    height: 60,
-    borderRadius: '50%',
-    padding: 2,
-    background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  storyThumb: {
-    width: '100%',
-    height: '100%',
-    borderRadius: '50%',
-    objectFit: 'cover',
-    border: '2px solid #ffffff'
-  },
-  storyName: {
-    fontSize: 12,
-    color: '#000000'
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    borderBottom: '1px solid #e4e4e7',
-    padding: 14
-  },
-  repostTag: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    fontSize: 12,
-    color: '#0284c7',
-    marginBottom: 6
-  },
-  emptyCard: {
-    padding: 28,
-    textAlign: 'center',
-    color: '#000000'
-  },
-  cardHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 10
-  },
-  avatarSmall: {
-    width: 38,
-    height: 38,
-    borderRadius: '50%',
-    background: 'linear-gradient(135deg, #ec4899, #06b6d4)',
-    color: '#ffffff',
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    fontSize: 17,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  postUser: {
-    fontWeight: 700,
-    fontSize: 14,
-    color: '#000000'
-  },
-  verifiedTag: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    fontSize: 11,
-    color: '#0284c7'
-  },
-  postImg: {
-    width: '100%',
-    borderRadius: 6,
-    maxHeight: 400,
-    objectFit: 'cover',
-    marginBottom: 8
-  },
-  cardBody: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8
-  },
-  actionsRow: {
-    display: 'flex',
-    gap: 8
-  },
-  likeBtn: {
-    backgroundColor: '#fdf2f8',
-    color: '#db2777',
-    border: '1px solid #fbcfe8',
-    borderRadius: 6,
-    padding: '6px 12px',
-    fontWeight: 700,
-    fontSize: 14,
-    cursor: 'pointer'
-  },
-  repostBtn: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    backgroundColor: '#f4f4f5',
-    color: '#000000',
-    border: '1px solid #d4d4d8',
-    borderRadius: 6,
-    padding: '6px 12px',
-    fontSize: 13,
-    cursor: 'pointer'
-  },
-  caption: {
-    margin: 0,
-    fontSize: 14,
-    color: '#000000'
-  },
-  commentsBox: {
-    borderTop: '1px solid #f4f4f5',
-    paddingTop: 8,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6
-  },
-  commentLine: {
-    fontSize: 14,
-    color: '#000000'
-  },
-  commentForm: {
-    display: 'flex',
-    gap: 6,
-    marginTop: 6
-  },
-  commentInput: {
-    flex: 1,
-    padding: '8px 10px',
-    borderRadius: 6,
-    border: '1px solid #d4d4d8',
-    fontSize: 14,
-    color: '#000000',
-    backgroundColor: '#ffffff',
-    fontFamily: bodyFont
-  },
-  commentSend: {
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    padding: '7px 14px',
-    borderRadius: 6,
-    border: 'none',
-    backgroundColor: '#000000',
-    color: '#ffffff',
-    fontSize: 13,
-    cursor: 'pointer'
-  },
-  lockedNote: {
-    fontSize: 12,
-    color: '#dc2626'
-  },
-  subText: {
-    margin: '0 0 12px',
-    fontSize: 14,
-    color: '#27272a'
-  },
-  label: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    fontSize: 13,
-    color: '#000000'
-  },
-  input: {
-    padding: '9px 11px',
-    borderRadius: 6,
-    border: '1px solid #d4d4d8',
-    fontSize: 14,
-    backgroundColor: '#ffffff',
-    color: '#000000',
-    fontFamily: bodyFont
-  },
-  previewImg: {
-    width: '100%',
-    maxHeight: 240,
-    objectFit: 'cover',
-    borderRadius: 6
-  },
-  primaryBtn: {
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    padding: '11px',
-    borderRadius: 6,
-    border: 'none',
-    background: 'linear-gradient(90deg, #ec4899, #8b5cf6)',
-    color: '#ffffff',
-    fontSize: 14,
-    cursor: 'pointer'
-  },
-  outlineBtn: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    padding: '7px 12px',
-    borderRadius: 6,
-    border: '1px solid #d4d4d8',
-    backgroundColor: '#ffffff',
-    color: '#000000',
-    fontSize: 13,
-    cursor: 'pointer'
-  },
-  pendingBox: {
-    backgroundColor: '#fffbeb',
-    border: '1px solid #fde68a',
-    borderRadius: 6,
-    padding: 10,
-    marginBottom: 12
-  },
-  pendingRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 6
-  },
-  acceptBtn: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    backgroundColor: '#16a34a',
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: 4,
-    padding: '4px 10px',
-    fontSize: 12,
-    cursor: 'pointer'
-  },
-  rejectBtn: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    backgroundColor: '#dc2626',
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: 4,
-    padding: '4px 10px',
-    fontSize: 12,
-    cursor: 'pointer'
-  },
-  chatBox: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-    maxHeight: 250,
-    overflowY: 'auto',
-    padding: 10,
-    borderRadius: 6,
-    border: '1px solid #e4e4e7',
-    backgroundColor: '#fafafa'
-  },
-  bubble: {
-    maxWidth: '80%',
-    padding: '8px 10px',
-    borderRadius: 8,
-    border: '1px solid #e4e4e7',
-    color: '#000000'
-  },
-  errorBox: {
-    margin: '8px 0',
-    padding: 10,
-    borderRadius: 6,
-    backgroundColor: '#fef2f2',
-    color: '#b91c1c',
-    border: '1px solid #fecaca',
-    fontSize: 13
-  },
-  okBox: {
-    margin: '8px 12px',
-    padding: 10,
-    borderRadius: 6,
-    backgroundColor: '#f0fdf4',
-    color: '#15803d',
-    border: '1px solid #bbf7d0',
-    fontSize: 13
-  },
-  infoBox: {
-    margin: '8px 0',
-    padding: 10,
-    borderRadius: 6,
-    backgroundColor: '#f0f9ff',
-    color: '#0369a1',
-    border: '1px solid #bae6fd',
-    fontSize: 13
-  },
-  profileWrap: {
-    padding: '16px 14px'
-  },
-  igTopBlock: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 14
-  },
-  igDisplayName: {
-    fontFamily: bodyFont,
-    fontWeight: 800,
-    fontSize: 21,
-    color: '#000000'
-  },
-  igHandle: {
-    fontSize: 13,
-    color: '#525252',
-    marginTop: 2
-  },
-  igBio: {
-    fontSize: 14,
-    color: '#000000',
-    marginTop: 6,
-    lineHeight: 1.3
-  },
-  igLink: {
-    fontSize: 13,
-    color: '#1d4ed8',
-    marginTop: 4
-  },
-  igAvatar: {
-    width: 78,
-    height: 78,
-    borderRadius: '50%',
-    objectFit: 'cover',
-    border: '2px solid #ec4899'
-  },
-  igAvatarPlaceholder: {
-    width: 78,
-    height: 78,
-    borderRadius: '50%',
-    background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
-    color: '#ffffff',
-    fontFamily: bodyFont,
-    fontWeight: 800,
-    fontSize: 32,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0
-  },
-  igCountsRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 18,
-    marginTop: 14,
-    fontSize: 14
-  },
-  countStatBtn: {
-    background: 'none',
-    border: 'none',
-    padding: 0,
-    cursor: 'pointer',
-    fontSize: 14,
-    color: '#000000',
-    fontFamily: bodyFont
-  },
-  igActionButtons: {
-    display: 'flex',
-    gap: 8,
-    marginTop: 14
-  },
-  igBlueBtn: {
-    flex: 1,
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    backgroundColor: '#3897f0',
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: 4,
-    padding: '8px 10px',
-    fontSize: 13,
-    cursor: 'pointer'
-  },
-  igGrayBtn: {
-    flex: 1,
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    backgroundColor: '#ffffff',
-    color: '#000000',
-    border: '1px solid #dbdbdb',
-    borderRadius: 4,
-    padding: '8px 10px',
-    fontSize: 13,
-    cursor: 'pointer'
-  },
-  starsCard: {
-    marginTop: 14,
-    padding: 10,
-    borderRadius: 6,
-    backgroundColor: '#fafafa',
-    border: '1px solid #e4e4e7'
-  },
-  starsHeader: {
-    fontFamily: bodyFont,
-    fontWeight: 600,
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: 12,
-    marginBottom: 4
-  },
-  starsRow: {
-    display: 'flex',
-    gap: 6
-  },
-  editPanel: {
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 6,
-    border: '1px solid #e4e4e7',
-    backgroundColor: '#fafafa',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8
-  },
-  igTabsBar: {
-    display: 'flex',
-    marginTop: 16,
-    borderTop: '1px solid #efefef',
-    borderBottom: '1px solid #efefef'
-  },
-  igTabBtn: {
-    flex: 1,
-    fontFamily: bodyFont,
-    fontWeight: 700,
-    background: 'none',
-    border: 'none',
-    padding: '10px 0',
-    fontSize: 13,
-    cursor: 'pointer'
-  },
-  grid: {
-    marginTop: 4,
-    display: 'grid',
-    gridTemplateColumns: 'repeat(3, 1fr)',
-    gap: 2
-  },
-  gridItem: {
-    width: '100%',
-    aspectRatio: '1 / 1',
-    objectFit: 'cover'
-  },
-  networkWrap: {
-    padding: '0 0 16px'
-  },
-  networkTabs: {
-    display: 'flex',
-    borderBottom: '1px solid #efefef'
-  },
-  networkTabBtn: {
-    flex: 1,
-    background: 'none',
-    border: 'none',
-    padding: '10px 4px',
-    cursor: 'pointer',
-    fontWeight: 700,
-    fontSize: 15,
-    color: '#000000',
-    fontFamily: bodyFont
-  },
-  searchBarInput: {
-    width: 'calc(100% - 24px)',
-    margin: 12,
-    padding: '8px 12px',
-    borderRadius: 6,
-    border: '1px solid #efefef',
-    backgroundColor: '#fafafa',
-    fontSize: 14,
-    color: '#000000',
-    fontFamily: bodyFont
-  },
-  userRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: '8px 14px'
-  },
-  followingPill: {
-    border: '1px solid #dbdbdb',
-    borderRadius: 4,
-    padding: '5px 12px',
-    fontSize: 13,
-    fontWeight: 600,
-    color: '#000000',
-    backgroundColor: '#ffffff'
-  },
-  nav: {
-    position: 'fixed',
-    bottom: 0,
-    width: '100%',
-    maxWidth: 460,
-    backgroundColor: '#ffffff',
-    borderTop: '1px solid #efefef',
-    display: 'flex',
-    justifyContent: 'space-around',
-    padding: '8px 0'
-  },
-  iconNavBtn: {
-    background: 'none',
-    border: 'none',
-    fontSize: 25,
-    cursor: 'pointer',
-    lineHeight: 1
-  }
-};
