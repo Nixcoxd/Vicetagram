@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = 'https://hbxffbyrwdsuvxjaftmzg.supabase.co';
+const SUPABASE_URL = 'https://hbxffbyrwdsuvxjaftmz.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_9z1hFBXJyy3KHzvLxLJ05A_A02DX60i';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
