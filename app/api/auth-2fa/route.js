@@ -34,13 +34,6 @@ export async function POST(req) {
           ? 'premium'
           : 'basic';
 
-      if (!cleanUser || !cleanEmail) {
-        return NextResponse.json(
-          { ok: false, error: 'Completa ID de jugador y correo.' },
-          { status: 400 }
-        );
-      }
-
       const code = String(Math.floor(100000 + Math.random() * 900000));
 
       const { error } = await supabase.from('profiles').upsert(
@@ -50,10 +43,7 @@ export async function POST(req) {
             email: cleanEmail,
             password_hash: body.password || '',
             account_tier: tier,
-            two_factor_code: code,
-            stars: 0,
-            followers_count: 0,
-            following_count: 0
+            two_factor_code: code
           }
         ],
         { onConflict: 'username' }
@@ -89,10 +79,7 @@ export async function POST(req) {
 
       const user = users[0];
       if (user.password_hash && user.password_hash !== body.password) {
-        return NextResponse.json(
-          { ok: false, error: 'Contraseña incorrecta.' },
-          { status: 401 }
-        );
+        return NextResponse.json({ ok: false, error: 'Contraseña incorrecta.' }, { status: 401 });
       }
 
       const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -118,20 +105,14 @@ export async function POST(req) {
         .single();
 
       if (error || !user) {
-        return NextResponse.json(
-          { ok: false, error: 'Perfil no encontrado.' },
-          { status: 404 }
-        );
+        return NextResponse.json({ ok: false, error: 'Perfil no encontrado.' }, { status: 404 });
       }
 
       if (
         user.two_factor_code &&
         String(user.two_factor_code).trim() !== String(body.code || '').trim()
       ) {
-        return NextResponse.json(
-          { ok: false, error: 'Código de 6 dígitos incorrecto.' },
-          { status: 400 }
-        );
+        return NextResponse.json({ ok: false, error: 'Código incorrecto.' }, { status: 400 });
       }
 
       await supabase
@@ -145,7 +126,7 @@ export async function POST(req) {
     return NextResponse.json({ ok: false, error: 'Acción no válida.' }, { status: 400 });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err?.message || 'Error interno en auth-2fa.' },
+      { ok: false, error: `${err?.message || 'Error'} (${err?.cause?.message || 'red'})` },
       { status: 500 }
     );
   }
