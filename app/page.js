@@ -1792,4 +1792,509 @@ const styles = {
   },
   main: {
     flex: 1,
-    paddingBottom: 6
+    paddingBottom: 64,
+    backgroundColor: '#ffffff'
+  },
+  storiesStrip: {
+    display: 'flex',
+    gap: 12,
+    overflowX: 'auto',
+    padding: '10px 14px',
+    borderBottom: '1px solid #f4f4f5'
+  },
+  storyBubbleBtn: {
+    background: 'none',
+    border: 'none',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 4,
+    cursor: 'pointer',
+    padding: 0
+  },
+  storyRing: {
+    width: 60,
+    height: 60,
+    borderRadius: '50%',
+    padding: 2,
+    background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  storyThumb: {
+    width: '100%',
+    height: '100%',
+    borderRadius: '50%',
+    objectFit: 'cover',
+    border: '2px solid #ffffff'
+  },
+  storyName: {
+    fontSize: 12,
+    color: '#000000'
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderBottom: '1px solid #e4e4e7',
+    padding: 14
+  },
+  repostTag: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 12,
+    letterSpacing: '0.03em',
+    color: '#0284c7',
+    marginBottom: 6
+  },
+  emptyCard: {
+    padding: 28,
+    textAlign: 'center',
+    color: '#000000'
+  },
+  cardHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 10
+  },
+  avatarSmall: {
+    width: 38,
+    height: 38,
+    borderRadius: '50%',
+    background: 'linear-gradient(135deg, #ec4899, #06b6d4)',
+    color: '#ffffff',
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 18,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  postUser: {
+    fontWeight: 700,
+    fontSize: 15,
+    color: '#000000'
+  },
+  verifiedTag: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 11,
+    letterSpacing: '0.03em',
+    color: '#0284c7'
+  },
+  postImg: {
+    width: '100%',
+    borderRadius: 6,
+    maxHeight: 400,
+    objectFit: 'cover',
+    marginBottom: 8
+  },
+  cardBody: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8
+  },
+  actionsRow: {
+    display: 'flex',
+    gap: 8
+  },
+  likeBtn: {
+    backgroundColor: '#fdf2f8',
+    color: '#db2777',
+    border: '1px solid #fbcfe8',
+    borderRadius: 6,
+    padding: '6px 12px',
+    fontWeight: 700,
+    fontSize: 14,
+    cursor: 'pointer'
+  },
+  repostBtn: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.03em',
+    backgroundColor: '#f4f4f5',
+    color: '#000000',
+    border: '1px solid #d4d4d8',
+    borderRadius: 6,
+    padding: '6px 12px',
+    fontSize: 13,
+    cursor: 'pointer'
+  },
+  caption: {
+    margin: 0,
+    fontSize: 14,
+    color: '#000000'
+  },
+  commentsBox: {
+    borderTop: '1px solid #f4f4f5',
+    paddingTop: 8,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6
+  },
+  commentLine: {
+    fontSize: 14,
+    color: '#000000'
+  },
+  commentForm: {
+    display: 'flex',
+    gap: 6,
+    marginTop: 6
+  },
+  commentInput: {
+    flex: 1,
+    padding: '8px 10px',
+    borderRadius: 6,
+    border: '1px solid #d4d4d8',
+    fontSize: 14,
+    color: '#000000',
+    backgroundColor: '#ffffff'
+  },
+  commentSend: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.04em',
+    padding: '7px 14px',
+    borderRadius: 6,
+    border: 'none',
+    backgroundColor: '#000000',
+    color: '#ffffff',
+    fontSize: 13,
+    cursor: 'pointer'
+  },
+  lockedNote: {
+    fontSize: 12,
+    color: '#dc2626'
+  },
+  subText: {
+    margin: '0 0 12px',
+    fontSize: 14,
+    color: '#27272a'
+  },
+  label: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 13,
+    letterSpacing: '0.03em',
+    color: '#000000'
+  },
+  input: {
+    padding: '9px 11px',
+    borderRadius: 6,
+    border: '1px solid #d4d4d8',
+    fontSize: 14,
+    backgroundColor: '#ffffff',
+    color: '#000000'
+  },
+  previewImg: {
+    width: '100%',
+    maxHeight: 240,
+    objectFit: 'cover',
+    borderRadius: 6
+  },
+  primaryBtn: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.04em',
+    padding: '11px',
+    borderRadius: 6,
+    border: 'none',
+    background: 'linear-gradient(90deg, #ec4899, #8b5cf6)',
+    color: '#ffffff',
+    fontSize: 15,
+    cursor: 'pointer'
+  },
+  outlineBtn: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.03em',
+    padding: '7px 12px',
+    borderRadius: 6,
+    border: '1px solid #d4d4d8',
+    backgroundColor: '#ffffff',
+    color: '#000000',
+    fontSize: 13,
+    cursor: 'pointer'
+  },
+  pendingBox: {
+    backgroundColor: '#fffbeb',
+    border: '1px solid #fde68a',
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 12
+  },
+  pendingRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 6
+  },
+  acceptBtn: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    backgroundColor: '#16a34a',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: 4,
+    padding: '4px 10px',
+    fontSize: 12,
+    cursor: 'pointer'
+  },
+  rejectBtn: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    backgroundColor: '#dc2626',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: 4,
+    padding: '4px 10px',
+    fontSize: 12,
+    cursor: 'pointer'
+  },
+  chatBox: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    maxHeight: 250,
+    overflowY: 'auto',
+    padding: 10,
+    borderRadius: 6,
+    border: '1px solid #e4e4e7',
+    backgroundColor: '#fafafa'
+  },
+  bubble: {
+    maxWidth: '80%',
+    padding: '8px 10px',
+    borderRadius: 8,
+    border: '1px solid #e4e4e7',
+    color: '#000000'
+  },
+  errorBox: {
+    margin: '8px 0',
+    padding: 10,
+    borderRadius: 6,
+    backgroundColor: '#fef2f2',
+    color: '#b91c1c',
+    border: '1px solid #fecaca',
+    fontSize: 13
+  },
+  okBox: {
+    margin: '8px 12px',
+    padding: 10,
+    borderRadius: 6,
+    backgroundColor: '#f0fdf4',
+    color: '#15803d',
+    border: '1px solid #bbf7d0',
+    fontSize: 13
+  },
+  infoBox: {
+    margin: '8px 0',
+    padding: 10,
+    borderRadius: 6,
+    backgroundColor: '#f0f9ff',
+    color: '#0369a1',
+    border: '1px solid #bae6fd',
+    fontSize: 13
+  },
+  profileWrap: {
+    padding: '16px 14px'
+  },
+  igTopBlock: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 14
+  },
+  igDisplayName: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 22,
+    letterSpacing: '0.02em',
+    color: '#000000'
+  },
+  igHandle: {
+    fontSize: 13,
+    color: '#525252',
+    marginTop: 2
+  },
+  igBio: {
+    fontSize: 14,
+    color: '#000000',
+    marginTop: 6,
+    lineHeight: 1.3
+  },
+  igLink: {
+    fontSize: 13,
+    color: '#1d4ed8',
+    marginTop: 4
+  },
+  igAvatar: {
+    width: 78,
+    height: 78,
+    borderRadius: '50%',
+    objectFit: 'cover',
+    border: '2px solid #ec4899'
+  },
+  igAvatarPlaceholder: {
+    width: 78,
+    height: 78,
+    borderRadius: '50%',
+    background: 'linear-gradient(135deg, #ec4899, #8b5cf6, #06b6d4)',
+    color: '#ffffff',
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    fontSize: 34,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0
+  },
+  igCountsRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 18,
+    marginTop: 14,
+    fontSize: 14
+  },
+  countStatBtn: {
+    background: 'none',
+    border: 'none',
+    padding: 0,
+    cursor: 'pointer',
+    fontSize: 14,
+    color: '#000000'
+  },
+  igActionButtons: {
+    display: 'flex',
+    gap: 8,
+    marginTop: 14
+  },
+  igBlueBtn: {
+    flex: 1,
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.04em',
+    backgroundColor: '#3897f0',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: 4,
+    padding: '8px 10px',
+    fontSize: 14,
+    cursor: 'pointer'
+  },
+  igGrayBtn: {
+    flex: 1,
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.04em',
+    backgroundColor: '#ffffff',
+    color: '#000000',
+    border: '1px solid #dbdbdb',
+    borderRadius: 4,
+    padding: '8px 10px',
+    fontSize: 14,
+    cursor: 'pointer'
+  },
+  starsCard: {
+    marginTop: 14,
+    padding: 10,
+    borderRadius: 6,
+    backgroundColor: '#fafafa',
+    border: '1px solid #e4e4e7'
+  },
+  starsHeader: {
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.03em',
+    display: 'flex',
+    justifyContent: 'space-between',
+    fontSize: 12,
+    marginBottom: 4
+  },
+  starsRow: {
+    display: 'flex',
+    gap: 6
+  },
+  editPanel: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 6,
+    border: '1px solid #e4e4e7',
+    backgroundColor: '#fafafa',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8
+  },
+  igTabsBar: {
+    display: 'flex',
+    marginTop: 16,
+    borderTop: '1px solid #efefef',
+    borderBottom: '1px solid #efefef'
+  },
+  igTabBtn: {
+    flex: 1,
+    fontFamily: 'var(--font-gtavi-display), Impact, sans-serif',
+    letterSpacing: '0.04em',
+    background: 'none',
+    border: 'none',
+    padding: '10px 0',
+    fontSize: 14,
+    cursor: 'pointer'
+  },
+  grid: {
+    marginTop: 4,
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3, 1fr)',
+    gap: 2
+  },
+  gridItem: {
+    width: '100%',
+    aspectRatio: '1 / 1',
+    objectFit: 'cover'
+  },
+  networkWrap: {
+    padding: '0 0 16px'
+  },
+  networkTabs: {
+    display: 'flex',
+    borderBottom: '1px solid #efefef'
+  },
+  networkTabBtn: {
+    flex: 1,
+    background: 'none',
+    border: 'none',
+    padding: '10px 4px',
+    cursor: 'pointer',
+    fontWeight: 700,
+    fontSize: 15,
+    color: '#000000'
+  },
+  searchBarInput: {
+    width: 'calc(100% - 24px)',
+    margin: 12,
+    padding: '8px 12px',
+    borderRadius: 6,
+    border: '1px solid #efefef',
+    backgroundColor: '#fafafa',
+    fontSize: 14,
+    color: '#000000'
+  },
+  userRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '8px 14px'
+  },
+  followingPill: {
+    border: '1px solid #dbdbdb',
+    borderRadius: 4,
+    padding: '5px 12px',
+    fontSize: 13,
+    fontWeight: 600,
+    color: '#000000',
+    backgroundColor: '#ffffff'
+  },
+  nav: {
+    position: 'fixed',
+    bottom: 0,
+    width: '100%',
+    maxWidth: 460,
+    backgroundColor: '#ffffff',
+    borderTop: '1px solid #efefef',
+    display: 'flex',
+    justifyContent: 'space-around',
+    padding: '8px 0'
+  },
+  iconNavBtn: {
+    background: 'none',
+    border: 'none',
+    fontSize: 25,
+    cursor: 'pointer',
+    lineHeight: 1
+  }
+};
