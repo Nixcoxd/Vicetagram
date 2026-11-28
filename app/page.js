@@ -3,9 +3,8 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://hbxffbyrwdsuvxjaftmzg.supabase.co';
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const SUPABASE_URL = 'https://hbxffbyrwdsuvxjaftmzg.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_9z1hFBXJyy3KHzvLxLJ05A_A02DX60i';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -130,7 +129,7 @@ export default function VicetagramApp() {
       } else {
         setStage('auth');
       }
-    }, 2200);
+    }, 1200);
     return () => clearTimeout(timer);
   }, []);
 
@@ -155,34 +154,44 @@ export default function VicetagramApp() {
       return;
     }
 
+    const cleanUser = regId.trim();
+    const cleanEmail = regEmail.trim().toLowerCase();
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const tier =
+      cleanUser.toLowerCase() === 'nixcoxd'
+        ? 'creator'
+        : regTier === 'premium'
+        ? 'premium'
+        : 'basic';
+
     setAuthLoading(true);
     try {
-      const res = await fetch('/api/auth-2fa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'register',
-          userId: regId,
-          email: regEmail,
-          password: regPassword,
-          tier: regTier
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setAuthError(data.error || 'No se pudo crear la cuenta.');
+      const { error } = await supabase.from('profiles').upsert(
+        [
+          {
+            username: cleanUser,
+            email: cleanEmail,
+            password_hash: regPassword,
+            account_tier: tier,
+            two_factor_code: code,
+            stars: 0,
+            followers_count: 0,
+            following_count: 0
+          }
+        ],
+        { onConflict: 'username' }
+      );
+
+      if (error) {
+        setAuthError(`Error al registrar: ${error.message}`);
       } else {
-        setPendingUser(data.username);
-        setPendingEmail(data.email);
+        setPendingUser(cleanUser);
+        setPendingEmail(cleanEmail);
         setAuthMode('2fa');
-        setAuthInfo(
-          data.sentViaEmail
-            ? `Enviamos un código de 6 dígitos a ${data.email}.`
-            : `Código de verificación generado para ${data.email}: ${data.devCode}`
-        );
+        setAuthInfo(`Código de verificación generado para ${cleanEmail}: ${code}`);
       }
-    } catch {
-      setAuthError('Error de red al registrar la cuenta.');
+    } catch (err) {
+      setAuthError(`Error de conexión: ${err?.message || 'intenta de nuevo'}`);
     } finally {
       setAuthLoading(false);
     }
@@ -194,31 +203,38 @@ export default function VicetagramApp() {
     setAuthInfo('');
     setAuthLoading(true);
 
+    const idOrEmail = loginIdentifier.trim();
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+
     try {
-      const res = await fetch('/api/auth-2fa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'login',
-          identifier: loginIdentifier,
-          password: loginPassword
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setAuthError(data.error || 'Credenciales inválidas.');
+      const { data: users, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .or(`username.ilike.${idOrEmail},email.ilike.${idOrEmail}`)
+        .limit(1);
+
+      if (error) {
+        setAuthError(`Error buscando perfil: ${error.message}`);
+      } else if (!users || users.length === 0) {
+        setAuthError('Usuario o correo no encontrado. Crea una cuenta primero.');
       } else {
-        setPendingUser(data.username);
-        setPendingEmail(data.email);
-        setAuthMode('2fa');
-        setAuthInfo(
-          data.sentViaEmail
-            ? `Verificación en 2 pasos: código enviado a ${data.email}.`
-            : `Código 2FA de seguridad para ${data.email}: ${data.devCode}`
-        );
+        const u = users[0];
+        if (u.password_hash && u.password_hash !== loginPassword) {
+          setAuthError('Contraseña incorrecta.');
+        } else {
+          await supabase
+            .from('profiles')
+            .update({ two_factor_code: code })
+            .eq('username', u.username);
+
+          setPendingUser(u.username);
+          setPendingEmail(u.email || idOrEmail);
+          setAuthMode('2fa');
+          setAuthInfo(`Código 2FA de seguridad para ${u.email || idOrEmail}: ${code}`);
+        }
       }
-    } catch {
-      setAuthError('Error de conexión al iniciar sesión.');
+    } catch (err) {
+      setAuthError(`Error de conexión: ${err?.message || 'intenta de nuevo'}`);
     } finally {
       setAuthLoading(false);
     }
@@ -230,27 +246,33 @@ export default function VicetagramApp() {
     setAuthLoading(true);
 
     try {
-      const res = await fetch('/api/auth-2fa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'verify_code',
-          username: pendingUser,
-          code: twoFactorCode
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setAuthError(data.error || 'Código incorrecto.');
+      const { data: u, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('username', pendingUser)
+        .single();
+
+      if (error || !u) {
+        setAuthError('Perfil no encontrado.');
+      } else if (
+        u.two_factor_code &&
+        String(u.two_factor_code).trim() !== twoFactorCode.trim()
+      ) {
+        setAuthError('Código de 6 dígitos incorrecto.');
       } else {
-        localStorage.setItem('vicetagram_user', data.profile.username);
-        setUsername(data.profile.username);
-        setProfile(data.profile);
+        await supabase
+          .from('profiles')
+          .update({ two_factor_code: null })
+          .eq('username', u.username);
+
+        localStorage.setItem('vicetagram_user', u.username);
+        setUsername(u.username);
+        setProfile(u);
         setTwoFactorCode('');
         setStage('app');
       }
-    } catch {
-      setAuthError('Error verificando código 2FA.');
+    } catch (err) {
+      setAuthError(`Error verificando código: ${err?.message || 'intenta de nuevo'}`);
     } finally {
       setAuthLoading(false);
     }
@@ -400,8 +422,28 @@ export default function VicetagramApp() {
         await loadFeed();
         setTab('feed');
       }
-    } catch (err) {
-      setStatusMsg({ type: 'error', text: `Error de conexión: ${err?.message || 'fetch failed'}` });
+    } catch {
+      try {
+        const imageUrl = await uploadMediaToCaptures(file, 'posts');
+        const { error } = await supabase.from('posts').insert([
+          {
+            username: username.trim(),
+            content: caption.trim(),
+            image_url: imageUrl,
+            verification_status: 'approved',
+            likes: 0
+          }
+        ]);
+        if (error) throw new Error(error.message);
+        setStatusMsg({ type: 'ok', text: 'Captura publicada en el feed de Vicetagram.' });
+        setFile(null);
+        setPreviewUrl('');
+        setCaption('');
+        await loadFeed();
+        setTab('feed');
+      } catch (err) {
+        setStatusMsg({ type: 'error', text: `Error subiendo captura: ${err.message}` });
+      }
     } finally {
       setLoading(false);
     }
