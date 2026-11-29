@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 
 const SUPABASE_URL = "https://tmqnjnkgefzgrmlxkplg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_sto_ysq5vDcZTQ9AP9tt7Q_UQd6Yu0C";
@@ -15,11 +15,7 @@ async function sbFetch(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
-
+  const response = await fetch(url, { ...options, headers });
   const text = await response.text();
   let data = null;
   try {
@@ -34,7 +30,6 @@ async function sbFetch(path, options = {}) {
       `HTTP ${response.status}`;
     throw new Error(detail);
   }
-
   return data;
 }
 
@@ -52,8 +47,7 @@ function isInGameScreenshot(file) {
   if (!validTypes.includes(file.type)) return false;
   const name = (file.name || "").toLowerCase();
   const forbidden = ["selfie", "photo", "camara", "camera", "img_", "dsc_", "whatsapp"];
-  if (forbidden.some((token) => name.includes(token))) return false;
-  return true;
+  return !forbidden.some((token) => name.includes(token));
 }
 
 function readLocalJson(key, fallback) {
@@ -79,6 +73,16 @@ function formatTimeRemaining(expiresAt) {
   const hrs = Math.floor(diff / (1000 * 60 * 60));
   const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
   return `${hrs}h ${mins}m restantes`;
+}
+
+function formatMessageTime(isoOrDate) {
+  try {
+    const d = isoOrDate ? new Date(isoOrDate) : new Date();
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
 }
 
 function AvatarImage({ src, label, size = 48, ring = false, greenRing = false }) {
@@ -144,7 +148,7 @@ function AvatarImage({ src, label, size = 48, ring = false, greenRing = false })
 
 function StarRatingIcon({ filled = false, size = 18 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <polygon
         points="12,2.4 14.9,8.4 21.5,9.3 16.7,14 17.9,20.6 12,17.4 6.1,20.6 7.3,14 2.5,9.3 9.1,8.4"
         fill={filled ? "#F59E0B" : "#FFFFFF"}
@@ -171,7 +175,7 @@ function GoldStarRow({ count = 0, max = 5, size = 17 }) {
 function VicetagramLogo({ size = 26, dark = true }) {
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-      <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Vicetagram">
+      <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-label="Vicetagram">
         <defs>
           <linearGradient id="viceGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#4A235A" />
@@ -202,24 +206,19 @@ function VicetagramLogo({ size = 26, dark = true }) {
 
 export default function VicetagramPage() {
   const [darkMode, setDarkMode] = useState(true);
-  const [screen, setScreen] = useState("auth"); // "auth" | "2fa" | "recover" | "app" | "banned"
-  const [authTab, setAuthTab] = useState("login"); // "login" | "register"
-  const [navTab, setNavTab] = useState("profile"); // "home" | "reels" | "create" | "search" | "profile" | "settings"
+  const [screen, setScreen] = useState("auth");
+  const [authTab, setAuthTab] = useState("login");
+  const [navTab, setNavTab] = useState("home");
 
-  // Recuperación de contraseña con correo
   const [recoverEmail, setRecoverEmail] = useState("");
-  const [recoverStep, setRecoverStep] = useState("request"); // "request" | "reset"
+  const [recoverStep, setRecoverStep] = useState("request");
   const [recoverCodeGenerated, setRecoverCodeGenerated] = useState("");
   const [recoverCodeInput, setRecoverCodeInput] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  // Directorio real de perfiles registrados desde Supabase + caché local
   const [directoryProfiles, setDirectoryProfiles] = useState([]);
   const [inspectedUser, setInspectedUser] = useState(null);
-  const [inspectedTab, setInspectedTab] = useState("posts");
-
-  // Visores interactivos en pantalla completa
   const [viewedPost, setViewedPost] = useState(null);
   const [enlargedAvatar, setEnlargedAvatar] = useState(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -228,7 +227,6 @@ export default function VicetagramPage() {
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
 
-  // Historias reales con expiración de 24 horas + Recuerdos + Destacadas
   const [allStories, setAllStories] = useState([]);
   const [highlights, setHighlights] = useState([]);
   const [storyTextDraft, setStoryTextDraft] = useState("");
@@ -237,18 +235,18 @@ export default function VicetagramPage() {
   const [storyViewer, setStoryViewer] = useState(null);
   const [storyReply, setStoryReply] = useState("");
 
-  // Notificaciones y Mejores Amigos
   const [notifications, setNotifications] = useState([]);
   const [closeFriends, setCloseFriends] = useState([]);
 
-  // Mensajería real sincronizada en Supabase
+  const [inboxTab, setInboxTab] = useState("primary");
   const [activeChatHandle, setActiveChatHandle] = useState(null);
   const [chatThreads, setChatThreads] = useState({});
+  const [unreadPeers, setUnreadPeers] = useState([]);
   const [chatInput, setChatInput] = useState("");
-  const [newPeerHandle, setNewPeerHandle] = useState("");
   const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
+  const [sendingMsg, setSendingMsg] = useState(false);
+  const messagesEndRef = useRef(null);
 
-  // Datos del perfil activo
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [bioText, setBioText] = useState("");
@@ -258,7 +256,6 @@ export default function VicetagramPage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileGridTab, setProfileGridTab] = useState("posts");
 
-  // Auth
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accountType, setAccountType] = useState("cuenta básica");
@@ -267,13 +264,11 @@ export default function VicetagramPage() {
   const [pendingUser, setPendingUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
 
-  // Seguridad, privacidad y estrellas
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
   const [privateAccount, setPrivateAccount] = useState(false);
   const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
 
-  // Publicaciones, interacciones y relaciones reales
   const [posts, setPosts] = useState([]);
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
@@ -289,10 +284,9 @@ export default function VicetagramPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [friendRequests, setFriendRequests] = useState([]);
 
-  // Consola de comandos
   const [commandInput, setCommandInput] = useState("");
   const [commandLogs, setCommandLogs] = useState([
-    "Sistema listo. Escribe /ayuda para ver todos los comandos.",
+    "Sistema listo. Escribe /ayuda para ver los comandos.",
   ]);
 
   const [loading, setLoading] = useState(false);
@@ -310,7 +304,6 @@ export default function VicetagramPage() {
         muted: "#A8A8A8",
         inputBg: "#1C1C1E",
         accentPurple: "#7E22CE",
-        accentBubble: "#6D28D9",
       }
     : {
         bgOuter: "#F3E8FF",
@@ -322,7 +315,6 @@ export default function VicetagramPage() {
         muted: "#6B7280",
         inputBg: "#F3F4F6",
         accentPurple: "#7E22CE",
-        accentBubble: "#7E22CE",
       };
 
   const pwdChecks = validatePassword(password);
@@ -342,7 +334,7 @@ export default function VicetagramPage() {
       actionType,
       target,
       read: false,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      time: formatMessageTime(new Date()),
     };
     setNotifications((prev) => {
       const updated = [newNotif, ...prev].slice(0, 40);
@@ -369,6 +361,7 @@ export default function VicetagramPage() {
       const grouped = {};
       const seenIds = readLocalJson(`vicetagram_seen_dm_ids_${forHandle}`, []);
       const nextSeen = [...seenIds];
+      const newlyReceivedPeers = new Set();
 
       for (const row of rows) {
         const fromMe = row.sender_id === forHandle;
@@ -381,18 +374,26 @@ export default function VicetagramPage() {
           fromMe,
           text: row.body,
           liked: Boolean(row.liked),
-          time: row.created_at
-            ? new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : "",
+          time: formatMessageTime(row.created_at),
         });
 
         if (!fromMe && !seenIds.includes(row.id)) {
           nextSeen.push(row.id);
+          newlyReceivedPeers.add(peer);
           pushNotification(`Nuevo mensaje de @${row.sender_id}`, row.body, "chat", row.sender_id);
         }
       }
 
-      writeLocalJson(`vicetagram_seen_dm_ids_${forHandle}`, nextSeen.slice(-100));
+      writeLocalJson(`vicetagram_seen_dm_ids_${forHandle}`, nextSeen.slice(-150));
+
+      if (newlyReceivedPeers.size > 0) {
+        setUnreadPeers((prev) => {
+          const updated = Array.from(new Set([...prev, ...Array.from(newlyReceivedPeers)]));
+          writeLocalJson(`vicetagram_unread_peers_${forHandle}`, updated);
+          return updated;
+        });
+      }
+
       setChatThreads((prev) => {
         const merged = { ...prev };
         for (const [peer, msgs] of Object.entries(grouped)) {
@@ -492,6 +493,7 @@ export default function VicetagramPage() {
     setAccountType(nextType);
     setPrivateAccount(nextPrivate);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
+    setUnreadPeers(readLocalJson(`vicetagram_unread_peers_${handle}`, []));
     setAllStories(readLocalJson("vicetagram_stories_global", []));
     setHighlights(readLocalJson(`vicetagram_highlights_${handle}`, []));
     setNotifications(readLocalJson(`vicetagram_notifs_${handle}`, []));
@@ -509,101 +511,125 @@ export default function VicetagramPage() {
     refreshAllData();
     const timer = setInterval(() => {
       syncDirectMessages(activeHandle);
-    }, 4000);
+    }, 3000);
     return () => clearInterval(timer);
   }, [screen, activeHandle]);
 
-  const nowTs = Date.now();
-  const activeStoriesList = allStories.filter((s) => s.expires_at > nowTs);
-  const myActiveStories = activeStoriesList.filter((s) => s.player_id === activeHandle);
-  const myMemoryStories = allStories.filter((s) => s.player_id === activeHandle);
-
-  async function handlePublishStory(e) {
-    e.preventDefault();
-    if (isBanned) return;
-    setErrorMsg("");
-
-    if (!storyTextDraft.trim() && !storyImageFile) {
-      setErrorMsg("Agrega una foto o escribe un texto para tu historia de 24 horas.");
-      return;
+  useEffect(() => {
+    if (activeChatHandle && messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
+  }, [activeChatHandle, chatThreads]);
 
-    setLoading(true);
+  async function sendRemoteDirectMessage(targetHandle, text) {
+    const cleanTarget = (targetHandle || "").trim();
+    const cleanText = (text || "").trim();
+    if (!cleanTarget || !cleanText) return;
+
+    setSendingMsg(true);
     try {
-      let uploadedStoryUrl = "";
-      if (storyImageFile) {
-        const safeName = `stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-          method: "POST",
-          isUpload: true,
-          body: storyImageFile,
-        });
-        uploadedStoryUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+      const inserted = await sbFetch("/rest/v1/direct_messages", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: cleanTarget,
+          body: cleanText,
+          liked: false,
+        }),
+      });
+
+      const rowObj = Array.isArray(inserted) ? inserted[0] : inserted;
+      if (rowObj?.id) {
+        const seenIds = readLocalJson(`vicetagram_seen_dm_ids_${activeHandle}`, []);
+        if (!seenIds.includes(rowObj.id)) {
+          writeLocalJson(`vicetagram_seen_dm_ids_${activeHandle}`, [...seenIds, rowObj.id].slice(-150));
+        }
       }
 
-      const createdAt = Date.now();
-      const newStory = {
-        id: createdAt,
-        player_id: activeHandle,
-        display_name: activeDisplayName,
-        avatar_url: avatarUrl,
-        text: storyTextDraft.trim(),
-        image_url: uploadedStoryUrl,
-        close_friends: storyCloseFriendsOnly,
-        created_at: createdAt,
-        expires_at: createdAt + TWENTY_FOUR_HOURS_MS,
-        viewers: [],
-      };
-
-      const nextStories = [newStory, ...allStories];
-      setAllStories(nextStories);
-      writeLocalJson("vicetagram_stories_global", nextStories);
-
-      setStoryTextDraft("");
-      setStoryImageFile(null);
-      setStoryCloseFriendsOnly(false);
-      setStoryComposerOpen(false);
-      setInfoMsg("Historia publicada por 24 horas. Luego quedará guardada en tus Recuerdos.");
+      await syncDirectMessages(activeHandle);
     } catch (err) {
-      setErrorMsg(`No se pudo subir la historia: ${err?.message || "Error"}`);
+      setChatThreads((prev) => {
+        const next = {
+          ...prev,
+          [cleanTarget]: [
+            ...(prev[cleanTarget] || []),
+            {
+              id: Date.now(),
+              fromMe: true,
+              text: cleanText,
+              liked: false,
+              time: formatMessageTime(new Date()),
+            },
+          ],
+        };
+        writeLocalJson(`vicetagram_chats_${activeHandle}`, next);
+        return next;
+      });
+      setErrorMsg(
+        `Ejecuta el SQL de direct_messages en Supabase para entrega entre cuentas (${err?.message || "tabla faltante"}).`
+      );
     } finally {
-      setLoading(false);
+      setSendingMsg(false);
     }
   }
 
-  function handlePinHighlight(storyObj) {
-    const title = (storyObj.text || "Destacada").slice(0, 14);
-    const exists = highlights.some((h) => h.story_id === storyObj.id);
-    if (exists) {
-      setInfoMsg("Esta historia ya está en tus Destacadas.");
+  function markPeerAsRead(peerHandle) {
+    setUnreadPeers((prev) => {
+      const next = prev.filter((h) => h !== peerHandle);
+      writeLocalJson(`vicetagram_unread_peers_${activeHandle}`, next);
+      return next;
+    });
+  }
+
+  async function toggleMessageLike(targetHandle, msgId) {
+    const list = chatThreads[targetHandle] || [];
+    const targetMsg = list.find((m) => m.id === msgId);
+    const nextLiked = targetMsg ? !targetMsg.liked : true;
+
+    const nextList = list.map((m) => (m.id === msgId ? { ...m, liked: nextLiked } : m));
+    const nextThreads = { ...chatThreads, [targetHandle]: nextList };
+    setChatThreads(nextThreads);
+    writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
+
+    if (typeof msgId === "number") {
+      try {
+        await sbFetch(`/rest/v1/direct_messages?id=eq.${encodeURIComponent(msgId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ liked: nextLiked }),
+        });
+      } catch {}
+    }
+  }
+
+  async function handleFollowOrAddUser(targetHandle) {
+    if (!targetHandle || targetHandle === activeHandle) return;
+    const alreadyFollowing = friendRequests.some(
+      (r) => r.from_player === activeHandle && r.to_player === targetHandle
+    );
+    if (alreadyFollowing) {
+      setInfoMsg(`Ya sigues a @${targetHandle}.`);
       return;
     }
-    const nextHighlights = [
-      {
-        id: Date.now(),
-        story_id: storyObj.id,
-        title,
-        cover_url: storyObj.image_url || avatarUrl,
-      },
-      ...highlights,
-    ];
-    setHighlights(nextHighlights);
-    writeLocalJson(`vicetagram_highlights_${activeHandle}`, nextHighlights);
-    setInfoMsg(`Agregada a Destacadas: "${title}"`);
-  }
 
-  function toggleCloseFriend(targetHandle) {
-    const isCf = closeFriends.includes(targetHandle);
-    const nextCf = isCf
-      ? closeFriends.filter((h) => h !== targetHandle)
-      : [...closeFriends, targetHandle];
-    setCloseFriends(nextCf);
-    writeLocalJson(`vicetagram_closefriends_${activeHandle}`, nextCf);
-    setInfoMsg(
-      isCf
-        ? `@${targetHandle} quitado de Mejores Amigos.`
-        : `@${targetHandle} agregado a Mejores Amigos.`
-    );
+    setFriendRequests((prev) => [
+      { id: Date.now(), from_player: activeHandle, to_player: targetHandle, status: "accepted" },
+      ...prev,
+    ]);
+    setInfoMsg(`Ahora sigues a @${targetHandle}.`);
+
+    try {
+      await sbFetch("/rest/v1/friend_requests", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          from_player: activeHandle,
+          to_player: targetHandle,
+          status: "accepted",
+        }),
+      });
+      await refreshAllData();
+    } catch {}
   }
 
   async function handleTogglePrivacy(nextPrivateValue) {
@@ -620,206 +646,21 @@ export default function VicetagramPage() {
     } catch {}
   }
 
-  function appendDirectMessage(targetHandle, text, fromMe = true) {
-    if (!targetHandle || !text.trim()) return;
-    const nextThreads = {
-      ...chatThreads,
-      [targetHandle]: [
-        ...(chatThreads[targetHandle] || []),
-        {
-          id: Date.now() + Math.random(),
-          fromMe,
-          text: text.trim(),
-          liked: false,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        },
-      ],
-    };
-    setChatThreads(nextThreads);
-    writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
-  }
-
-  async function sendRemoteDirectMessage(targetHandle, text) {
-    if (!targetHandle || !text.trim()) return;
-    appendDirectMessage(targetHandle, text, true);
-    try {
-      await sbFetch("/rest/v1/direct_messages", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          sender_id: activeHandle,
-          recipient_id: targetHandle,
-          body: text.trim(),
-          liked: false,
-        }),
-      });
-      await syncDirectMessages(activeHandle);
-    } catch (err) {
-      setErrorMsg(`Error al enviar mensaje real: ${err?.message || "Verifica tabla direct_messages"}`);
-    }
-  }
-
-  function toggleMessageLike(targetHandle, msgId) {
-    const list = chatThreads[targetHandle] || [];
-    const nextList = list.map((m) => (m.id === msgId ? { ...m, liked: !m.liked } : m));
-    const nextThreads = { ...chatThreads, [targetHandle]: nextList };
-    setChatThreads(nextThreads);
-    writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
-  }
-
-  async function handleFollowOrAddUser(targetHandle) {
-    if (!targetHandle || targetHandle === activeHandle) return;
-    const alreadyFollowing = friendRequests.some(
-      (r) => r.from_player === activeHandle && r.to_player === targetHandle
-    );
-
-    if (!chatThreads[targetHandle] || chatThreads[targetHandle].length === 0) {
-      await sendRemoteDirectMessage(
-        targetHandle,
-        `¡Hola @${targetHandle}! Ya te agregué en Vicetagram.`
-      );
-    }
-
-    if (alreadyFollowing) {
-      setInfoMsg(`Ya agregaste a @${targetHandle}. Puedes abrir su chat en Mensajes.`);
-      return;
-    }
-
-    const newRel = {
-      id: Date.now(),
-      from_player: activeHandle,
-      to_player: targetHandle,
-      status: "accepted",
-    };
-
-    setFriendRequests((prev) => [newRel, ...prev]);
-    setInfoMsg(`Agregaste a @${targetHandle}.`);
-
-    try {
-      await sbFetch("/rest/v1/friend_requests", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          from_player: activeHandle,
-          to_player: targetHandle,
-          status: "accepted",
-        }),
-      });
-      await refreshAllData();
-    } catch {}
-  }
-
-  async function handleRequestPasswordRecovery(e) {
-    e.preventDefault();
-    setErrorMsg("");
-    setInfoMsg("");
-
-    const cleanEmail = recoverEmail.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setErrorMsg("Ingresa el correo electrónico registrado en tu cuenta.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      try {
-        await sbFetch("/auth/v1/recover", {
-          method: "POST",
-          body: JSON.stringify({
-            email: cleanEmail,
-            redirect_to: typeof window !== "undefined" ? window.location.origin : undefined,
-          }),
-        });
-      } catch {}
-
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      setRecoverCodeGenerated(code);
-      setRecoverStep("reset");
-      setInfoMsg(`Solicitud enviada a ${cleanEmail}. Código de verificación: ${code}`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleResetPasswordSubmit(e) {
-    e.preventDefault();
-    setErrorMsg("");
-    setInfoMsg("");
-
-    if (recoverCodeInput.trim() !== recoverCodeGenerated) {
-      setErrorMsg("El código de recuperación no coincide.");
-      return;
-    }
-    if (!newPasswordValid) {
-      setErrorMsg("La nueva contraseña debe tener 8+ caracteres, 1 mayúscula y 1 número.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setErrorMsg("Las contraseñas no coinciden.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const cleanEmail = recoverEmail.trim().toLowerCase();
-      setEmail(cleanEmail);
-      setPassword(newPassword);
-
-      const credsMap = readLocalJson("vicetagram_auth_creds", {});
-      credsMap[cleanEmail] = newPassword;
-      writeLocalJson("vicetagram_auth_creds", credsMap);
-
-      setRecoverCodeInput("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setRecoverStep("request");
-      setAuthTab("login");
-      setScreen("auth");
-      setInfoMsg(`Contraseña actualizada para ${cleanEmail}. Ya puedes iniciar sesión.`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   async function setStarsForHandle(targetHandle, newStarCount) {
     const clamped = Math.max(0, Math.min(6, newStarCount));
     const bannedFlag = clamped >= 6;
-
-    mergeProfileCache(targetHandle, {
-      warning_stars: clamped,
-      is_banned: bannedFlag,
-    });
+    mergeProfileCache(targetHandle, { warning_stars: clamped, is_banned: bannedFlag });
 
     if (targetHandle === activeHandle) {
       setWarningStars(clamped);
       setIsBanned(bannedFlag);
-      if (bannedFlag) {
-        setErrorMsg("6 estrellas alcanzadas: cuenta baneada.");
-        setScreen("banned");
-      }
-    }
-
-    setDirectoryProfiles((prev) =>
-      prev.map((p) =>
-        p.player_id === targetHandle
-          ? { ...p, warning_stars: clamped, is_banned: bannedFlag }
-          : p
-      )
-    );
-
-    if (inspectedUser?.player_id === targetHandle) {
-      setInspectedUser((prev) =>
-        prev ? { ...prev, warning_stars: clamped, is_banned: bannedFlag } : prev
-      );
+      if (bannedFlag) setScreen("banned");
     }
 
     try {
       await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(targetHandle)}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          warning_stars: clamped,
-          is_banned: bannedFlag,
-        }),
+        body: JSON.stringify({ warning_stars: clamped, is_banned: bannedFlag }),
       });
     } catch {}
 
@@ -830,88 +671,48 @@ export default function VicetagramPage() {
     e.preventDefault();
     const raw = commandInput.trim();
     if (!raw) return;
-
     const parts = raw.split(/\s+/);
     const cmd = parts[0].toLowerCase();
     const arg1 = parts[1] || "";
     const rest = parts.slice(1).join(" ");
     const restAfter2 = parts.slice(2).join(" ");
-
     let logReply = "";
 
     if (cmd === "/ayuda") {
       logReply =
-        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /ver [usuario] | /privacidad privada|publica | /nota [texto] | /bio [texto] | /ia on|off | /tema oscuro|claro | /dm [usuario] [msg]";
+        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /privacidad privada|publica | /nota [texto] | /bio [texto] | /dm [usuario] [msg]";
     } else if (cmd === "/privacidad") {
       const makePrivate = arg1.toLowerCase() === "privada";
       await handleTogglePrivacy(makePrivate);
-      logReply = `Cuenta configurada como ${makePrivate ? "PRIVADA" : "PÚBLICA"}.`;
+      logReply = `Cuenta: ${makePrivate ? "PRIVADA" : "PÚBLICA"}.`;
     } else if (cmd === "/estrella") {
       const delta = arg1 === "-1" ? -1 : 1;
       const { clamped } = await setStarsForHandle(activeHandle, warningStars + delta);
-      logReply = `Estrellas de @${activeHandle}: ${clamped}/5 (6 ★ = baneo).`;
+      logReply = `Estrellas: ${clamped}/5.`;
     } else if (cmd === "/ban") {
       const target = arg1 || activeHandle;
       await setStarsForHandle(target, 6);
-      logReply = `Usuario @${target} baneado (6 estrellas).`;
+      logReply = `@${target} baneado (6★).`;
     } else if (cmd === "/unban") {
       const target = arg1 || activeHandle;
       await setStarsForHandle(target, 0);
-      logReply = `Usuario @${target} desbaneado (0 estrellas).`;
-    } else if (cmd === "/agregar") {
-      if (arg1) {
-        await handleFollowOrAddUser(arg1);
-        logReply = `Agregado @${arg1} y habilitado su chat.`;
-      } else {
-        logReply = "Uso: /agregar [usuario]";
-      }
-    } else if (cmd === "/ver") {
-      if (arg1) {
-        const found = directoryProfiles.find(
-          (p) => p.player_id?.toLowerCase() === arg1.toLowerCase()
-        );
-        setInspectedUser(
-          found || {
-            player_id: arg1,
-            display_name: arg1,
-            bio: "",
-            note_bubble: "",
-            music_track: "",
-            avatar_url: "",
-            warning_stars: 0,
-            is_private: false,
-          }
-        );
-        setNavTab("search");
-        logReply = `Abriendo perfil de @${arg1}.`;
-      } else {
-        logReply = "Uso: /ver [usuario]";
-      }
+      logReply = `@${target} desbaneado.`;
+    } else if (cmd === "/agregar" && arg1) {
+      await handleFollowOrAddUser(arg1);
+      logReply = `Agregado @${arg1}.`;
     } else if (cmd === "/nota") {
       setNoteBubble(rest);
       mergeProfileCache(activeHandle, { note_bubble: rest });
-      logReply = rest ? `Nota actualizada: "${rest}"` : "Nota borrada.";
+      logReply = "Nota actualizada.";
     } else if (cmd === "/bio") {
       setBioText(rest);
       mergeProfileCache(activeHandle, { bio: rest });
-      logReply = "Biografía actualizada.";
-    } else if (cmd === "/ia") {
-      const nextVal = arg1.toLowerCase() !== "off";
-      setAiFilterEnabled(nextVal);
-      logReply = `Filtro anti-IA en capturas: ${nextVal ? "ACTIVADO" : "DESACTIVADO"}.`;
-    } else if (cmd === "/tema") {
-      const isDark = arg1.toLowerCase() !== "claro";
-      setDarkMode(isDark);
-      logReply = `Apariencia cambiada a Modo ${isDark ? "Oscuro" : "Claro"}.`;
-    } else if (cmd === "/dm") {
-      if (arg1 && restAfter2) {
-        await sendRemoteDirectMessage(arg1, restAfter2);
-        logReply = `Mensaje enviado a @${arg1}: "${restAfter2}"`;
-      } else {
-        logReply = "Uso: /dm [usuario] [mensaje]";
-      }
+      logReply = "Bio actualizada.";
+    } else if (cmd === "/dm" && arg1 && restAfter2) {
+      await sendRemoteDirectMessage(arg1, restAfter2);
+      logReply = `Enviado a @${arg1}: "${restAfter2}"`;
     } else {
-      logReply = `Comando no reconocido: ${cmd}. Usa /ayuda.`;
+      logReply = `Comando desconocido: ${cmd}`;
     }
 
     setCommandLogs((prev) => [`> ${raw}`, logReply, ...prev.slice(0, 8)]);
@@ -922,21 +723,12 @@ export default function VicetagramPage() {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
-
     const cleanId = playerId.trim();
     const cleanEmail = email.trim().toLowerCase();
     const cleanDisplay = (displayName || cleanId).trim();
 
-    if (!cleanId) {
-      setErrorMsg("Ingresa tu usuario único para crear tu perfil.");
-      return;
-    }
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setErrorMsg("Ingresa un correo electrónico válido.");
-      return;
-    }
-    if (!passwordValid) {
-      setErrorMsg("La contraseña debe tener 8+ caracteres, 1 mayúscula y 1 número.");
+    if (!cleanId || !cleanEmail.includes("@") || !passwordValid) {
+      setErrorMsg("Completa usuario, correo y contraseña válida (8+ letras, 1 mayúscula, 1 número).");
       return;
     }
 
@@ -947,14 +739,9 @@ export default function VicetagramPage() {
         body: JSON.stringify({
           email: cleanEmail,
           password,
-          data: {
-            player_id: cleanId,
-            display_name: cleanDisplay,
-            account_type: accountType,
-          },
+          data: { player_id: cleanId, display_name: cleanDisplay, account_type: accountType },
         }),
       });
-
       const credsMap = readLocalJson("vicetagram_auth_creds", {});
       credsMap[cleanEmail] = password;
       writeLocalJson("vicetagram_auth_creds", credsMap);
@@ -968,10 +755,10 @@ export default function VicetagramPage() {
         email: cleanEmail,
         account_type: accountType,
       });
-      setInfoMsg(`Código 2FA generado para ${cleanEmail}: ${otpCode}`);
+      setInfoMsg(`Código 2FA generado: ${otpCode}`);
       setScreen("2fa");
     } catch (err) {
-      setErrorMsg(`Error al registrar: ${err?.message || "TypeError: Failed to fetch"}`);
+      setErrorMsg(`Error al registrar: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
     }
@@ -981,10 +768,9 @@ export default function VicetagramPage() {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
-
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      setErrorMsg("Completa tu correo y contraseña.");
+      setErrorMsg("Completa correo y contraseña.");
       return;
     }
 
@@ -997,25 +783,22 @@ export default function VicetagramPage() {
       try {
         const sessionData = await sbFetch("/auth/v1/token?grant_type=password", {
           method: "POST",
-          body: JSON.stringify({
-            email: cleanEmail,
-            password,
-          }),
+          body: JSON.stringify({ email: cleanEmail, password }),
         });
-        const userMeta = sessionData?.user?.user_metadata || {};
-        resolvedId = userMeta.player_id || resolvedId;
-        resolvedDisplay = userMeta.display_name || resolvedId;
-        resolvedType = userMeta.account_type || resolvedType;
+        const meta = sessionData?.user?.user_metadata || {};
+        resolvedId = meta.player_id || resolvedId;
+        resolvedDisplay = meta.display_name || resolvedId;
+        resolvedType = meta.account_type || resolvedType;
       } catch (authErr) {
         const credsMap = readLocalJson("vicetagram_auth_creds", {});
         const localMap = readLocalJson("vicetagram_profiles_map", {});
-        const matchedProfile = Object.values(localMap).find(
+        const matched = Object.values(localMap).find(
           (p) => (p.email || "").toLowerCase() === cleanEmail
         );
-        if (credsMap[cleanEmail] === password && matchedProfile) {
-          resolvedId = matchedProfile.player_id;
-          resolvedDisplay = matchedProfile.display_name || resolvedId;
-          resolvedType = matchedProfile.account_type || resolvedType;
+        if (credsMap[cleanEmail] === password && matched) {
+          resolvedId = matched.player_id;
+          resolvedDisplay = matched.display_name || resolvedId;
+          resolvedType = matched.account_type || resolvedType;
         } else {
           throw authErr;
         }
@@ -1028,16 +811,15 @@ export default function VicetagramPage() {
         email: cleanEmail,
         account_type: resolvedType,
       };
-
       setPlayerId(resolvedId);
       setCurrentUser(loggedUser);
       const banned = await hydrateUserProfile(loggedUser);
       if (!banned) {
         setScreen("app");
-        setNavTab("profile");
+        setNavTab("home");
       }
     } catch (err) {
-      setErrorMsg(`Error al iniciar sesión: ${err?.message || "TypeError: Failed to fetch"}`);
+      setErrorMsg(`Error al iniciar sesión: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
     }
@@ -1045,14 +827,10 @@ export default function VicetagramPage() {
 
   async function handleVerify2fa(e) {
     e.preventDefault();
-    setErrorMsg("");
-    setInfoMsg("");
-
     if (codeInput.trim() !== generatedCode) {
       setErrorMsg("El código 2FA no coincide.");
       return;
     }
-
     setLoading(true);
     try {
       if (pendingUser) {
@@ -1070,9 +848,7 @@ export default function VicetagramPage() {
           is_private: false,
           created_at: new Date().toISOString(),
         };
-
         mergeProfileCache(pendingUser.player_id, cleanProfile);
-
         try {
           await sbFetch("/rest/v1/profiles", {
             method: "POST",
@@ -1089,113 +865,21 @@ export default function VicetagramPage() {
 
         setPlayerId(cleanProfile.player_id);
         setDisplayName(cleanProfile.display_name);
-        setBioText("");
-        setNoteBubble("");
-        setMusicTrack("");
-        setAvatarUrl("");
-        setPrivateAccount(false);
-        setWarningStars(0);
-        setIsBanned(false);
         setCurrentUser(pendingUser);
         setPendingUser(null);
         setCodeInput("");
         setScreen("app");
-        setNavTab("profile");
+        setNavTab("home");
         await refreshAllData();
-        setInfoMsg(`Perfil creado para @${cleanProfile.player_id}.`);
       }
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleSaveProfileChanges(e) {
-    e.preventDefault();
-    const cleanHandle = (playerId || activeHandle).trim();
-    const cleanName = (displayName || cleanHandle).trim();
-
-    const updatedFields = {
-      display_name: cleanName,
-      bio: bioText,
-      note_bubble: noteBubble,
-      music_track: musicTrack,
-      avatar_url: avatarUrl,
-      account_type: accountType,
-      is_private: privateAccount,
-    };
-
-    mergeProfileCache(cleanHandle, updatedFields);
-    if (currentUser) {
-      setCurrentUser({ ...currentUser, player_id: cleanHandle, display_name: cleanName });
-    }
-
-    try {
-      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(cleanHandle)}`, {
-        method: "PATCH",
-        body: JSON.stringify(updatedFields),
-      });
-    } catch {}
-
-    await refreshAllData();
-    setEditingProfile(false);
-    setInfoMsg("Perfil actualizado y guardado.");
-  }
-
-  async function handleAvatarUpload(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setLoading(true);
-    setErrorMsg("");
-    try {
-      const safeName = `avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-        method: "POST",
-        isUpload: true,
-        body: file,
-      });
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-      setAvatarUrl(publicUrl);
-      mergeProfileCache(activeHandle, { avatar_url: publicUrl });
-      setInfoMsg("Foto de perfil subida y lista para ampliar.");
-    } catch (err) {
-      setErrorMsg(`No se pudo subir la foto de perfil: ${err?.message || "Error"}`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleFileChange(e) {
-    setErrorMsg("");
-    setInfoMsg("");
-    setAiFilterApplied(false);
-    const file = e.target.files?.[0] || null;
-
-    if (!file) {
-      setSelectedFile(null);
-      return;
-    }
-
-    if (aiFilterEnabled && !isInGameScreenshot(file)) {
-      setSelectedFile(null);
-      setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
-      return;
-    }
-
-    setSelectedFile(file);
-    setInfoMsg(`Captura validada: ${file.name}`);
-  }
-
   async function handlePublishCapture(e) {
     e.preventDefault();
-    if (isBanned) return;
-    setErrorMsg("");
-    setInfoMsg("");
-
-    if (!selectedFile) {
-      setErrorMsg("Selecciona una captura de pantalla del juego.");
-      return;
-    }
-
+    if (!selectedFile || isBanned) return;
     setLoading(true);
     try {
       const safeName = `${Date.now()}-${selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
@@ -1204,89 +888,43 @@ export default function VicetagramPage() {
         isUpload: true,
         body: selectedFile,
       });
-
       const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-
-      try {
-        await sbFetch("/rest/v1/posts", {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: aiFilterApplied,
-          }),
-        });
-        await refreshAllData();
-      } catch {
-        setPosts((prev) => [
-          {
-            id: Date.now(),
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: aiFilterApplied,
-          },
-          ...prev,
-        ]);
-      }
-
+      await sbFetch("/rest/v1/posts", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          player_id: activeHandle,
+          caption: caption.trim() || "",
+          image_url: publicImageUrl,
+          ai_filter_applied: aiFilterApplied,
+        }),
+      });
+      await refreshAllData();
       setCaption("");
       setSelectedFile(null);
-      setAiFilterApplied(false);
-      setInfoMsg("Captura publicada. Toca la foto en tu perfil para abrirla.");
       setNavTab("profile");
     } catch (err) {
-      setErrorMsg(`Error al subir captura: ${err?.message || "TypeError: Failed to fetch"}`);
+      setErrorMsg(`Error al subir: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleDeletePost(postObj) {
-    const pid = postObj.id;
-    setPosts((prev) => prev.filter((p) => p.id !== pid));
-    setViewedPost(null);
-    setInfoMsg("Publicación eliminada.");
-    try {
-      await sbFetch(`/rest/v1/posts?id=eq.${encodeURIComponent(pid)}`, {
-        method: "DELETE",
-      });
-    } catch {}
-  }
-
   async function handleSendChatMessage(e) {
     e.preventDefault();
-    if (isBanned) return;
+    if (isBanned || sendingMsg || !activeChatHandle || !chatInput.trim()) return;
     const text = chatInput.trim();
-    if (!text) return;
-
-    const target = (activeChatHandle || newPeerHandle || "").trim();
-    if (!target) return;
-
-    setActiveChatHandle(target);
-    setNewPeerHandle("");
     setChatInput("");
     setErrorMsg("");
-
-    await sendRemoteDirectMessage(target, text);
+    await sendRemoteDirectMessage(activeChatHandle, text);
   }
 
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
-
   const myPosts = posts.filter((p) => p.player_id === activeHandle);
-  const myFollowersList = friendRequests
-    .filter((r) => r.to_player === activeHandle)
-    .map((r) => r.from_player);
-  const myFollowingList = friendRequests
-    .filter((r) => r.from_player === activeHandle)
-    .map((r) => r.to_player);
+  const myFollowersList = friendRequests.filter((r) => r.to_player === activeHandle).map((r) => r.from_player);
+  const myFollowingList = friendRequests.filter((r) => r.from_player === activeHandle).map((r) => r.to_player);
 
-  const otherRegisteredUsers = directoryProfiles.filter(
-    (p) => p.player_id && p.player_id !== activeHandle
-  );
-
+  const otherRegisteredUsers = directoryProfiles.filter((p) => p.player_id && p.player_id !== activeHandle);
   const filteredDirectory = searchQuery.trim()
     ? otherRegisteredUsers.filter(
         (p) =>
@@ -1295,32 +933,27 @@ export default function VicetagramPage() {
       )
     : otherRegisteredUsers;
 
-  const dmHandles = Array.from(
+  const allConversationHandles = Array.from(
     new Set([...Object.keys(chatThreads), ...myFollowingList, ...myFollowersList])
   ).filter((h) => h && h !== activeHandle);
 
-  const inspectedPosts = inspectedUser
-    ? posts.filter((p) => p.player_id === inspectedUser.player_id)
-    : [];
-  const inspectedFollowersCount = inspectedUser
-    ? friendRequests.filter((r) => r.to_player === inspectedUser.player_id).length
-    : 0;
-  const inspectedFollowingCount = inspectedUser
-    ? friendRequests.filter((r) => r.from_player === inspectedUser.player_id).length
-    : 0;
-  const isFollowingInspected = inspectedUser
-    ? myFollowingList.includes(inspectedUser.player_id)
-    : false;
-  const inspectedActiveStory = inspectedUser
-    ? activeStoriesList.find((s) => s.player_id === inspectedUser.player_id)
-    : null;
+  const filteredInboxHandles = allConversationHandles.filter((handle) => {
+    const prof = directoryProfiles.find((p) => p.player_id === handle);
+    const isConnected = myFollowingList.includes(handle) || myFollowersList.includes(handle);
+    const isPrivatePeer = Boolean(prof?.is_private);
+    const hasMessages = (chatThreads[handle] || []).length > 0;
+    const matchesSearch =
+      !searchQuery.trim() ||
+      handle.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+      (prof?.display_name || "").toLowerCase().includes(searchQuery.trim().toLowerCase());
+    if (!matchesSearch) return false;
+    if (inboxTab === "requests") return !isConnected && (isPrivatePeer || hasMessages);
+    if (inboxTab === "general") return isConnected && !closeFriends.includes(handle);
+    return isConnected || closeFriends.includes(handle) || hasMessages;
+  });
 
-  const displayedProfilePosts =
-    profileGridTab === "saved"
-      ? posts.filter((p) => savedPostIds.includes(p.id))
-      : profileGridTab === "repost"
-      ? posts.filter((p) => repostedPostIds.includes(p.id))
-      : myPosts;
+  const activeStoriesList = allStories.filter((s) => s.expires_at > Date.now());
+  const myActiveStories = activeStoriesList.filter((s) => s.player_id === activeHandle);
 
   return (
     <main
@@ -1348,7 +981,6 @@ export default function VicetagramPage() {
           position: "relative",
         }}
       >
-        {/* Barra superior */}
         <div
           style={{
             padding: "10px 14px",
@@ -1371,7 +1003,6 @@ export default function VicetagramPage() {
                     return marked;
                   });
                 }}
-                title="Notificaciones de mensajes y actividad"
                 style={{
                   position: "relative",
                   padding: "5px 8px",
@@ -1426,7 +1057,7 @@ export default function VicetagramPage() {
                 onClick={() => {
                   setInspectedUser(null);
                   setActiveChatHandle(null);
-                  setNavTab(navTab === "settings" ? "profile" : "settings");
+                  setNavTab(navTab === "settings" ? "home" : "settings");
                 }}
                 style={{
                   padding: "5px 9px",
@@ -1447,7 +1078,6 @@ export default function VicetagramPage() {
 
         {errorMsg && (
           <div
-            role="alert"
             style={{
               margin: "10px 14px 0",
               backgroundColor: "rgba(185, 28, 28, 0.16)",
@@ -1480,18 +1110,11 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Baneo a las 6 Estrellas */}
         {screen === "banned" && (
           <div style={{ padding: "28px 18px", textAlign: "center", display: "grid", gap: "12px" }}>
             <div style={{ fontSize: "18px", fontWeight: 900, color: "#EF4444" }}>
               6 ESTRELLAS — CUENTA BANEADA
             </div>
-            <div style={{ display: "flex", justifyContent: "center" }}>
-              <GoldStarRow count={5} max={5} size={22} />
-            </div>
-            <p style={{ margin: 0, fontSize: "13px", color: theme.muted }}>
-              El perfil <strong>{activeHandle}</strong> alcanzó 6 estrellas y el acceso está bloqueado.
-            </p>
             <button
               type="button"
               onClick={() => {
@@ -1513,16 +1136,12 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Login / Registro */}
         {screen === "auth" && (
           <div style={{ padding: "22px 18px", display: "grid", gap: "14px" }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", borderBottom: `1px solid ${theme.border}` }}>
               <button
                 type="button"
-                onClick={() => {
-                  setAuthTab("login");
-                  setErrorMsg("");
-                }}
+                onClick={() => setAuthTab("login")}
                 style={{
                   padding: "10px",
                   border: "none",
@@ -1530,7 +1149,6 @@ export default function VicetagramPage() {
                   background: "transparent",
                   color: authTab === "login" ? theme.text : theme.muted,
                   fontWeight: 800,
-                  fontSize: "13px",
                   cursor: "pointer",
                 }}
               >
@@ -1538,10 +1156,7 @@ export default function VicetagramPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setAuthTab("register");
-                  setErrorMsg("");
-                }}
+                onClick={() => setAuthTab("register")}
                 style={{
                   padding: "10px",
                   border: "none",
@@ -1549,7 +1164,6 @@ export default function VicetagramPage() {
                   background: "transparent",
                   color: authTab === "register" ? theme.text : theme.muted,
                   fontWeight: 800,
-                  fontSize: "13px",
                   cursor: "pointer",
                 }}
               >
@@ -1565,14 +1179,11 @@ export default function VicetagramPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Correo electrónico"
                   style={{
-                    width: "100%",
                     padding: "11px 12px",
                     borderRadius: "10px",
                     border: `1px solid ${theme.border}`,
                     backgroundColor: theme.inputBg,
                     color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
                   }}
                 />
                 <input
@@ -1581,14 +1192,11 @@ export default function VicetagramPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Contraseña"
                   style={{
-                    width: "100%",
                     padding: "11px 12px",
                     borderRadius: "10px",
                     border: `1px solid ${theme.border}`,
                     backgroundColor: theme.inputBg,
                     color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
                   }}
                 />
                 <button
@@ -1601,34 +1209,10 @@ export default function VicetagramPage() {
                     background: "linear-gradient(90deg, #581C87 0%, #A21CAF 55%, #DB2777 100%)",
                     color: "#FFFFFF",
                     fontWeight: 800,
-                    fontSize: "13px",
                     cursor: "pointer",
                   }}
                 >
                   {loading ? "Entrando..." : "Entrar"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg("");
-                    setInfoMsg("");
-                    setRecoverEmail(email);
-                    setRecoverStep("request");
-                    setScreen("recover");
-                  }}
-                  style={{
-                    marginTop: "2px",
-                    padding: "8px",
-                    border: "none",
-                    background: "transparent",
-                    color: "#C084FC",
-                    fontWeight: 700,
-                    fontSize: "12px",
-                    cursor: "pointer",
-                  }}
-                >
-                  ¿Olvidaste tu contraseña? Recuperar con correo
                 </button>
               </form>
             ) : (
@@ -1637,32 +1221,26 @@ export default function VicetagramPage() {
                   type="text"
                   value={playerId}
                   onChange={(e) => setPlayerId(e.target.value)}
-                  placeholder="Usuario único (ej. jugador_vice)"
+                  placeholder="Usuario único (ej. NixcoxD)"
                   style={{
-                    width: "100%",
                     padding: "11px 12px",
                     borderRadius: "10px",
                     border: `1px solid ${theme.border}`,
                     backgroundColor: theme.inputBg,
                     color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
                   }}
                 />
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Nombre visible en el perfil"
+                  placeholder="Nombre visible"
                   style={{
-                    width: "100%",
                     padding: "11px 12px",
                     borderRadius: "10px",
                     border: `1px solid ${theme.border}`,
                     backgroundColor: theme.inputBg,
                     color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
                   }}
                 />
                 <input
@@ -1671,14 +1249,11 @@ export default function VicetagramPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Correo electrónico"
                   style={{
-                    width: "100%",
                     padding: "11px 12px",
                     borderRadius: "10px",
                     border: `1px solid ${theme.border}`,
                     backgroundColor: theme.inputBg,
                     color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
                   }}
                 />
                 <input
@@ -1687,102 +1262,11 @@ export default function VicetagramPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Contraseña (8+ letras, 1 mayúscula, 1 número)"
                   style={{
-                    width: "100%",
                     padding: "11px 12px",
                     borderRadius: "10px",
                     border: `1px solid ${theme.border}`,
                     backgroundColor: theme.inputBg,
                     color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
-                  }}
-                />
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: theme.muted }}>
-                  <span>{pwdChecks.minLength ? "✓ 8+ letras" : "8+ letras"}</span>
-                  <span>{pwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}</span>
-                  <span>{pwdChecks.hasNumber ? "✓ 1 número" : "1 número"}</span>
-                </div>
-                <select
-                  value={accountType}
-                  onChange={(e) => setAccountType(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 12px",
-                    borderRadius: "10px",
-                    border: `1px solid ${theme.border}`,
-                    backgroundColor: theme.inputBg,
-                    color: theme.text,
-                    fontSize: "13px",
-                  }}
-                >
-                  <option value="cuenta básica">cuenta básica</option>
-                  <option value="creador de capturas">creador de capturas</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  style={{
-                    padding: "11px",
-                    borderRadius: "10px",
-                    border: "none",
-                    background: "linear-gradient(90deg, #581C87 0%, #A21CAF 55%, #DB2777 100%)",
-                    color: "#FFFFFF",
-                    fontWeight: 800,
-                    fontSize: "13px",
-                    cursor: "pointer",
-                  }}
-                >
-                  {loading ? "Creando perfil..." : "Crear perfil y enviar código 2FA"}
-                </button>
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* Recuperación de contraseña con el correo */}
-        {screen === "recover" && (
-          <div style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: "15px" }}>Recuperar contraseña</strong>
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg("");
-                  setInfoMsg("");
-                  setScreen("auth");
-                }}
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  color: theme.muted,
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                ‹ Volver
-              </button>
-            </div>
-
-            {recoverStep === "request" ? (
-              <form onSubmit={handleRequestPasswordRecovery} style={{ display: "grid", gap: "10px" }}>
-                <div style={{ fontSize: "12px", color: theme.muted }}>
-                  Escribe tu correo electrónico para enviar el enlace/código de recuperación.
-                </div>
-                <input
-                  type="email"
-                  value={recoverEmail}
-                  onChange={(e) => setRecoverEmail(e.target.value)}
-                  placeholder="tu-correo@ejemplo.com"
-                  style={{
-                    width: "100%",
-                    padding: "11px 12px",
-                    borderRadius: "10px",
-                    border: `1px solid ${theme.border}`,
-                    backgroundColor: theme.inputBg,
-                    color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
                   }}
                 />
                 <button
@@ -1795,99 +1279,20 @@ export default function VicetagramPage() {
                     background: "linear-gradient(90deg, #581C87 0%, #A21CAF 55%, #DB2777 100%)",
                     color: "#FFFFFF",
                     fontWeight: 800,
-                    fontSize: "13px",
                     cursor: "pointer",
                   }}
                 >
-                  {loading ? "Enviando..." : "Enviar recuperación al correo"}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleResetPasswordSubmit} style={{ display: "grid", gap: "10px" }}>
-                <div style={{ fontSize: "12px", color: theme.muted }}>
-                  Correo: <strong>{recoverEmail}</strong>
-                </div>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={recoverCodeInput}
-                  onChange={(e) => setRecoverCodeInput(e.target.value)}
-                  placeholder="Código de 6 dígitos"
-                  style={{
-                    width: "100%",
-                    padding: "11px 12px",
-                    borderRadius: "10px",
-                    border: `1px solid ${theme.border}`,
-                    backgroundColor: theme.inputBg,
-                    color: theme.text,
-                    fontSize: "14px",
-                    letterSpacing: "3px",
-                    boxSizing: "border-box",
-                  }}
-                />
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Nueva contraseña (8+ letras, 1 mayúscula, 1 número)"
-                  style={{
-                    width: "100%",
-                    padding: "11px 12px",
-                    borderRadius: "10px",
-                    border: `1px solid ${theme.border}`,
-                    backgroundColor: theme.inputBg,
-                    color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
-                  }}
-                />
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirmar nueva contraseña"
-                  style={{
-                    width: "100%",
-                    padding: "11px 12px",
-                    borderRadius: "10px",
-                    border: `1px solid ${theme.border}`,
-                    backgroundColor: theme.inputBg,
-                    color: theme.text,
-                    fontSize: "13px",
-                    boxSizing: "border-box",
-                  }}
-                />
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: theme.muted }}>
-                  <span>{newPwdChecks.minLength ? "✓ 8+ letras" : "8+ letras"}</span>
-                  <span>{newPwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}</span>
-                  <span>{newPwdChecks.hasNumber ? "✓ 1 número" : "1 número"}</span>
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  style={{
-                    padding: "11px",
-                    borderRadius: "10px",
-                    border: "none",
-                    background: "linear-gradient(90deg, #581C87 0%, #DB2777 100%)",
-                    color: "#FFFFFF",
-                    fontWeight: 800,
-                    fontSize: "13px",
-                    cursor: "pointer",
-                  }}
-                >
-                  {loading ? "Guardando..." : "Guardar nueva contraseña"}
+                  {loading ? "Creando..." : "Crear perfil"}
                 </button>
               </form>
             )}
           </div>
         )}
 
-        {/* 2FA */}
         {screen === "2fa" && (
           <form onSubmit={handleVerify2fa} style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
-            <div style={{ fontSize: "13px", color: theme.text }}>
-              Ingresa el código de 6 dígitos para crear el perfil de <strong>{pendingUser?.player_id}</strong>:
+            <div style={{ fontSize: "13px" }}>
+              Código 2FA para <strong>{pendingUser?.player_id}</strong>:
             </div>
             <input
               type="text"
@@ -1896,7 +1301,6 @@ export default function VicetagramPage() {
               onChange={(e) => setCodeInput(e.target.value)}
               placeholder="123456"
               style={{
-                width: "100%",
                 padding: "11px 12px",
                 borderRadius: "10px",
                 border: `1px solid ${theme.border}`,
@@ -1904,12 +1308,10 @@ export default function VicetagramPage() {
                 color: theme.text,
                 fontSize: "16px",
                 letterSpacing: "4px",
-                boxSizing: "border-box",
               }}
             />
             <button
               type="submit"
-              disabled={loading}
               style={{
                 padding: "11px",
                 borderRadius: "10px",
@@ -1920,435 +1322,11 @@ export default function VicetagramPage() {
                 cursor: "pointer",
               }}
             >
-              {loading ? "Verificando..." : "Verificar y abrir perfil"}
+              Verificar
             </button>
           </form>
         )}
 
-        {/* MODAL 1: Visor de Imagen / Publicación en pantalla completa */}
-        {screen === "app" && viewedPost && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 40,
-              backgroundColor: theme.surface,
-              color: theme.text,
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              overflowY: "auto",
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  padding: "12px 14px",
-                  borderBottom: `1px solid ${theme.border}`,
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setViewedPost(null)}
-                  style={{ border: "none", background: "transparent", color: theme.text, fontWeight: 800, fontSize: "15px", cursor: "pointer" }}
-                >
-                  ‹ Cerrar
-                </button>
-                <strong style={{ fontSize: "14px" }}>Publicación de @{viewedPost.player_id}</strong>
-                {viewedPost.player_id === activeHandle ? (
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePost(viewedPost)}
-                    style={{ border: "none", background: "transparent", color: "#EF4444", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-                  >
-                    Eliminar
-                  </button>
-                ) : (
-                  <span style={{ width: "44px" }} />
-                )}
-              </div>
-
-              {viewedPost.image_url && (
-                <div
-                  onDoubleClick={() => {
-                    if (!likedPostIds.includes(viewedPost.id)) {
-                      setLikedPostIds((prev) => [...prev, viewedPost.id]);
-                      setInfoMsg("Te gustó esta foto ♥");
-                    }
-                  }}
-                  style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}
-                >
-                  <img
-                    src={viewedPost.image_url}
-                    alt="Captura completa"
-                    style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
-                  />
-                </div>
-              )}
-
-              <div style={{ padding: "12px 14px", display: "grid", gap: "10px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLikedPostIds((prev) =>
-                          prev.includes(viewedPost.id)
-                            ? prev.filter((x) => x !== viewedPost.id)
-                            : [...prev, viewedPost.id]
-                        )
-                      }
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        color: likedPostIds.includes(viewedPost.id) ? "#EF4444" : theme.text,
-                        fontSize: "20px",
-                        cursor: "pointer",
-                        padding: 0,
-                      }}
-                    >
-                      {likedPostIds.includes(viewedPost.id) ? "♥" : "♡"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRepostedPostIds((prev) =>
-                          prev.includes(viewedPost.id)
-                            ? prev.filter((x) => x !== viewedPost.id)
-                            : [...prev, viewedPost.id]
-                        )
-                      }
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        color: repostedPostIds.includes(viewedPost.id) ? "#A855F7" : theme.text,
-                        fontSize: "19px",
-                        cursor: "pointer",
-                        padding: 0,
-                      }}
-                    >
-                      ⇄
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSavedPostIds((prev) =>
-                        prev.includes(viewedPost.id)
-                          ? prev.filter((x) => x !== viewedPost.id)
-                          : [...prev, viewedPost.id]
-                      )
-                    }
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      color: savedPostIds.includes(viewedPost.id) ? "#F59E0B" : theme.text,
-                      fontSize: "19px",
-                      cursor: "pointer",
-                      padding: 0,
-                    }}
-                  >
-                    🔖
-                  </button>
-                </div>
-
-                <div style={{ fontSize: "13px" }}>
-                  <strong>@{viewedPost.player_id}</strong>{" "}
-                  <span style={{ color: theme.muted }}>{viewedPost.caption || "Sin descripción"}</span>
-                </div>
-
-                <div style={{ display: "grid", gap: "6px", borderTop: `1px solid ${theme.border}`, paddingTop: "8px" }}>
-                  <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>Comentarios</div>
-                  {(postComments[viewedPost.id] || []).length === 0 ? (
-                    <div style={{ fontSize: "12px", color: theme.muted }}>Sé el primero en comentar.</div>
-                  ) : (
-                    (postComments[viewedPost.id] || []).map((c, idx) => (
-                      <div key={idx} style={{ fontSize: "12px" }}>
-                        <strong>@{c.author}:</strong> {c.text}
-                      </div>
-                    ))
-                  )}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!commentDraft.trim()) return;
-                      setPostComments((prev) => ({
-                        ...prev,
-                        [viewedPost.id]: [
-                          ...(prev[viewedPost.id] || []),
-                          { author: activeHandle, text: commentDraft.trim() },
-                        ],
-                      }));
-                      if (viewedPost.player_id !== activeHandle) {
-                        pushNotification(
-                          `Comentaste a @${viewedPost.player_id}`,
-                          commentDraft.trim(),
-                          "post",
-                          viewedPost.id
-                        );
-                      }
-                      setCommentDraft("");
-                    }}
-                    style={{ display: "flex", gap: "6px", marginTop: "4px" }}
-                  >
-                    <input
-                      type="text"
-                      value={commentDraft}
-                      onChange={(e) => setCommentDraft(e.target.value)}
-                      placeholder="Agrega un comentario..."
-                      style={{
-                        flex: 1,
-                        padding: "8px 10px",
-                        borderRadius: "10px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "12px",
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      style={{
-                        padding: "8px 12px",
-                        borderRadius: "10px",
-                        border: "none",
-                        backgroundColor: theme.accentPurple,
-                        color: "#FFFFFF",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Publicar
-                    </button>
-                  </form>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 2: Foto de perfil ampliada */}
-        {screen === "app" && enlargedAvatar && (
-          <div
-            onClick={() => setEnlargedAvatar(null)}
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 42,
-              backgroundColor: "rgba(0,0,0,0.92)",
-              color: "#FFFFFF",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              padding: "16px",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>@{enlargedAvatar.handle}</strong>
-              <button
-                type="button"
-                onClick={() => setEnlargedAvatar(null)}
-                style={{ border: "none", background: "transparent", color: "#FFFFFF", fontSize: "20px", cursor: "pointer" }}
-              >
-                ✕
-              </button>
-            </div>
-            <div style={{ display: "grid", justifyItems: "center", gap: "12px" }}>
-              <AvatarImage src={enlargedAvatar.url} label={enlargedAvatar.label} size={240} ring={true} />
-              <div style={{ fontSize: "14px", fontWeight: 700 }}>{enlargedAvatar.label}</div>
-            </div>
-            <div style={{ textAlign: "center", fontSize: "12px", color: "#A1A1AA" }}>
-              Toca en cualquier lugar para cerrar
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 3: Subir Historia de 24 horas */}
-        {screen === "app" && storyComposerOpen && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 38,
-              backgroundColor: theme.surface,
-              color: theme.text,
-              padding: "16px",
-              display: "grid",
-              alignContent: "start",
-              gap: "12px",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>Nueva Historia (24 horas en línea)</strong>
-              <button
-                type="button"
-                onClick={() => setStoryComposerOpen(false)}
-                style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
-              >
-                ✕
-              </button>
-            </div>
-            <div style={{ fontSize: "12px", color: theme.muted }}>
-              Tu historia estará visible durante 24 horas y después se guardará automáticamente en tus Recuerdos.
-            </div>
-            <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
-                style={{ fontSize: "12px", color: theme.text }}
-              />
-              <input
-                type="text"
-                value={storyTextDraft}
-                onChange={(e) => setStoryTextDraft(e.target.value)}
-                placeholder="Texto o estado de tu historia..."
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  border: `1px solid ${theme.border}`,
-                  backgroundColor: theme.inputBg,
-                  color: theme.text,
-                  fontSize: "13px",
-                }}
-              />
-              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                <input
-                  type="checkbox"
-                  checked={storyCloseFriendsOnly}
-                  onChange={(e) => setStoryCloseFriendsOnly(e.target.checked)}
-                />
-                Solo Mejores Amigos (aro verde)
-              </label>
-              <button
-                type="submit"
-                disabled={loading}
-                style={{
-                  padding: "11px",
-                  borderRadius: "10px",
-                  border: "none",
-                  background: "linear-gradient(90deg, #581C87 0%, #DB2777 100%)",
-                  color: "#FFFFFF",
-                  fontWeight: 800,
-                  fontSize: "13px",
-                  cursor: "pointer",
-                }}
-              >
-                {loading ? "Publicando..." : "Subir historia por 24h"}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* MODAL 4: Recuerdos / Archivo de Historias */}
-        {screen === "app" && memoriesModalOpen && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 38,
-              backgroundColor: theme.surface,
-              color: theme.text,
-              padding: "16px",
-              display: "grid",
-              alignContent: "start",
-              gap: "12px",
-              overflowY: "auto",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>Recuerdos y Archivo de Historias</strong>
-              <button
-                type="button"
-                onClick={() => setMemoriesModalOpen(false)}
-                style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
-              >
-                ✕
-              </button>
-            </div>
-            <div style={{ fontSize: "12px", color: theme.muted }}>
-              Todas tus historias quedan aquí. Las activas duran 24 horas en línea y puedes fijar cualquiera como Destacada.
-            </div>
-            {myMemoryStories.length === 0 ? (
-              <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                Aún no tienes historias en tus Recuerdos.
-              </div>
-            ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                {myMemoryStories.map((st) => {
-                  const isActive = st.expires_at > Date.now();
-                  return (
-                    <div
-                      key={st.id}
-                      style={{
-                        borderRadius: "12px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.card,
-                        padding: "8px",
-                        display: "grid",
-                        gap: "6px",
-                      }}
-                    >
-                      <div style={{ fontSize: "10px", fontWeight: 700, color: isActive ? "#10B981" : theme.muted }}>
-                        {isActive ? `En línea · ${formatTimeRemaining(st.expires_at)}` : "En Recuerdos (24h cumplidas)"}
-                      </div>
-                      {st.image_url ? (
-                        <img
-                          src={st.image_url}
-                          alt="Recuerdo"
-                          onClick={() => setStoryViewer(st)}
-                          style={{ width: "100%", height: "120px", objectFit: "cover", borderRadius: "8px", cursor: "pointer" }}
-                        />
-                      ) : (
-                        <div
-                          onClick={() => setStoryViewer(st)}
-                          style={{
-                            height: "120px",
-                            borderRadius: "8px",
-                            background: "linear-gradient(135deg, #4A235A, #EC4899)",
-                            color: "#FFFFFF",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            padding: "8px",
-                            textAlign: "center",
-                            fontSize: "12px",
-                            fontWeight: 700,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {st.text || "Historia"}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handlePinHighlight(st)}
-                        style={{
-                          padding: "5px 8px",
-                          borderRadius: "8px",
-                          border: "none",
-                          backgroundColor: theme.elevated,
-                          color: theme.text,
-                          fontSize: "11px",
-                          fontWeight: 700,
-                          cursor: "pointer",
-                        }}
-                      >
-                        + Destacar en perfil
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* MODAL 5: Centro de Notificaciones */}
         {screen === "app" && notificationsOpen && (
           <div
             style={{
@@ -2356,7 +1334,6 @@ export default function VicetagramPage() {
               inset: 0,
               zIndex: 38,
               backgroundColor: theme.surface,
-              color: theme.text,
               padding: "16px",
               display: "grid",
               alignContent: "start",
@@ -2375,648 +1352,176 @@ export default function VicetagramPage() {
               </button>
             </div>
             {notifications.length === 0 ? (
-              <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                No tienes notificaciones todavía. Aquí aparecerán tus nuevos mensajes y actividad.
-              </div>
+              <div style={{ fontSize: "13px", color: theme.muted }}>Sin notificaciones aún.</div>
             ) : (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {notifications.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => {
-                      setNotificationsOpen(false);
-                      if (n.actionType === "chat" && n.target) {
-                        setActiveChatHandle(n.target);
-                        setNavTab("home");
-                      }
-                    }}
-                    style={{
-                      padding: "10px",
-                      borderRadius: "12px",
-                      border: `1px solid ${theme.border}`,
-                      backgroundColor: theme.card,
-                      color: theme.text,
-                      textAlign: "left",
-                      cursor: "pointer",
-                      display: "grid",
-                      gap: "2px",
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
-                      <strong>{n.title}</strong>
-                      <span style={{ color: theme.muted }}>{n.time}</span>
-                    </div>
-                    <div style={{ fontSize: "12px", color: theme.muted }}>{n.detail}</div>
-                  </button>
-                ))}
-              </div>
+              notifications.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => {
+                    setNotificationsOpen(false);
+                    if (n.actionType === "chat" && n.target) {
+                      markPeerAsRead(n.target);
+                      setActiveChatHandle(n.target);
+                      setNavTab("home");
+                    }
+                  }}
+                  style={{
+                    padding: "10px",
+                    borderRadius: "12px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.card,
+                    color: theme.text,
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+                    <strong>{n.title}</strong>
+                    <span style={{ color: theme.muted }}>{n.time}</span>
+                  </div>
+                  <div style={{ fontSize: "12px", color: theme.muted }}>{n.detail}</div>
+                </button>
+              ))
             )}
           </div>
         )}
 
-        {/* MODAL 6: Nota rápida al tocar burbuja de nota */}
-        {screen === "app" && quickNoteModalOpen && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 38,
-              backgroundColor: "rgba(0,0,0,0.8)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "16px",
-            }}
-          >
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                mergeProfileCache(activeHandle, { note_bubble: noteBubble });
-                setQuickNoteModalOpen(false);
-                setInfoMsg("Nota actualizada en tu perfil.");
-              }}
-              style={{
-                width: "100%",
-                backgroundColor: theme.card,
-                border: `1px solid ${theme.border}`,
-                borderRadius: "16px",
-                padding: "16px",
-                display: "grid",
-                gap: "10px",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Comparte una nota (24h)</strong>
-                <button
-                  type="button"
-                  onClick={() => setQuickNoteModalOpen(false)}
-                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "16px", cursor: "pointer" }}
-                >
-                  ✕
-                </button>
-              </div>
-              <input
-                type="text"
-                maxLength={60}
-                value={noteBubble}
-                onChange={(e) => setNoteBubble(e.target.value)}
-                placeholder="¿Qué estás haciendo o escuchando?"
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  border: `1px solid ${theme.border}`,
-                  backgroundColor: theme.inputBg,
-                  color: theme.text,
-                  fontSize: "13px",
-                }}
-              />
-              <button
-                type="submit"
-                style={{
-                  padding: "10px",
-                  borderRadius: "10px",
-                  border: "none",
-                  backgroundColor: theme.accentPurple,
-                  color: "#FFFFFF",
-                  fontWeight: 700,
-                  fontSize: "13px",
-                  cursor: "pointer",
-                }}
-              >
-                Compartir nota
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* MODAL 7: Compartir tarjeta de perfil */}
-        {screen === "app" && shareModalOpen && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 38,
-              backgroundColor: "rgba(0,0,0,0.85)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "16px",
-            }}
-          >
-            <div
-              style={{
-                width: "100%",
-                backgroundColor: theme.card,
-                border: `1px solid ${theme.border}`,
-                borderRadius: "18px",
-                padding: "18px",
-                display: "grid",
-                gap: "12px",
-                textAlign: "center",
-                justifyItems: "center",
-              }}
-            >
-              <AvatarImage src={avatarUrl} label={activeDisplayName} size={74} ring={true} />
-              <div style={{ fontWeight: 900, fontSize: "16px" }}>@{activeHandle}</div>
-              <div style={{ fontSize: "12px", color: theme.muted }}>
-                {privateAccount ? "🔒 Cuenta Privada" : "🌐 Cuenta Pública"} · VICETAGRAM
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof navigator !== "undefined" && navigator.clipboard) {
-                    navigator.clipboard.writeText(`@${activeHandle} en Vicetagram`).catch(() => {});
-                  }
-                  setShareModalOpen(false);
-                  setInfoMsg(`Usuario @${activeHandle} copiado al portapapeles.`);
-                }}
-                style={{
-                  width: "100%",
-                  padding: "10px",
-                  borderRadius: "10px",
-                  border: "none",
-                  backgroundColor: theme.accentPurple,
-                  color: "#FFFFFF",
-                  fontWeight: 700,
-                  fontSize: "13px",
-                  cursor: "pointer",
-                }}
-              >
-                Copiar usuario y enlace
-              </button>
-              <button
-                type="button"
-                onClick={() => setShareModalOpen(false)}
-                style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", cursor: "pointer" }}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 8: Visor de Historia (24h o Recuerdo) */}
-        {screen === "app" && storyViewer && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 41,
-              backgroundColor: "#09090B",
-              color: "#FFFFFF",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              padding: "14px",
-            }}
-          >
-            <div>
-              <div style={{ height: "2px", backgroundColor: "rgba(255,255,255,0.6)", borderRadius: "999px", marginBottom: "12px" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <AvatarImage src={storyViewer.avatar_url} label={storyViewer.display_name || storyViewer.player_id} size={34} ring={false} />
-                  <div>
-                    <div style={{ fontSize: "13px", fontWeight: 700 }}>{storyViewer.player_id}</div>
-                    <div style={{ fontSize: "11px", color: "#A1A1AA" }}>
-                      {storyViewer.expires_at ? formatTimeRemaining(storyViewer.expires_at) : "Historia activa"}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStoryViewer(null)}
-                  style={{ border: "none", background: "transparent", color: "#FFFFFF", fontSize: "20px", cursor: "pointer" }}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <div style={{ textAlign: "center", display: "grid", gap: "12px", justifyItems: "center" }}>
-              {storyViewer.image_url ? (
-                <img
-                  src={storyViewer.image_url}
-                  alt="Historia"
-                  style={{ width: "100%", maxHeight: "420px", objectFit: "contain", borderRadius: "14px" }}
-                />
-              ) : (
-                <AvatarImage src={storyViewer.avatar_url} label={storyViewer.display_name || storyViewer.player_id} size={170} ring={true} />
-              )}
-              <div style={{ fontSize: "15px", fontWeight: 700 }}>
-                {storyViewer.text || storyViewer.note_bubble || "Historia"}
-              </div>
-            </div>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!storyReply.trim()) return;
-                await sendRemoteDirectMessage(
-                  storyViewer.player_id,
-                  `Respondió a tu historia: ${storyReply.trim()}`
-                );
-                setInfoMsg(`Respuesta enviada a @${storyViewer.player_id}.`);
-                setStoryReply("");
-              }}
-              style={{
-                backgroundColor: "#27272A",
-                borderRadius: "14px",
-                padding: "8px 12px",
-                display: "flex",
-                gap: "8px",
-              }}
-            >
-              <input
-                type="text"
-                value={storyReply}
-                onChange={(e) => setStoryReply(e.target.value)}
-                placeholder="Responde a esta historia..."
-                style={{
-                  flex: 1,
-                  background: "transparent",
-                  border: "none",
-                  color: "#FFFFFF",
-                  fontSize: "13px",
-                  outline: "none",
-                }}
-              />
-              <button
-                type="submit"
-                style={{ border: "none", background: "transparent", color: "#F472B6", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-              >
-                Enviar
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* Pantalla de aviso de capturas/grabaciones */}
-        {screen === "app" && captureGuardOpen && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 43,
-              backgroundColor: "#000000",
-              color: "#FFFFFF",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              padding: "16px",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <button
-                type="button"
-                onClick={() => setCaptureGuardOpen(false)}
-                style={{ border: "none", background: "transparent", color: "#FFFFFF", fontSize: "22px", cursor: "pointer" }}
-              >
-                ✕
-              </button>
-              <div style={{ display: "flex", gap: "12px", fontSize: "14px" }}>
-                <span>❖</span>
-                <span>◎</span>
-              </div>
-            </div>
-
-            <div style={{ textAlign: "center", display: "grid", gap: "10px" }}>
-              <div style={{ fontSize: "38px" }}>📵</div>
-              <div style={{ fontSize: "16px", fontWeight: 700 }}>
-                No puedes hacer capturas de pantalla ni grabaciones
-              </div>
-            </div>
-
-            <div />
-          </div>
-        )}
-
-        {/* App Principal */}
         {screen === "app" && (
           <>
             <div style={{ padding: "12px 14px 82px", display: "grid", gap: "14px", flex: 1 }}>
-              {inspectedUser ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <button
-                      type="button"
-                      onClick={() => setInspectedUser(null)}
-                      style={{ border: "none", background: "transparent", color: theme.text, fontWeight: 700, fontSize: "13px", cursor: "pointer" }}
-                    >
-                      ‹ Volver
-                    </button>
-                    <strong style={{ fontSize: "15px" }}>
-                      {inspectedUser.is_private ? "🔒 " : ""}
-                      {inspectedUser.player_id}
-                    </strong>
-                    <GoldStarRow count={inspectedUser.warning_stars || 0} max={5} size={14} />
-                  </div>
-
-                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                    <div style={{ position: "relative", flexShrink: 0 }}>
-                      {inspectedUser.note_bubble && (
-                        <div
-                          style={{
-                            position: "absolute",
-                            top: "-18px",
-                            left: "50%",
-                            transform: "translateX(-50%)",
-                            backgroundColor: theme.elevated,
-                            border: `1px solid ${theme.border}`,
-                            borderRadius: "10px",
-                            padding: "2px 7px",
-                            fontSize: "10px",
-                            color: theme.muted,
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {inspectedUser.note_bubble}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (inspectedActiveStory) {
-                            setStoryViewer(inspectedActiveStory);
-                          } else {
-                            setEnlargedAvatar({
-                              url: inspectedUser.avatar_url,
-                              label: inspectedUser.display_name || inspectedUser.player_id,
-                              handle: inspectedUser.player_id,
-                            });
-                          }
-                        }}
-                        style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
-                      >
-                        <AvatarImage
-                          src={inspectedUser.avatar_url}
-                          label={inspectedUser.display_name || inspectedUser.player_id}
-                          size={74}
-                          ring={Boolean(inspectedActiveStory || inspectedUser.note_bubble)}
-                        />
-                      </button>
-                    </div>
-
-                    <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center" }}>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{inspectedPosts.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.muted }}>publicaciones</div>
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{inspectedFollowersCount}</div>
-                        <div style={{ fontSize: "11px", color: theme.muted }}>seguidores</div>
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{inspectedFollowingCount}</div>
-                        <div style={{ fontSize: "11px", color: theme.muted }}>seguidos</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: "grid", gap: "4px" }}>
-                    <span style={{ fontWeight: 700, fontSize: "14px" }}>
-                      {inspectedUser.display_name || inspectedUser.player_id}
-                    </span>
-                    {inspectedUser.bio && (
-                      <div style={{ fontSize: "13px", lineHeight: 1.35, whiteSpace: "pre-line" }}>
-                        {inspectedUser.bio}
-                      </div>
-                    )}
-                    {inspectedUser.music_track && (
-                      <span
-                        style={{
-                          justifySelf: "start",
-                          backgroundColor: theme.elevated,
-                          border: `1px solid ${theme.border}`,
-                          borderRadius: "10px",
-                          padding: "4px 9px",
-                          fontSize: "11px",
-                          fontWeight: 600,
-                        }}
-                      >
-                        ▷ {inspectedUser.music_track}
-                      </span>
-                    )}
-                  </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px", gap: "6px" }}>
-                    <button
-                      type="button"
-                      onClick={() => handleFollowOrAddUser(inspectedUser.player_id)}
-                      style={{
-                        padding: "9px",
-                        borderRadius: "10px",
-                        border: "none",
-                        backgroundColor: isFollowingInspected ? theme.elevated : "#4F46E5",
-                        color: isFollowingInspected ? theme.text : "#FFFFFF",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {isFollowingInspected ? "Agregado ✓" : "Agregar / Seguir"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const handle = inspectedUser.player_id;
-                        setInspectedUser(null);
-                        setActiveChatHandle(handle);
-                        setNavTab("home");
-                        syncDirectMessages(activeHandle);
-                      }}
-                      style={{
-                        padding: "9px",
-                        borderRadius: "10px",
-                        border: "none",
-                        backgroundColor: theme.elevated,
-                        color: theme.text,
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Mensaje
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleCloseFriend(inspectedUser.player_id)}
-                      title="Mejores Amigos"
-                      style={{
-                        borderRadius: "10px",
-                        border: "none",
-                        backgroundColor: closeFriends.includes(inspectedUser.player_id) ? "#10B981" : theme.elevated,
-                        color: closeFriends.includes(inspectedUser.player_id) ? "#FFFFFF" : theme.text,
-                        fontWeight: 800,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      ★
-                    </button>
-                  </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", borderBottom: `1px solid ${theme.border}`, textAlign: "center" }}>
-                    {[
-                      { id: "posts", icon: "⊞" },
-                      { id: "reels", icon: "▷" },
-                      { id: "tagged", icon: "⚇" },
-                    ].map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setInspectedTab(t.id)}
-                        style={{
-                          padding: "10px",
-                          border: "none",
-                          borderBottom: inspectedTab === t.id ? `2px solid ${theme.text}` : "2px solid transparent",
-                          background: "transparent",
-                          color: inspectedTab === t.id ? theme.text : theme.muted,
-                          fontSize: "15px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {t.icon}
-                      </button>
-                    ))}
-                  </div>
-
-                  {inspectedUser.is_private && !isFollowingInspected ? (
-                    <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      🔒 Esta cuenta es privada. Agrega a @{inspectedUser.player_id} para ver más.
-                    </div>
-                  ) : inspectedPosts.length === 0 ? (
-                    <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      Aún no hay publicaciones
-                    </div>
-                  ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px" }}>
-                      {inspectedPosts.map((p, idx) => (
-                        <button
-                          key={p.id || idx}
-                          type="button"
-                          onClick={() => setViewedPost(p)}
-                          style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
-                        >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : navTab === "home" ? (
+              {navTab === "home" ? (
                 activeChatHandle ? (
+                  /* VISTA DE CONVERSACIÓN ESTILO INSTAGRAM */
                   <div style={{ display: "grid", gap: "10px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: "8px", borderBottom: `1px solid ${theme.border}` }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        paddingBottom: "8px",
+                        borderBottom: `1px solid ${theme.border}`,
+                      }}
+                    >
                       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                         <button
                           type="button"
                           onClick={() => setActiveChatHandle(null)}
-                          style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                          style={{
+                            border: "none",
+                            background: "transparent",
+                            color: theme.text,
+                            fontSize: "22px",
+                            cursor: "pointer",
+                            padding: "0 4px",
+                          }}
                         >
                           ‹
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const found = directoryProfiles.find((p) => p.player_id === activeChatHandle);
-                            setInspectedUser(
-                              found || {
-                                player_id: activeChatHandle,
-                                display_name: activeChatHandle,
-                                bio: "",
-                                note_bubble: "",
-                                music_track: "",
-                                avatar_url: "",
-                                warning_stars: 0,
-                                is_private: false,
-                              }
-                            );
-                          }}
-                          style={{ display: "flex", alignItems: "center", gap: "10px", border: "none", background: "transparent", color: theme.text, textAlign: "left", cursor: "pointer", padding: 0 }}
-                        >
-                          <AvatarImage src="" label={activeChatHandle} size={36} ring={false} />
-                          <div>
-                            <div style={{ fontWeight: 800, fontSize: "14px" }}>{activeChatHandle}</div>
-                            <div style={{ fontSize: "11px", color: theme.muted }}>Chat en línea · Doble toque para ♥</div>
+                        <AvatarImage
+                          src={directoryProfiles.find((p) => p.player_id === activeChatHandle)?.avatar_url || ""}
+                          label={activeChatHandle}
+                          size={38}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 800, fontSize: "14px" }}>
+                            {directoryProfiles.find((p) => p.player_id === activeChatHandle)?.display_name || activeChatHandle}
                           </div>
-                        </button>
+                          <div style={{ fontSize: "11px", color: theme.muted }}>
+                            @{activeChatHandle} · Doble toque para ♥
+                          </div>
+                        </div>
                       </div>
-                      <div style={{ display: "flex", gap: "6px" }}>
-                        <button
-                          type="button"
-                          onClick={() => syncDirectMessages(activeHandle)}
-                          title="Actualizar mensajes"
-                          style={{
-                            border: `1px solid ${theme.border}`,
-                            backgroundColor: theme.elevated,
-                            color: theme.text,
-                            borderRadius: "8px",
-                            padding: "4px 8px",
-                            fontSize: "11px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          ↻
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCaptureGuardOpen(true)}
-                          style={{
-                            border: `1px solid ${theme.border}`,
-                            backgroundColor: theme.elevated,
-                            color: theme.text,
-                            borderRadius: "8px",
-                            padding: "4px 8px",
-                            fontSize: "11px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Aviso
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => syncDirectMessages(activeHandle)}
+                        title="Actualizar mensajes"
+                        style={{
+                          border: `1px solid ${theme.border}`,
+                          backgroundColor: theme.elevated,
+                          color: theme.text,
+                          borderRadius: "8px",
+                          padding: "5px 9px",
+                          fontSize: "12px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        ↻
+                      </button>
                     </div>
 
-                    <div style={{ display: "grid", gap: "8px", minHeight: "260px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                        minHeight: "340px",
+                        maxHeight: "440px",
+                        overflowY: "auto",
+                        padding: "4px 2px",
+                      }}
+                    >
                       {(chatThreads[activeChatHandle] || []).length === 0 ? (
-                        <div style={{ textAlign: "center", color: theme.muted, fontSize: "12px", paddingTop: "32px" }}>
-                          Envía tu primer mensaje a @{activeChatHandle}
+                        <div style={{ textAlign: "center", color: theme.muted, fontSize: "12px", paddingTop: "60px" }}>
+                          Envía el primer mensaje a @{activeChatHandle}
                         </div>
                       ) : (
                         (chatThreads[activeChatHandle] || []).map((m) => (
                           <div
                             key={m.id}
-                            onDoubleClick={() => toggleMessageLike(activeChatHandle, m.id)}
                             style={{
-                              justifySelf: m.fromMe ? "end" : "start",
-                              maxWidth: "78%",
-                              padding: "9px 13px",
-                              borderRadius: "18px",
-                              backgroundColor: m.fromMe ? theme.accentBubble : theme.elevated,
-                              color: m.fromMe ? "#FFFFFF" : theme.text,
-                              fontSize: "13px",
-                              cursor: "pointer",
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: m.fromMe ? "flex-end" : "flex-start",
+                              gap: "2px",
                             }}
                           >
-                            <div>{m.text}</div>
-                            <div style={{ fontSize: "10px", opacity: 0.75, marginTop: "2px", textAlign: "right" }}>
-                              {m.liked ? "❤️ " : ""}
-                              {m.time || ""}
+                            <div
+                              onDoubleClick={() => toggleMessageLike(activeChatHandle, m.id)}
+                              style={{
+                                maxWidth: "76%",
+                                padding: "10px 14px",
+                                borderRadius: m.fromMe ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+                                background: m.fromMe
+                                  ? "linear-gradient(135deg, #6D28D9 0%, #A21CAF 100%)"
+                                  : theme.elevated,
+                                color: m.fromMe ? "#FFFFFF" : theme.text,
+                                fontSize: "13px",
+                                lineHeight: 1.35,
+                                cursor: "pointer",
+                                wordBreak: "break-word",
+                              }}
+                            >
+                              {m.text}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: "10px",
+                                color: theme.muted,
+                                padding: "0 4px",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "4px",
+                              }}
+                            >
+                              {m.liked && <span style={{ color: "#EF4444" }}>♥</span>}
+                              <span>{m.time || ""}</span>
                             </div>
                           </div>
                         ))
                       )}
+                      <div ref={messagesEndRef} />
                     </div>
 
-                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
+                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                       <input
                         type="text"
                         value={chatInput}
                         onChange={(e) => setChatInput(e.target.value)}
-                        placeholder="Mensaje..."
+                        placeholder={`Mensaje para @${activeChatHandle}...`}
                         style={{
                           flex: 1,
-                          padding: "10px 12px",
+                          padding: "11px 14px",
                           borderRadius: "999px",
                           border: `1px solid ${theme.border}`,
                           backgroundColor: theme.inputBg,
@@ -3026,43 +1531,73 @@ export default function VicetagramPage() {
                       />
                       <button
                         type="submit"
+                        disabled={sendingMsg || !chatInput.trim()}
                         style={{
-                          padding: "10px 14px",
+                          padding: "11px 16px",
                           borderRadius: "999px",
                           border: "none",
-                          backgroundColor: theme.accentPurple,
-                          color: "#FFFFFF",
+                          backgroundColor: chatInput.trim() ? theme.accentPurple : theme.elevated,
+                          color: chatInput.trim() ? "#FFFFFF" : theme.muted,
                           fontWeight: 700,
                           fontSize: "12px",
-                          cursor: "pointer",
+                          cursor: chatInput.trim() && !sendingMsg ? "pointer" : "default",
                         }}
                       >
-                        Enviar
+                        {sendingMsg ? "..." : "Enviar"}
                       </button>
                     </form>
                   </div>
                 ) : (
-                  <>
+                  /* BANDEJA DE MENSAJES TIPO INSTAGRAM */
+                  <div style={{ display: "grid", gap: "12px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <div style={{ fontWeight: 800, fontSize: "17px" }}>
-                        {privateAccount ? "🔒 " : ""}
-                        {activeHandle} ⌄
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <strong style={{ fontSize: "18px" }}>
+                          {privateAccount ? "🔒 " : ""}
+                          {activeHandle}
+                        </strong>
+                        <span style={{ fontSize: "12px", color: theme.muted }}>⌄</span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setNavTab("search")}
-                        title="Buscar persona para chatear"
-                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
-                      >
-                        ✎
-                      </button>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <button
+                          type="button"
+                          onClick={() => syncDirectMessages(activeHandle)}
+                          title="Sincronizar mensajes"
+                          style={{
+                            border: `1px solid ${theme.border}`,
+                            backgroundColor: theme.elevated,
+                            color: theme.text,
+                            borderRadius: "999px",
+                            padding: "5px 9px",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          ↻
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNavTab("search")}
+                          title="Nuevo mensaje"
+                          style={{
+                            border: "none",
+                            background: "transparent",
+                            color: theme.text,
+                            fontSize: "20px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          ✎
+                        </button>
+                      </div>
                     </div>
 
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Q Buscar"
+                      placeholder="Buscar en mensajes..."
                       style={{
                         width: "100%",
                         padding: "9px 12px",
@@ -3075,7 +1610,7 @@ export default function VicetagramPage() {
                       }}
                     />
 
-                    {/* Barra de Historias de 24 horas + Notas */}
+                    {/* Fila superior de Notas / Historias */}
                     <div style={{ display: "flex", gap: "14px", overflowX: "auto", paddingBottom: "4px" }}>
                       <div style={{ display: "grid", justifyItems: "center", gap: "4px", minWidth: "74px" }}>
                         <button
@@ -3084,465 +1619,165 @@ export default function VicetagramPage() {
                           style={{
                             backgroundColor: theme.elevated,
                             border: `1px solid ${theme.border}`,
-                            borderRadius: "10px",
-                            padding: "4px 6px",
+                            borderRadius: "12px",
+                            padding: "4px 7px",
                             fontSize: "10px",
                             color: theme.muted,
-                            maxWidth: "82px",
+                            maxWidth: "84px",
                             whiteSpace: "nowrap",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
                             cursor: "pointer",
                           }}
                         >
-                          {noteBubble || "Nota..."}
+                          {noteBubble || "Deja una nota..."}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (myActiveStories.length > 0) {
-                              setStoryViewer(myActiveStories[0]);
-                            } else {
-                              setStoryComposerOpen(true);
-                            }
-                          }}
-                          style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
-                        >
-                          <AvatarImage
-                            src={avatarUrl}
-                            label={activeDisplayName}
-                            size={56}
-                            ring={myActiveStories.length > 0}
-                            greenRing={myActiveStories[0]?.close_friends}
-                          />
-                        </button>
-                        <span style={{ fontSize: "11px" }}>
-                          {myActiveStories.length > 0 ? "Tu historia (24h)" : "+ Historia"}
-                        </span>
+                        <AvatarImage src={avatarUrl} label={activeDisplayName} size={56} ring={myActiveStories.length > 0} />
+                        <span style={{ fontSize: "11px", color: theme.muted }}>Tu nota</span>
                       </div>
+                    </div>
 
-                      {activeStoriesList
-                        .filter((s) => s.player_id !== activeHandle)
-                        .map((st) => (
+                    {/* Pestañas Principal | General | Solicitudes */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(3, 1fr)",
+                        borderBottom: `1px solid ${theme.border}`,
+                      }}
+                    >
+                      {[
+                        { id: "primary", label: "Principal" },
+                        { id: "general", label: "General" },
+                        { id: "requests", label: "Solicitudes" },
+                      ].map((tab) => {
+                        const active = inboxTab === tab.id;
+                        return (
                           <button
-                            key={st.id}
+                            key={tab.id}
                             type="button"
-                            onClick={() => setStoryViewer(st)}
+                            onClick={() => setInboxTab(tab.id)}
                             style={{
-                              display: "grid",
-                              justifyItems: "center",
-                              gap: "4px",
+                              padding: "8px 4px",
                               border: "none",
+                              borderBottom: active ? "2px solid #A855F7" : "2px solid transparent",
                               background: "transparent",
-                              color: theme.text,
+                              color: active ? theme.text : theme.muted,
+                              fontWeight: active ? 800 : 600,
+                              fontSize: "12px",
                               cursor: "pointer",
-                              minWidth: "74px",
                             }}
                           >
-                            <div
-                              style={{
-                                backgroundColor: theme.elevated,
-                                border: `1px solid ${theme.border}`,
-                                borderRadius: "10px",
-                                padding: "4px 6px",
-                                fontSize: "10px",
-                                color: theme.muted,
-                                maxWidth: "82px",
-                                whiteSpace: "nowrap",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                              }}
-                            >
-                              {st.text || "24h"}
-                            </div>
-                            <AvatarImage
-                              src={st.avatar_url}
-                              label={st.display_name || st.player_id}
-                              size={56}
-                              ring={true}
-                              greenRing={st.close_friends}
-                            />
-                            <span style={{ fontSize: "11px" }}>{st.player_id}</span>
+                            {tab.label}
                           </button>
-                        ))}
+                        );
+                      })}
                     </div>
 
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <strong style={{ fontSize: "15px" }}>Mensajes</strong>
-                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                        <button
-                          type="button"
-                          onClick={() => syncDirectMessages(activeHandle)}
-                          style={{ border: "none", background: "transparent", color: theme.muted, fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-                        >
-                          Actualizar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setNavTab("search")}
-                          style={{ border: "none", background: "transparent", color: "#A855F7", fontWeight: 700, fontSize: "13px", cursor: "pointer" }}
-                        >
-                          Buscar personas
-                        </button>
-                      </div>
-                    </div>
-
-                    {newPeerHandle && (
-                      <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
-                        <input
-                          type="text"
-                          value={chatInput}
-                          onChange={(e) => setChatInput(e.target.value)}
-                          placeholder={`Mensaje para @${newPeerHandle}...`}
-                          style={{ flex: 1, padding: "8px 10px", borderRadius: "10px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                        />
-                        <button type="submit" style={{ padding: "8px 12px", borderRadius: "10px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}>
-                          Enviar
-                        </button>
-                      </form>
-                    )}
-
-                    {dmHandles.length === 0 ? (
-                      <div style={{ padding: "26px 12px", textAlign: "center", display: "grid", gap: "8px", justifyItems: "center" }}>
-                        <div style={{ fontSize: "14px", fontWeight: 700 }}>Aún no tienes mensajes</div>
+                    {filteredInboxHandles.length === 0 ? (
+                      <div style={{ padding: "28px 12px", textAlign: "center", display: "grid", gap: "8px", justifyItems: "center" }}>
+                        <div style={{ fontSize: "14px", fontWeight: 700 }}>
+                          {inboxTab === "requests" ? "Sin solicitudes" : "Bandeja vacía"}
+                        </div>
                         <div style={{ fontSize: "12px", color: theme.muted }}>
-                          Busca a una persona registrada, agrégala y abre su mensaje aquí.
+                          Busca una cuenta en Buscar y abre su chat para escribirle.
                         </div>
                         <button
                           type="button"
                           onClick={() => setNavTab("search")}
-                          style={{ padding: "8px 14px", borderRadius: "10px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                          style={{
+                            padding: "8px 14px",
+                            borderRadius: "10px",
+                            border: "none",
+                            backgroundColor: theme.accentPurple,
+                            color: "#FFFFFF",
+                            fontWeight: 700,
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
                         >
                           Buscar usuarios
                         </button>
                       </div>
                     ) : (
                       <div style={{ display: "grid", gap: "6px" }}>
-                        {dmHandles.map((handle) => {
+                        {filteredInboxHandles.map((handle) => {
                           const prof = directoryProfiles.find((p) => p.player_id === handle) || {
                             player_id: handle,
                             display_name: handle,
                             avatar_url: "",
                           };
                           const msgs = chatThreads[handle] || [];
-                          const lastText =
-                            msgs.length > 0
-                              ? msgs[msgs.length - 1].text
-                              : "Nuevo amigo / seguidor · Toca para ver o escribir";
-                          const badge = myFollowingList.includes(handle)
-                            ? "Amigo/Seguido"
-                            : "Seguidor";
+                          const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+                          const isUnread = unreadPeers.includes(handle);
+                          const previewText = lastMsg
+                            ? `${lastMsg.fromMe ? "Tú: " : ""}${lastMsg.text}`
+                            : "Toca para chatear";
 
                           return (
-                            <div
+                            <button
                               key={handle}
+                              type="button"
+                              onClick={async () => {
+                                markPeerAsRead(handle);
+                                setActiveChatHandle(handle);
+                                await syncDirectMessages(activeHandle);
+                              }}
                               style={{
                                 display: "flex",
                                 alignItems: "center",
                                 gap: "12px",
-                                padding: "8px",
-                                borderRadius: "12px",
-                                backgroundColor: theme.card,
-                                border: `1px solid ${theme.border}`,
+                                padding: "10px",
+                                borderRadius: "14px",
+                                backgroundColor: isUnread ? theme.elevated : theme.card,
+                                border: `1px solid ${isUnread ? "#9333EA" : theme.border}`,
+                                color: theme.text,
+                                textAlign: "left",
+                                cursor: "pointer",
                               }}
                             >
-                              <button
-                                type="button"
-                                onClick={() => setInspectedUser(prof)}
-                                style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
-                              >
-                                <AvatarImage src={prof.avatar_url} label={prof.display_name || handle} size={46} ring={false} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveChatHandle(handle);
-                                  syncDirectMessages(activeHandle);
-                                }}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  border: "none",
-                                  background: "transparent",
-                                  color: theme.text,
-                                  textAlign: "left",
-                                  cursor: "pointer",
-                                  padding: 0,
-                                }}
-                              >
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
-                                  <span style={{ fontWeight: 700, fontSize: "14px" }}>
+                              <AvatarImage src={prof.avatar_url} label={prof.display_name || handle} size={48} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                  <span style={{ fontWeight: isUnread ? 900 : 700, fontSize: "14px" }}>
                                     {prof.display_name || handle}
                                   </span>
-                                  <span style={{ fontSize: "10px", color: "#C084FC", fontWeight: 700 }}>
-                                    {badge}
+                                  <span style={{ fontSize: "11px", color: isUnread ? "#C084FC" : theme.muted }}>
+                                    {lastMsg?.time || ""}
                                   </span>
                                 </div>
-                                <div style={{ fontSize: "12px", color: theme.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {lastText}
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginTop: "2px" }}>
+                                  <span
+                                    style={{
+                                      fontSize: "12px",
+                                      color: isUnread ? theme.text : theme.muted,
+                                      fontWeight: isUnread ? 700 : 400,
+                                      whiteSpace: "nowrap",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                    }}
+                                  >
+                                    {previewText}
+                                  </span>
+                                  {isUnread && (
+                                    <span
+                                      style={{
+                                        width: "8px",
+                                        height: "8px",
+                                        borderRadius: "999px",
+                                        backgroundColor: "#A855F7",
+                                        flexShrink: 0,
+                                      }}
+                                    />
+                                  )}
                                 </div>
-                              </button>
-                            </div>
+                              </div>
+                            </button>
                           );
                         })}
                       </div>
                     )}
-                  </>
-                )
-              ) : navTab === "reels" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
-                    <button
-                      type="button"
-                      onClick={() => setNavTab("create")}
-                      style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer" }}
-                    >
-                      +
-                    </button>
-                    <strong style={{ fontSize: "16px" }}>Reels</strong>
-                    <span style={{ fontSize: "15px", color: theme.muted }}>Comunidad</span>
                   </div>
-
-                  {posts.length === 0 ? (
-                    <div
-                      style={{
-                        borderRadius: "16px",
-                        backgroundColor: theme.card,
-                        border: `1px solid ${theme.border}`,
-                        padding: "24px 16px",
-                        display: "grid",
-                        gap: "12px",
-                        textAlign: "center",
-                        justifyItems: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: "14px", fontWeight: 700 }}>Aún no hay publicaciones</div>
-                      <button
-                        type="button"
-                        onClick={() => setNavTab("create")}
-                        style={{ padding: "8px 14px", borderRadius: "10px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-                      >
-                        + Subir captura
-                      </button>
-                    </div>
-                  ) : (
-                    posts.map((p, idx) => {
-                      const pid = p.id || idx;
-                      const liked = likedPostIds.includes(pid);
-                      const saved = savedPostIds.includes(pid);
-                      const reposted = repostedPostIds.includes(pid);
-                      const commentsForPost = postComments[pid] || [];
-
-                      return (
-                        <div key={pid} style={{ borderRadius: "16px", overflow: "hidden", border: `1px solid ${theme.border}`, backgroundColor: theme.card }}>
-                          <div style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const found = directoryProfiles.find((u) => u.player_id === p.player_id);
-                                setInspectedUser(
-                                  found || {
-                                    player_id: p.player_id,
-                                    display_name: p.player_id,
-                                    bio: "",
-                                    note_bubble: "",
-                                    music_track: "",
-                                    avatar_url: "",
-                                    warning_stars: 0,
-                                    is_private: false,
-                                  }
-                                );
-                              }}
-                              style={{ border: "none", background: "transparent", color: theme.text, fontWeight: 700, fontSize: "13px", cursor: "pointer", padding: 0 }}
-                            >
-                              @{p.player_id}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setViewedPost(p)}
-                              style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "11px", cursor: "pointer" }}
-                            >
-                              Abrir foto
-                            </button>
-                          </div>
-
-                          {p.image_url && (
-                            <img
-                              src={p.image_url}
-                              alt="Captura"
-                              onClick={() => setViewedPost(p)}
-                              style={{ width: "100%", maxHeight: "380px", objectFit: "cover", display: "block", cursor: "pointer" }}
-                            />
-                          )}
-
-                          <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                              <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setLikedPostIds((prev) =>
-                                      prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid]
-                                    )
-                                  }
-                                  style={{ border: "none", background: "transparent", color: liked ? "#EF4444" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
-                                >
-                                  {liked ? "♥" : "♡"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setOpenCommentsPostId(openCommentsPostId === pid ? null : pid)}
-                                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "17px", cursor: "pointer", padding: 0 }}
-                                >
-                                  💬
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRepostedPostIds((prev) =>
-                                      prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid]
-                                    );
-                                    setInfoMsg(reposted ? "Repost quitado." : "Reposteado en tu perfil.");
-                                  }}
-                                  style={{ border: "none", background: "transparent", color: reposted ? "#A855F7" : theme.text, fontSize: "17px", cursor: "pointer", padding: 0 }}
-                                >
-                                  ⇄
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setInfoMsg("Enlace de publicación copiado.")}
-                                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "16px", cursor: "pointer", padding: 0 }}
-                                >
-                                  ✈
-                                </button>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSavedPostIds((prev) =>
-                                    prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid]
-                                  );
-                                  setInfoMsg(saved ? "Quitado de guardados." : "Guardado en tu colección.");
-                                }}
-                                style={{ border: "none", background: "transparent", color: saved ? "#F59E0B" : theme.text, fontSize: "17px", cursor: "pointer", padding: 0 }}
-                              >
-                                🔖
-                              </button>
-                            </div>
-
-                            {p.caption && (
-                              <div style={{ fontSize: "13px" }}>
-                                <strong>{p.player_id}</strong>{" "}
-                                <span style={{ color: theme.muted }}>{p.caption}</span>
-                              </div>
-                            )}
-
-                            {openCommentsPostId === pid && (
-                              <div style={{ display: "grid", gap: "6px", paddingTop: "4px" }}>
-                                {commentsForPost.map((c, cIdx) => (
-                                  <div key={cIdx} style={{ fontSize: "12px" }}>
-                                    <strong>{c.author}:</strong> {c.text}
-                                  </div>
-                                ))}
-                                <form
-                                  onSubmit={(e) => {
-                                    e.preventDefault();
-                                    if (!commentDraft.trim()) return;
-                                    setPostComments((prev) => ({
-                                      ...prev,
-                                      [pid]: [...(prev[pid] || []), { author: activeHandle, text: commentDraft.trim() }],
-                                    }));
-                                    setCommentDraft("");
-                                  }}
-                                  style={{ display: "flex", gap: "6px" }}
-                                >
-                                  <input
-                                    type="text"
-                                    value={commentDraft}
-                                    onChange={(e) => setCommentDraft(e.target.value)}
-                                    placeholder="Escribe un comentario..."
-                                    style={{ flex: 1, padding: "6px 8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                                  />
-                                  <button type="submit" style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
-                                    Enviar
-                                  </button>
-                                </form>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              ) : navTab === "create" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <form
-                    onSubmit={handlePublishCapture}
-                    style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
-                  >
-                    <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
-                    <input
-                      type="text"
-                      value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
-                      placeholder="Descripción..."
-                      style={{
-                        padding: "10px 12px",
-                        borderRadius: "10px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "13px",
-                      }}
-                    />
-                    {aiFilterEnabled && (
-                      <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                        <input
-                          type="checkbox"
-                          checked={aiFilterApplied}
-                          disabled={!selectedFile}
-                          onChange={(e) => setAiFilterApplied(e.target.checked)}
-                        />
-                        Aplicar filtro visual IA (solo en capturas del juego)
-                      </label>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={loading || !selectedFile}
-                      style={{
-                        padding: "11px",
-                        borderRadius: "10px",
-                        border: "none",
-                        background: selectedFile ? "linear-gradient(90deg, #581C87 0%, #DB2777 100%)" : theme.elevated,
-                        color: selectedFile ? "#FFFFFF" : theme.muted,
-                        fontWeight: 800,
-                        fontSize: "13px",
-                        cursor: selectedFile && !loading ? "pointer" : "not-allowed",
-                      }}
-                    >
-                      {loading ? "Subiendo..." : "Publicar en perfil"}
-                    </button>
-                  </form>
-
-                  <button
-                    type="button"
-                    onClick={() => setStoryComposerOpen(true)}
-                    style={{
-                      padding: "11px",
-                      borderRadius: "12px",
-                      border: `1px solid ${theme.border}`,
-                      backgroundColor: theme.card,
-                      color: theme.text,
-                      fontWeight: 700,
-                      fontSize: "13px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    + Subir Historia de 24 horas (va a Recuerdos al expirar)
-                  </button>
-                </div>
+                )
               ) : navTab === "search" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "8px" }}>
@@ -3559,7 +1794,6 @@ export default function VicetagramPage() {
                         backgroundColor: theme.inputBg,
                         color: theme.text,
                         fontSize: "13px",
-                        boxSizing: "border-box",
                       }}
                     />
                     <button
@@ -3580,519 +1814,159 @@ export default function VicetagramPage() {
                     </button>
                   </div>
 
-                  <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>
-                    Cuentas registradas ({filteredDirectory.length})
-                  </div>
-
-                  {filteredDirectory.length === 0 ? (
-                    <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      No se encontraron otras cuentas registradas aún. Cuando alguien se registre, aparecerá aquí al instante.
+                  {filteredDirectory.map((u) => (
+                    <div
+                      key={u.player_id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "10px",
+                        borderRadius: "12px",
+                        border: `1px solid ${theme.border}`,
+                        backgroundColor: theme.card,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                        <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={40} />
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: "13px" }}>{u.display_name || u.player_id}</div>
+                          <div style={{ fontSize: "11px", color: theme.muted }}>@{u.player_id}</div>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <button
+                          type="button"
+                          onClick={() => handleFollowOrAddUser(u.player_id)}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: "8px",
+                            border: "none",
+                            backgroundColor: "#4F46E5",
+                            color: "#FFFFFF",
+                            fontWeight: 700,
+                            fontSize: "11px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {myFollowingList.includes(u.player_id) ? "Siguiendo" : "Seguir"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            markPeerAsRead(u.player_id);
+                            setActiveChatHandle(u.player_id);
+                            setNavTab("home");
+                            await syncDirectMessages(activeHandle);
+                          }}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: "8px",
+                            border: `1px solid ${theme.border}`,
+                            backgroundColor: theme.elevated,
+                            color: theme.text,
+                            fontWeight: 700,
+                            fontSize: "11px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Chat
+                        </button>
+                      </div>
                     </div>
-                  ) : (
-                    <div style={{ display: "grid", gap: "8px" }}>
-                      {filteredDirectory.map((u) => {
-                        const isAdded = myFollowingList.includes(u.player_id);
-                        return (
-                          <div
-                            key={u.player_id}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "8px",
-                              padding: "10px",
-                              borderRadius: "12px",
-                              border: `1px solid ${theme.border}`,
-                              backgroundColor: theme.card,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setInspectedUser(u)}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "10px",
-                                border: "none",
-                                background: "transparent",
-                                color: theme.text,
-                                textAlign: "left",
-                                cursor: "pointer",
-                                padding: 0,
-                                flex: 1,
-                                minWidth: 0,
-                              }}
-                            >
-                              <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={40} ring={false} />
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontWeight: 700, fontSize: "13px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {u.is_private ? "🔒 " : ""}
-                                  {u.display_name || u.player_id}
-                                </div>
-                                <div style={{ fontSize: "11px", color: theme.muted }}>@{u.player_id}</div>
-                              </div>
-                            </button>
-
-                            <div style={{ display: "flex", gap: "5px" }}>
-                              <button
-                                type="button"
-                                onClick={() => setInspectedUser(u)}
-                                style={{
-                                  padding: "6px 8px",
-                                  borderRadius: "8px",
-                                  border: `1px solid ${theme.border}`,
-                                  backgroundColor: theme.elevated,
-                                  color: theme.text,
-                                  fontWeight: 700,
-                                  fontSize: "11px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                Perfil
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleFollowOrAddUser(u.player_id)}
-                                style={{
-                                  padding: "6px 8px",
-                                  borderRadius: "8px",
-                                  border: "none",
-                                  backgroundColor: isAdded ? theme.elevated : "#4F46E5",
-                                  color: isAdded ? theme.text : "#FFFFFF",
-                                  fontWeight: 700,
-                                  fontSize: "11px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                {isAdded ? "Agregado ✓" : "Agregar"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveChatHandle(u.player_id);
-                                  setNavTab("home");
-                                  syncDirectMessages(activeHandle);
-                                }}
-                                style={{
-                                  padding: "6px 8px",
-                                  borderRadius: "8px",
-                                  border: `1px solid ${theme.border}`,
-                                  backgroundColor: theme.elevated,
-                                  color: theme.text,
-                                  fontWeight: 700,
-                                  fontSize: "11px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                Chat
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  ))}
                 </div>
+              ) : navTab === "create" ? (
+                <form
+                  onSubmit={handlePublishCapture}
+                  style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
+                >
+                  <div style={{ fontWeight: 800, fontSize: "14px" }}>Subir captura</div>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (f && aiFilterEnabled && !isInGameScreenshot(f)) {
+                        setErrorMsg("Solo se permiten capturas del juego.");
+                        return;
+                      }
+                      setSelectedFile(f);
+                    }}
+                    style={{ fontSize: "12px" }}
+                  />
+                  <input
+                    type="text"
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    placeholder="Descripción..."
+                    style={{
+                      padding: "10px",
+                      borderRadius: "10px",
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading || !selectedFile}
+                    style={{
+                      padding: "11px",
+                      borderRadius: "10px",
+                      border: "none",
+                      backgroundColor: theme.accentPurple,
+                      color: "#FFFFFF",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Publicar
+                  </button>
+                </form>
               ) : navTab === "profile" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <button
-                      type="button"
-                      onClick={() => setStoryComposerOpen(true)}
-                      title="Subir historia de 24 horas"
-                      style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer" }}
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePrivacy()}
-                      title="Cambiar entre cuenta Pública y Privada"
-                      style={{
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.elevated,
-                        color: theme.text,
-                        borderRadius: "999px",
-                        padding: "4px 10px",
-                        fontWeight: 800,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {privateAccount ? "🔒 Privada" : "🌐 Pública"} · {activeHandle}
-                    </button>
-                    <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                      <button
-                        type="button"
-                        onClick={() => setMemoriesModalOpen(true)}
-                        title="Recuerdos y Archivo de Historias"
-                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "14px", cursor: "pointer" }}
-                      >
-                        ↺
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNavTab("settings")}
-                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
-                      >
-                        ☰
-                      </button>
-                    </div>
+                    <strong>@{activeHandle}</strong>
+                    <GoldStarRow count={warningStars} max={5} size={16} />
                   </div>
-
                   <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                    <div style={{ position: "relative", flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        onClick={() => setQuickNoteModalOpen(true)}
-                        style={{
-                          position: "absolute",
-                          top: "-18px",
-                          left: "50%",
-                          transform: "translateX(-50%)",
-                          backgroundColor: theme.elevated,
-                          border: `1px solid ${theme.border}`,
-                          borderRadius: "10px",
-                          padding: "2px 7px",
-                          fontSize: "10px",
-                          color: theme.muted,
-                          whiteSpace: "nowrap",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {noteBubble || "Nota..."}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (myActiveStories.length > 0) {
-                            setStoryViewer(myActiveStories[0]);
-                          } else {
-                            setEnlargedAvatar({
-                              url: avatarUrl,
-                              label: activeDisplayName,
-                              handle: activeHandle,
-                            });
-                          }
-                        }}
-                        title="Toca para ver historia activa o ampliar foto de perfil"
-                        style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
-                      >
-                        <AvatarImage
-                          src={avatarUrl}
-                          label={activeDisplayName}
-                          size={76}
-                          ring={myActiveStories.length > 0 || Boolean(noteBubble)}
-                          greenRing={myActiveStories[0]?.close_friends}
-                        />
-                      </button>
-                    </div>
-
+                    <AvatarImage src={avatarUrl} label={activeDisplayName} size={74} ring={true} />
                     <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center" }}>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myPosts.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.muted }}>publicaciones</div>
+                        <div style={{ fontWeight: 800 }}>{myPosts.length}</div>
+                        <div style={{ fontSize: "11px", color: theme.muted }}>posts</div>
                       </div>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myFollowersList.length}</div>
+                        <div style={{ fontWeight: 800 }}>{myFollowersList.length}</div>
                         <div style={{ fontSize: "11px", color: theme.muted }}>seguidores</div>
                       </div>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myFollowingList.length}</div>
+                        <div style={{ fontWeight: 800 }}>{myFollowingList.length}</div>
                         <div style={{ fontSize: "11px", color: theme.muted }}>seguidos</div>
                       </div>
                     </div>
                   </div>
-
-                  <div style={{ display: "grid", gap: "4px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontWeight: 700, fontSize: "14px" }}>{activeDisplayName}</span>
-                      <GoldStarRow count={warningStars} max={5} size={16} />
-                    </div>
-                    {bioText && (
-                      <div style={{ fontSize: "13px", lineHeight: 1.35, whiteSpace: "pre-line" }}>{bioText}</div>
-                    )}
-                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
-                      {musicTrack && (
-                        <span
-                          style={{
-                            backgroundColor: theme.elevated,
-                            border: `1px solid ${theme.border}`,
-                            borderRadius: "10px",
-                            padding: "4px 9px",
-                            fontSize: "11px",
-                            fontWeight: 600,
-                          }}
-                        >
-                          ▷ {musicTrack}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setMemoriesModalOpen(true)}
-                        style={{
-                          backgroundColor: theme.elevated,
-                          border: `1px solid ${theme.border}`,
-                          borderRadius: "10px",
-                          padding: "4px 9px",
-                          fontSize: "11px",
-                          color: theme.text,
-                          fontWeight: 600,
-                          cursor: "pointer",
-                        }}
-                      >
-                        Recuerdos ({myMemoryStories.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEnlargedAvatar({
-                            url: avatarUrl,
-                            label: activeDisplayName,
-                            handle: activeHandle,
-                          })
-                        }
-                        style={{
-                          backgroundColor: theme.elevated,
-                          border: `1px solid ${theme.border}`,
-                          borderRadius: "10px",
-                          padding: "4px 9px",
-                          fontSize: "11px",
-                          color: theme.muted,
-                          cursor: "pointer",
-                        }}
-                      >
-                        Ampliar foto
-                      </button>
-                    </div>
-                  </div>
-
-                  {editingProfile && (
-                    <form
-                      onSubmit={handleSaveProfileChanges}
-                      style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: "12px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
-                    >
-                      <div style={{ fontWeight: 800, fontSize: "13px" }}>Editar perfil</div>
-                      <input
-                        type="text"
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="Nombre visible"
-                        style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                      />
-                      <textarea
-                        rows={2}
-                        value={bioText}
-                        onChange={(e) => setBioText(e.target.value)}
-                        placeholder="Biografía (opcional)"
-                        style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                      />
-                      <input
-                        type="text"
-                        value={noteBubble}
-                        onChange={(e) => setNoteBubble(e.target.value)}
-                        placeholder="Nota / estado (opcional)"
-                        style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                      />
-                      <input
-                        type="text"
-                        value={musicTrack}
-                        onChange={(e) => setMusicTrack(e.target.value)}
-                        placeholder="Música del perfil (opcional)"
-                        style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                      />
-                      <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", padding: "6px 8px", borderRadius: "8px", backgroundColor: theme.elevated }}>
-                        <span>Estado de cuenta</span>
-                        <select
-                          value={privateAccount ? "privada" : "publica"}
-                          onChange={(e) => setPrivateAccount(e.target.value === "privada")}
-                          style={{ padding: "4px 8px", borderRadius: "6px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                        >
-                          <option value="publica">Pública</option>
-                          <option value="privada">Privada</option>
-                        </select>
-                      </label>
-                      <label style={{ fontSize: "11px", color: theme.muted }}>
-                        Foto de perfil:
-                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
-                      </label>
-                      <button
-                        type="submit"
-                        style={{ padding: "9px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-                      >
-                        Guardar perfil
-                      </button>
-                    </form>
-                  )}
-
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px", gap: "6px" }}>
-                    <button
-                      type="button"
-                      onClick={() => setEditingProfile(!editingProfile)}
-                      style={{
-                        padding: "8px",
-                        borderRadius: "10px",
-                        border: "none",
-                        backgroundColor: theme.elevated,
-                        color: theme.text,
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Editar perfil
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShareModalOpen(true)}
-                      style={{
-                        padding: "8px",
-                        borderRadius: "10px",
-                        border: "none",
-                        backgroundColor: theme.elevated,
-                        color: theme.text,
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Compartir perfil
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNavTab("search")}
-                      title="Buscar y agregar personas"
-                      style={{
-                        borderRadius: "10px",
-                        border: "none",
-                        backgroundColor: theme.elevated,
-                        color: theme.text,
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      +👤
-                    </button>
-                  </div>
-
-                  {/* Historias Destacadas + Nueva Historia 24h */}
-                  <div style={{ display: "flex", gap: "12px", alignItems: "center", overflowX: "auto" }}>
-                    <button
-                      type="button"
-                      onClick={() => setStoryComposerOpen(true)}
-                      style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer" }}
-                    >
-                      <div
-                        style={{
-                          width: "58px",
-                          height: "58px",
-                          borderRadius: "999px",
-                          border: `1px solid ${theme.border}`,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: "24px",
-                        }}
-                      >
-                        +
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px" }}>
+                    {myPosts.map((p, idx) => (
+                      <div key={p.id || idx} style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated }}>
+                        {p.image_url && <img src={p.image_url} alt="Post" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
                       </div>
-                      <span style={{ fontSize: "11px" }}>Historia 24h</span>
-                    </button>
-
-                    {highlights.map((hl) => (
-                      <button
-                        key={hl.id}
-                        type="button"
-                        onClick={() => {
-                          const foundStory = myMemoryStories.find((s) => s.id === hl.story_id);
-                          if (foundStory) setStoryViewer(foundStory);
-                        }}
-                        style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer" }}
-                      >
-                        <AvatarImage src={hl.cover_url} label={hl.title} size={58} ring={true} />
-                        <span style={{ fontSize: "11px" }}>{hl.title}</span>
-                      </button>
                     ))}
                   </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", borderBottom: `1px solid ${theme.border}`, textAlign: "center" }}>
-                    {[
-                      { id: "posts", icon: "⊞" },
-                      { id: "reels", icon: "▷" },
-                      { id: "repost", icon: "⇄" },
-                      { id: "saved", icon: "🔖" },
-                    ].map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setProfileGridTab(t.id)}
-                        style={{
-                          padding: "10px",
-                          border: "none",
-                          borderBottom: profileGridTab === t.id ? `2px solid ${theme.text}` : "2px solid transparent",
-                          background: "transparent",
-                          color: profileGridTab === t.id ? theme.text : theme.muted,
-                          fontSize: "15px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {t.icon}
-                      </button>
-                    ))}
-                  </div>
-
-                  {displayedProfilePosts.length === 0 ? (
-                    <div style={{ padding: "24px 12px", textAlign: "center", display: "grid", gap: "8px", justifyItems: "center" }}>
-                      <div style={{ fontSize: "17px", fontWeight: 800 }}>Crea tu primera publicación</div>
-                      <div style={{ fontSize: "12px", color: theme.muted }}>Dale tu toque personal a este espacio.</div>
-                      <button
-                        type="button"
-                        onClick={() => setNavTab("create")}
-                        style={{
-                          marginTop: "6px",
-                          padding: "9px 22px",
-                          borderRadius: "10px",
-                          border: "none",
-                          backgroundColor: "#4F46E5",
-                          color: "#FFFFFF",
-                          fontWeight: 700,
-                          fontSize: "13px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        Crear
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px" }}>
-                      {displayedProfilePosts.map((p, idx) => (
-                        <button
-                          key={p.id || idx}
-                          type="button"
-                          onClick={() => setViewedPost(p)}
-                          title="Toca para abrir esta imagen"
-                          style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
-                        >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               ) : (
                 <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}>
-                  <div style={{ fontWeight: 800, fontSize: "15px" }}>Consola de Comandos y Control</div>
-
+                  <div style={{ fontWeight: 800, fontSize: "15px" }}>Consola de Comandos</div>
                   <form onSubmit={handleRunCommand} style={{ display: "flex", gap: "6px" }}>
                     <input
                       type="text"
                       value={commandInput}
                       onChange={(e) => setCommandInput(e.target.value)}
-                      placeholder="/ayuda, /privacidad privada, /agregar usuario"
+                      placeholder="/ayuda, /dm usuario hola"
                       style={{
                         flex: 1,
-                        padding: "9px 10px",
+                        padding: "9px",
                         borderRadius: "8px",
                         border: `1px solid ${theme.border}`,
                         backgroundColor: theme.inputBg,
@@ -4117,82 +1991,11 @@ export default function VicetagramPage() {
                       Ejecutar
                     </button>
                   </form>
-
-                  <div
-                    style={{
-                      padding: "8px 10px",
-                      borderRadius: "8px",
-                      backgroundColor: "#09090B",
-                      color: "#E9D5FF",
-                      fontFamily: "monospace",
-                      fontSize: "11px",
-                      display: "grid",
-                      gap: "4px",
-                      maxHeight: "120px",
-                      overflowY: "auto",
-                    }}
-                  >
-                    {commandLogs.map((line, idx) => (
-                      <div key={idx}>{line}</div>
+                  <div style={{ padding: "8px", borderRadius: "8px", backgroundColor: "#09090B", color: "#E9D5FF", fontFamily: "monospace", fontSize: "11px" }}>
+                    {commandLogs.map((l, i) => (
+                      <div key={i}>{l}</div>
                     ))}
                   </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
-                    <span style={{ fontSize: "13px" }}>Apariencia</span>
-                    <button
-                      type="button"
-                      onClick={() => setDarkMode(!darkMode)}
-                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
-                    >
-                      {darkMode ? "Oscuro" : "Claro"}
-                    </button>
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
-                    <span style={{ fontSize: "13px" }}>Privacidad del perfil</span>
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePrivacy()}
-                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
-                    >
-                      {privateAccount ? "Privada" : "Pública"}
-                    </button>
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
-                    <span style={{ fontSize: "13px" }}>Filtro anti-IA en capturas</span>
-                    <button
-                      type="button"
-                      onClick={() => setAiFilterEnabled(!aiFilterEnabled)}
-                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
-                    >
-                      {aiFilterEnabled ? "ON" : "OFF"}
-                    </button>
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
-                    <div>
-                      <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/5)</div>
-                      <GoldStarRow count={warningStars} max={5} size={15} />
-                    </div>
-                    <div style={{ display: "flex", gap: "6px" }}>
-                      <button
-                        type="button"
-                        onClick={() => setStarsForHandle(activeHandle, warningStars - 1)}
-                        style={{ padding: "6px 10px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.card, color: theme.text, fontWeight: 800, fontSize: "11px", cursor: "pointer" }}
-                      >
-                        -1 ★
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStarsForHandle(activeHandle, warningStars + 1)}
-                        style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: "#F59E0B", color: "#111827", fontWeight: 800, fontSize: "11px", cursor: "pointer" }}
-                      >
-                        +1 ★
-                      </button>
-                    </div>
-                  </div>
-
                   <button
                     type="button"
                     onClick={() => {
@@ -4200,14 +2003,12 @@ export default function VicetagramPage() {
                       setScreen("auth");
                     }}
                     style={{
-                      marginTop: "6px",
                       padding: "10px",
                       borderRadius: "10px",
                       border: "none",
                       backgroundColor: "#DC2626",
                       color: "#FFFFFF",
                       fontWeight: 800,
-                      fontSize: "12px",
                       cursor: "pointer",
                     }}
                   >
@@ -4227,21 +2028,19 @@ export default function VicetagramPage() {
                 gridTemplateColumns: "repeat(5, 1fr)",
                 padding: "10px 6px",
                 textAlign: "center",
-                zIndex: 20,
               }}
             >
               {[
                 { id: "home", label: "Inicio" },
-                { id: "reels", label: "Reels" },
-                { id: "create", label: "+ Subir" },
                 { id: "search", label: "Buscar" },
+                { id: "create", label: "+ Subir" },
                 { id: "profile", label: "Perfil" },
+                { id: "settings", label: "Comandos" },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setInspectedUser(null);
                     setActiveChatHandle(null);
                     setNavTab(item.id);
                   }}
@@ -4252,7 +2051,6 @@ export default function VicetagramPage() {
                     fontWeight: navTab === item.id ? 900 : 600,
                     fontSize: "12px",
                     cursor: "pointer",
-                    padding: "4px 2px",
                   }}
                 >
                   {item.label}
