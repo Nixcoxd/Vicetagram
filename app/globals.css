@@ -121,3 +121,36 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Vicetagram app shell: edge-to-edge on phones, centered on larger screens. */
+.vicetagram-root {
+  width: 100%;
+}
+
+.vicetagram-shell {
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .vicetagram-root {
+    min-height: 100dvh !important;
+    padding: 0 !important;
+    justify-content: stretch !important;
+  }
+
+  .vicetagram-shell {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 100dvh !important;
+    border-radius: 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+  }
+}
+
+@media (min-width: 601px) {
+  .vicetagram-shell {
+    min-height: min(900px, calc(100dvh - 28px)) !important;
+  }
+}
