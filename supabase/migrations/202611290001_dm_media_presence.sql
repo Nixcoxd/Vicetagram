@@ -304,3 +304,6 @@ drop trigger if exists guard_direct_message_update on public.direct_messages;
 create trigger guard_direct_message_update
 before update on public.direct_messages
 for each row execute function public.guard_direct_message_update();
+
+-- Explicit API grants for the RLS-protected ephemeral presence table.
+grant select, insert, update on table public.direct_message_presence to authenticated;
