@@ -56,6 +56,59 @@ function isInGameScreenshot(file) {
   return !forbidden.some((token) => name.includes(token));
 }
 
+async function applyVisualAiFilterToFile(file) {
+  if (!file || typeof document === "undefined") return file;
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+        ctx.filter = "contrast(1.18) saturate(1.35) hue-rotate(-8deg)";
+        ctx.drawImage(img, 0, 0);
+
+        const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+        grad.addColorStop(0, "rgba(236, 72, 153, 0.14)");
+        grad.addColorStop(0.5, "rgba(126, 34, 206, 0.06)");
+        grad.addColorStop(1, "rgba(14, 165, 233, 0.16)");
+        ctx.filter = "none";
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const baseName = (file.name || "capture").replace(/\.[^.]+$/, "");
+            resolve(new File([blob], `${baseName}-vice-ai.png`, { type: "image/png" }));
+          },
+          "image/png",
+          0.92
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
+  });
+}
+
 function readLocalJson(key, fallback) {
   if (typeof window === "undefined") return fallback;
   try {
@@ -399,7 +452,7 @@ export default function VicetagramPage() {
     },
   ]);
 
-  // Llamadas y Videollamadas (WebRTC + UI + fallback interactivo)
+  // Llamadas y Videollamadas (WebRTC con señalización SDP/ICE + UI)
   const [callState, setCallState] = useState({
     status: "idle",
     type: "audio",
@@ -417,6 +470,9 @@ export default function VicetagramPage() {
   const peerConnRef = useRef(null);
   const audioCtxRef = useRef(null);
   const seenCallSignalIdsRef = useRef(new Set());
+  const appliedRemoteOfferRef = useRef(false);
+  const appliedRemoteAnswerRef = useRef(false);
+  const addedRemoteIceCountRef = useRef(0);
 
   // Historias 24h, Recuerdos y Destacadas
   const [allStories, setAllStories] = useState([]);
@@ -714,8 +770,126 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function syncStoriesAndComments() {
+    try {
+      const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
+      if (Array.isArray(storyRows) && storyRows.length > 0) {
+        const normalized = storyRows.map((s) => ({
+          ...s,
+          created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
+          expires_at:
+            typeof s.expires_at === "number"
+              ? s.expires_at
+              : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
+        }));
+        setAllStories(normalized);
+        writeLocalJson("vicetagram_stories_global", normalized);
+      }
+    } catch {}
+
+    try {
+      const commentRows = await sbFetch("/rest/v1/post_comments?select=*&order=created_at.asc");
+      if (Array.isArray(commentRows) && commentRows.length > 0) {
+        const groupedComments = { ...readLocalJson("vicetagram_comments_global", {}) };
+        for (const c of commentRows) {
+          if (!c?.post_id || !c?.body) continue;
+          if (!groupedComments[c.post_id]) groupedComments[c.post_id] = [];
+          const exists = groupedComments[c.post_id].some(
+            (item) => item.id && item.id === c.id
+          );
+          if (!exists) {
+            groupedComments[c.post_id].push({
+              id: c.id,
+              author: c.author_id || "usuario",
+              text: c.body,
+            });
+          }
+        }
+        setPostComments(groupedComments);
+        writeLocalJson("vicetagram_comments_global", groupedComments);
+      }
+    } catch {}
+  }
+
+  async function appendIceCandidateToSignal(signalId, role, candidateObj) {
+    if (!signalId || !candidateObj) return;
+    try {
+      const rows = await sbFetch(
+        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,caller_candidates,callee_candidates`
+      );
+      const current = Array.isArray(rows) ? rows[0] : null;
+      if (!current) return;
+      const field = role === "caller" ? "caller_candidates" : "callee_candidates";
+      const existingList = Array.isArray(current[field]) ? current[field] : [];
+      const nextList = [...existingList, candidateObj];
+      await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ [field]: nextList, updated_at: new Date().toISOString() }),
+      });
+    } catch {}
+  }
+
+  async function pollActiveCallNegotiation(signalId, role) {
+    const pc = peerConnRef.current;
+    if (!pc || !signalId) return;
+    try {
+      const rows = await sbFetch(
+        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=*`
+      );
+      const sig = Array.isArray(rows) ? rows[0] : null;
+      if (!sig) return;
+
+      if (sig.status === "ended" || sig.status === "declined") {
+        endOrDeclineCall();
+        return;
+      }
+
+      if (role === "caller" && sig.answer_sdp && !appliedRemoteAnswerRef.current && pc.signalingState !== "stable") {
+        appliedRemoteAnswerRef.current = true;
+        await pc.setRemoteDescription(new RTCSessionDescription(sig.answer_sdp));
+      }
+
+      if (role === "callee" && sig.offer_sdp && !appliedRemoteOfferRef.current && pc.signalingState === "stable") {
+        appliedRemoteOfferRef.current = true;
+        await pc.setRemoteDescription(new RTCSessionDescription(sig.offer_sdp));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ answer_sdp: answer, updated_at: new Date().toISOString() }),
+        });
+      }
+
+      const remoteCandidates =
+        role === "caller"
+          ? Array.isArray(sig.callee_candidates)
+            ? sig.callee_candidates
+            : []
+          : Array.isArray(sig.caller_candidates)
+          ? sig.caller_candidates
+          : [];
+
+      if (pc.remoteDescription && remoteCandidates.length > addedRemoteIceCountRef.current) {
+        const sliceToAdd = remoteCandidates.slice(addedRemoteIceCountRef.current);
+        for (const cand of sliceToAdd) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(cand));
+          } catch {}
+        }
+        addedRemoteIceCountRef.current = remoteCandidates.length;
+      }
+    } catch {}
+  }
+
   async function syncCallSignals(forHandle = activeHandle) {
-    if (!forHandle || callState.status !== "idle") return;
+    if (!forHandle) return;
+
+    if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connected")) {
+      const role = callState.status === "ringing_out" ? "caller" : "callee";
+      await pollActiveCallNegotiation(callState.signalId, role);
+    }
+
+    if (callState.status !== "idle") return;
     try {
       const encoded = encodeURIComponent(forHandle);
       const rows = await sbFetch(
@@ -727,6 +901,10 @@ export default function VicetagramPage() {
       if (blockedUsers.includes(incoming.caller_id)) return;
 
       seenCallSignalIdsRef.current.add(incoming.id);
+      appliedRemoteOfferRef.current = false;
+      appliedRemoteAnswerRef.current = false;
+      addedRemoteIceCountRef.current = 0;
+
       const isVideo = incoming.call_type === "video";
       setCallState({
         status: "ringing_in",
@@ -791,6 +969,7 @@ export default function VicetagramPage() {
       if (Array.isArray(reqRows)) setFriendRequests(reqRows);
     } catch {}
 
+    await syncStoriesAndComments();
     await syncDirectMessages(activeHandle);
     await syncCallSignals(activeHandle);
   }
@@ -883,9 +1062,9 @@ export default function VicetagramPage() {
     const timer = setInterval(() => {
       syncDirectMessages(activeHandle);
       syncCallSignals(activeHandle);
-    }, 3000);
+    }, 2500);
     return () => clearInterval(timer);
-  }, [screen, activeHandle, callState.status, blockedUsers]);
+  }, [screen, activeHandle, callState.status, callState.signalId, blockedUsers]);
 
   useEffect(() => {
     if (callState.status === "connected") {
@@ -921,6 +1100,9 @@ export default function VicetagramPage() {
       } catch {}
       peerConnRef.current = null;
     }
+    appliedRemoteOfferRef.current = false;
+    appliedRemoteAnswerRef.current = false;
+    addedRemoteIceCountRef.current = 0;
   }
 
   async function startCallWithPeer(targetHandle, type = "audio") {
@@ -930,6 +1112,7 @@ export default function VicetagramPage() {
 
     let mediaMode = "simulated";
     let videoOff = type !== "video";
+    let pc = null;
 
     if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
       try {
@@ -944,7 +1127,7 @@ export default function VicetagramPage() {
           localVideoRef.current.srcObject = stream;
         }
         if (typeof RTCPeerConnection !== "undefined") {
-          const pc = new RTCPeerConnection({
+          pc = new RTCPeerConnection({
             iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
           });
           stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
@@ -970,11 +1153,28 @@ export default function VicetagramPage() {
           callee_id: targetHandle,
           call_type: type,
           status: "ringing",
+          caller_candidates: [],
+          callee_candidates: [],
         }),
       });
       const row = Array.isArray(created) ? created[0] : created;
       createdSignalId = row?.id || null;
-      if (createdSignalId) seenCallSignalIdsRef.current.add(createdSignalId);
+      if (createdSignalId) {
+        seenCallSignalIdsRef.current.add(createdSignalId);
+        if (pc) {
+          pc.onicecandidate = (ev) => {
+            if (ev.candidate) {
+              appendIceCandidateToSignal(createdSignalId, "caller", ev.candidate.toJSON());
+            }
+          };
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(createdSignalId)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ offer_sdp: offer, updated_at: new Date().toISOString() }),
+          });
+        }
+      }
     } catch {}
 
     setCallState({
@@ -1015,6 +1215,25 @@ export default function VicetagramPage() {
         if (localVideoRef.current && type === "video") {
           localVideoRef.current.srcObject = stream;
         }
+        if (typeof RTCPeerConnection !== "undefined") {
+          const pc = new RTCPeerConnection({
+            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+          });
+          stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
+          pc.ontrack = (ev) => {
+            if (remoteVideoRef.current && ev.streams?.[0]) {
+              remoteVideoRef.current.srcObject = ev.streams[0];
+            }
+          };
+          if (sigId) {
+            pc.onicecandidate = (ev) => {
+              if (ev.candidate) {
+                appendIceCandidateToSignal(sigId, "callee", ev.candidate.toJSON());
+              }
+            };
+          }
+          peerConnRef.current = pc;
+        }
       } catch {
         mediaMode = "simulated";
       }
@@ -1026,6 +1245,7 @@ export default function VicetagramPage() {
           method: "PATCH",
           body: JSON.stringify({ status: "accepted", updated_at: new Date().toISOString() }),
         });
+        await pollActiveCallNegotiation(sigId, "callee");
       } catch {}
     }
 
@@ -1177,6 +1397,7 @@ export default function VicetagramPage() {
       }
 
       const createdAt = Date.now();
+      const expiresAt = createdAt + TWENTY_FOUR_HOURS_MS;
       const newStory = {
         id: createdAt,
         player_id: activeHandle,
@@ -1186,13 +1407,29 @@ export default function VicetagramPage() {
         image_url: uploadedStoryUrl,
         close_friends: storyCloseFriendsOnly,
         created_at: createdAt,
-        expires_at: createdAt + TWENTY_FOUR_HOURS_MS,
+        expires_at: expiresAt,
         viewers: [],
       };
 
       const nextStories = [newStory, ...allStories];
       setAllStories(nextStories);
       writeLocalJson("vicetagram_stories_global", nextStories);
+
+      try {
+        await sbFetch("/rest/v1/stories", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            player_id: activeHandle,
+            display_name: activeDisplayName,
+            avatar_url: avatarUrl,
+            text: storyTextDraft.trim(),
+            image_url: uploadedStoryUrl,
+            close_friends: storyCloseFriendsOnly,
+            expires_at: new Date(expiresAt).toISOString(),
+          }),
+        });
+      } catch {}
 
       setStoryTextDraft("");
       setStoryImageFile(null);
@@ -1495,7 +1732,7 @@ export default function VicetagramPage() {
 
     if (cmd === "/ayuda") {
       logReply =
-        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /ver [usuario] | /privacidad privada|publica | /nota [texto] | /bio [texto] | /ia on|off | /tema oscuro|claro | /dm [usuario] [msg]";
+        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /ver [usuario] | /privacidad privada|publica | /nota [texto] | /bio [texto] | /ia on|off | /tema oscuro|claro | /dm [usuario] [msg] | /llamada [usuario] | /video [usuario] | /limpiar";
     } else if (cmd === "/privacidad") {
       const makePrivate = arg1.toLowerCase() === "privada";
       await handleTogglePrivacy(makePrivate);
@@ -1564,6 +1801,17 @@ export default function VicetagramPage() {
       } else {
         logReply = "Uso: /dm [usuario] [mensaje]";
       }
+    } else if (cmd === "/llamada" || cmd === "/video") {
+      if (arg1) {
+        await startCallWithPeer(arg1, cmd === "/video" ? "video" : "audio");
+        logReply = `Iniciando ${cmd === "/video" ? "videollamada" : "llamada"} con @${arg1}.`;
+      } else {
+        logReply = `Uso: ${cmd} [usuario]`;
+      }
+    } else if (cmd === "/limpiar") {
+      setCommandLogs(["Consola limpiada. Usa /ayuda."]);
+      setCommandInput("");
+      return;
     } else {
       logReply = `Comando no reconocido: ${cmd}. Usa /ayuda.`;
     }
@@ -1860,11 +2108,16 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      const safeName = `${Date.now()}-${selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const fileToUpload =
+        aiFilterEnabled && aiFilterApplied
+          ? await applyVisualAiFilterToFile(selectedFile)
+          : selectedFile;
+
+      const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       await sbFetch(`/storage/v1/object/captures/${safeName}`, {
         method: "POST",
         isUpload: true,
-        body: selectedFile,
+        body: fileToUpload,
       });
 
       const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
@@ -1877,7 +2130,7 @@ export default function VicetagramPage() {
             player_id: activeHandle,
             caption: caption.trim() || "",
             image_url: publicImageUrl,
-            ai_filter_applied: aiFilterApplied,
+            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
           }),
         });
         await refreshAllData();
@@ -1888,7 +2141,7 @@ export default function VicetagramPage() {
             player_id: activeHandle,
             caption: caption.trim() || "",
             image_url: publicImageUrl,
-            ai_filter_applied: aiFilterApplied,
+            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
           },
           ...prev,
         ]);
@@ -1962,17 +2215,31 @@ export default function VicetagramPage() {
     });
   }
 
-  function addCommentToPost(pid, text, postAuthor = "") {
+  async function addCommentToPost(pid, text, postAuthor = "") {
     if (!text.trim()) return;
     const cleanComment = text.trim();
+    const commentObj = { id: Date.now(), author: activeHandle, text: cleanComment };
+
     setPostComments((prev) => {
       const next = {
         ...prev,
-        [pid]: [...(prev[pid] || []), { author: activeHandle, text: cleanComment }],
+        [pid]: [...(prev[pid] || []), commentObj],
       };
       writeLocalJson("vicetagram_comments_global", next);
       return next;
     });
+
+    try {
+      await sbFetch("/rest/v1/post_comments", {
+        method: "POST",
+        body: JSON.stringify({
+          post_id: pid,
+          author_id: activeHandle,
+          body: cleanComment,
+        }),
+      });
+    } catch {}
+
     if (postAuthor && postAuthor !== activeHandle) {
       pushNotification(
         `@${activeHandle} comentó en tu publicación`,
@@ -2195,7 +2462,7 @@ export default function VicetagramPage() {
                   }}
                 />
               )}
-              <video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} />
+              <video ref={remoteVideoRef} autoPlay playsInline style={{ width: callState.mediaMode === "real" ? "100%" : "0px", maxHeight: "160px", borderRadius: "14px", display: callState.mediaMode === "real" ? "block" : "none" }} />
 
               {(callState.type !== "video" || callState.cameraOff || callState.mediaMode !== "real") && (
                 <AvatarImage
@@ -2559,7 +2826,7 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* INICIO DE SESIÓN / REGISTRO CON FONDO DE LA SEGUNDA IMAGEN */}
+        {/* INICIO DE SESIÓN / REGISTRO */}
         {screen === "auth" && (
           <div
             style={{
@@ -3153,7 +3420,7 @@ export default function VicetagramPage() {
                     <div style={{ fontSize: "12px", color: theme.muted }}>Sé el primero en comentar.</div>
                   ) : (
                     (postComments[viewedPost.id] || []).map((c, idx) => (
-                      <div key={idx} style={{ fontSize: "12px" }}>
+                      <div key={c.id || idx} style={{ fontSize: "12px" }}>
                         <strong>@{c.author}:</strong> {c.text}
                       </div>
                     ))
@@ -4669,7 +4936,7 @@ export default function VicetagramPage() {
                               {openCommentsPostId === pid && (
                                 <div style={{ display: "grid", gap: "6px", paddingTop: "4px" }}>
                                   {commentsForPost.map((c, cIdx) => (
-                                    <div key={cIdx} style={{ fontSize: "12px" }}>
+                                    <div key={c.id || cIdx} style={{ fontSize: "12px" }}>
                                       <strong>{c.author}:</strong> {c.text}
                                     </div>
                                   ))}
@@ -6349,7 +6616,3 @@ export default function VicetagramPage() {
     </main>
   );
 }
-import VicetagramStoriesStrip from "../components/VicetagramStoriesStrip";
-import VicetagramSearchView from "../components/VicetagramSearchView";
-import MetaAiModalOrView from "../components/MetaAiModalOrView";
-import OwnerBadge from "../components/OwnerBadge";
