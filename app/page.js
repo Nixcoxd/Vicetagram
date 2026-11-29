@@ -226,11 +226,11 @@ function StarRatingIcon({ filled = false, size = 18 }) {
   );
 }
 
-function GoldStarRow({ count = 0, max = 5, size = 17 }) {
+function GoldStarRow({ count = 0, max = 5, size = 16 }) {
   const total = Math.max(1, max);
   const active = Math.max(0, Math.min(total, Number(count) || 0));
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
+    <div style={{ display: "inline-flex", alignItems: "center", gap: "2px" }}>
       {Array.from({ length: total }).map((_, idx) => (
         <StarRatingIcon key={idx} filled={idx < active} size={size} />
       ))}
@@ -399,13 +399,6 @@ export default function VicetagramPage() {
   const [navTab, setNavTab] = useState("feed");
   const [loginBgError, setLoginBgError] = useState(false);
 
-  const [activeOverlay, setActiveOverlay] = useState(null);
-  const [overlaySearchInput, setOverlaySearchInput] = useState("");
-  const [overlayAiPrompt, setOverlayAiPrompt] = useState("");
-  const [overlayAiResponse, setOverlayAiResponse] = useState(
-    "Meta AI lista en Vice City: pide ideas de capturas, comandos (/estrella, /dm, /privacidad) o rutas."
-  );
-
   const [recoverEmail, setRecoverEmail] = useState("");
   const [recoverStep, setRecoverStep] = useState("request");
   const [recoverCodeGenerated, setRecoverCodeGenerated] = useState("");
@@ -447,11 +440,11 @@ export default function VicetagramPage() {
   const [appLanguage, setAppLanguage] = useState("Español");
   const [igPlusActive, setIgPlusActive] = useState(false);
   const [metaVerifiedActive, setMetaVerifiedActive] = useState(false);
-  const [aiHelpInput, setAiHelpInput] = useState("");
-  const [aiHelpMessages, setAiHelpMessages] = useState([
+  const [helpInput, setHelpInput] = useState("");
+  const [helpMessages, setHelpMessages] = useState([
     {
-      from: "ai",
-      text: "Hola, soy el Asistente de ayuda de Meta AI para Vicetagram. Pregúntame sobre llamadas/videollamadas, sonidos, privacidad, estrellas o comandos como /ayuda.",
+      from: "support",
+      text: "Hola, soy el Asistente de ayuda de Vicetagram. Pregúntame sobre llamadas/videollamadas, sonidos, privacidad, estrellas o comandos como /ayuda.",
     },
   ]);
 
@@ -572,7 +565,7 @@ export default function VicetagramPage() {
   const newPasswordValid =
     newPwdChecks.minLength && newPwdChecks.hasUpper && newPwdChecks.hasNumber;
 
-  const activeHandle = currentUser?.player_id || playerId || "Nixcoxd";
+  const activeHandle = currentUser?.player_id || playerId || "NixcoxD";
   const activeDisplayName = displayName || activeHandle;
 
   function unlockAudioContext() {
@@ -2269,14 +2262,6 @@ export default function VicetagramPage() {
       )
     : otherRegisteredUsers;
 
-  const overlayFilteredUsers = overlaySearchInput.trim()
-    ? otherRegisteredUsers.filter(
-        (p) =>
-          p.player_id.toLowerCase().includes(overlaySearchInput.trim().toLowerCase()) ||
-          (p.display_name || "").toLowerCase().includes(overlaySearchInput.trim().toLowerCase())
-      )
-    : otherRegisteredUsers;
-
   const allConversationHandles = Array.from(
     new Set([...Object.keys(chatThreads), ...myFollowingList, ...myFollowersList])
   ).filter((h) => h && h !== activeHandle && !blockedUsers.includes(h));
@@ -2333,6 +2318,7 @@ export default function VicetagramPage() {
   }
 
   const isFeedHomeView = screen === "app" && !inspectedUser && navTab === "feed";
+  const isProfileView = screen === "app" && !inspectedUser && navTab === "profile";
 
   return (
     <main
@@ -2669,7 +2655,7 @@ export default function VicetagramPage() {
               </button>
             </div>
           </div>
-        ) : screen === "app" ? (
+        ) : screen === "app" && !isProfileView ? (
           <div
             style={{
               padding: "10px 14px",
@@ -2685,7 +2671,6 @@ export default function VicetagramPage() {
                 setInspectedUser(null);
                 setActiveChatHandle(null);
                 setActiveSubModal(null);
-                setActiveOverlay(null);
                 setNavTab("feed");
               }}
               style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
@@ -4051,7 +4036,7 @@ export default function VicetagramPage() {
                 {activeSubModal === "favorites" && "Favoritos"}
                 {activeSubModal === "muted" && "Silenciados"}
                 {activeSubModal === "restricted" && "Restringidas"}
-                {activeSubModal === "ai_assistant" && "Asistente de ayuda de Meta AI"}
+                {activeSubModal === "help_assistant" && "Centro de ayuda de Vicetagram"}
                 {activeSubModal === "commands_console" && "Consola de Comandos y Moderación"}
                 {activeSubModal === "info_panel" && "Ajustes y Estado"}
               </strong>
@@ -4264,16 +4249,16 @@ export default function VicetagramPage() {
               </div>
             )}
 
-            {activeSubModal === "ai_assistant" && (
+            {activeSubModal === "help_assistant" && (
               <div style={{ display: "grid", gap: "10px" }}>
                 <div style={{ display: "grid", gap: "8px", maxHeight: "340px", overflowY: "auto" }}>
-                  {aiHelpMessages.map((m, i) => (
+                  {helpMessages.map((m, i) => (
                     <div
                       key={i}
                       style={{
                         padding: "10px 12px",
                         borderRadius: "12px",
-                        backgroundColor: m.from === "ai" ? "#18181B" : "#7E22CE",
+                        backgroundColor: m.from === "support" ? "#18181B" : "#7E22CE",
                         color: "#FFFFFF",
                         fontSize: "12px",
                         lineHeight: 1.4,
@@ -4286,23 +4271,24 @@ export default function VicetagramPage() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (!aiHelpInput.trim()) return;
-                    const q = aiHelpInput.trim();
-                    const reply = q.toLowerCase().includes("llamada") || q.toLowerCase().includes("video")
-                      ? "Dentro de cualquier chat abre la sala y toca 📞 para llamada de audio o 📹 para videollamada."
-                      : q.toLowerCase().includes("sonido") || q.toLowerCase().includes("notific")
-                      ? "En Notificaciones y Sonidos puedes elegir tono Web Audio, volumen o silenciar alertas."
-                      : "Usa /ayuda en la consola de comandos para ver /estrella, /ban, /unban, /privacidad o /dm.";
-                    setAiHelpMessages((prev) => [...prev, { from: "user", text: q }, { from: "ai", text: reply }]);
-                    setAiHelpInput("");
+                    if (!helpInput.trim()) return;
+                    const q = helpInput.trim();
+                    const reply =
+                      q.toLowerCase().includes("llamada") || q.toLowerCase().includes("video")
+                        ? "Dentro de cualquier chat abre la sala y toca 📞 para llamada de audio o 📹 para videollamada."
+                        : q.toLowerCase().includes("sonido") || q.toLowerCase().includes("notific")
+                        ? "En Notificaciones y Sonidos puedes elegir tono Web Audio, volumen o silenciar alertas."
+                        : "Usa /ayuda en la consola de comandos para ver /estrella, /ban, /unban, /privacidad o /dm.";
+                    setHelpMessages((prev) => [...prev, { from: "user", text: q }, { from: "support", text: reply }]);
+                    setHelpInput("");
                   }}
                   style={{ display: "flex", gap: "6px" }}
                 >
                   <input
                     type="text"
-                    value={aiHelpInput}
-                    onChange={(e) => setAiHelpInput(e.target.value)}
-                    placeholder="Pregunta sobre Vicetagram..."
+                    value={helpInput}
+                    onChange={(e) => setHelpInput(e.target.value)}
+                    placeholder="Escribe tu duda sobre Vicetagram..."
                     style={{ flex: 1, padding: "9px 10px", borderRadius: "8px", backgroundColor: "#1C1C1E", color: "#FFFFFF", border: "1px solid #3F3F46", fontSize: "12px" }}
                   />
                   <button type="submit" style={{ padding: "9px 12px", borderRadius: "8px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}>
@@ -4416,233 +4402,7 @@ export default function VicetagramPage() {
 
         {screen === "app" && (
           <>
-            <div style={{ padding: navTab === "settings" ? "0 0 92px" : "10px 14px 92px", display: "grid", gap: "14px", flex: 1 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "8px",
-                  flexWrap: "wrap",
-                  padding: "6px 10px",
-                  borderRadius: "12px",
-                  backgroundColor: theme.card,
-                  border: `1px solid ${theme.border}`,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontWeight: 700, fontSize: "13px", color: theme.text }}>
-                    @{activeHandle}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: 800,
-                      padding: "2px 7px",
-                      borderRadius: "999px",
-                      backgroundColor: "rgba(168, 85, 247, 0.2)",
-                      color: "#E9D5FF",
-                    }}
-                  >
-                    OWNER · {warningStars}/5 ★
-                  </span>
-                </div>
-
-                <div style={{ display: "flex", gap: "6px" }}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveOverlay((prev) => (prev === "search" ? null : "search"))}
-                    style={{
-                      padding: "6px 10px",
-                      borderRadius: "10px",
-                      border: `1px solid ${theme.border}`,
-                      backgroundColor: activeOverlay === "search" ? theme.accentPurple : theme.elevated,
-                      color: "#FFFFFF",
-                      fontWeight: 700,
-                      fontSize: "11px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    🔍 Buscar
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveOverlay((prev) => (prev === "meta-ai" ? null : "meta-ai"))}
-                    style={{
-                      padding: "6px 10px",
-                      borderRadius: "10px",
-                      border: `1px solid ${theme.border}`,
-                      backgroundColor: activeOverlay === "meta-ai" ? "#2563EB" : theme.elevated,
-                      color: "#FFFFFF",
-                      fontWeight: 700,
-                      fontSize: "11px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    ✨ Meta AI
-                  </button>
-                </div>
-              </div>
-
-              {activeOverlay === "search" && (
-                <div
-                  style={{
-                    padding: "12px",
-                    borderRadius: "14px",
-                    backgroundColor: theme.card,
-                    border: `1px solid ${theme.border}`,
-                    display: "grid",
-                    gap: "8px",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "12px" }}>Búsqueda rápida en Vicetagram</strong>
-                    <button
-                      type="button"
-                      onClick={() => setActiveOverlay(null)}
-                      style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", cursor: "pointer" }}
-                    >
-                      Cerrar
-                    </button>
-                  </div>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setSearchQuery(overlaySearchInput);
-                      setActiveOverlay(null);
-                      setNavTab("search");
-                    }}
-                    style={{ display: "flex", gap: "6px" }}
-                  >
-                    <input
-                      type="text"
-                      value={overlaySearchInput}
-                      onChange={(e) => setOverlaySearchInput(e.target.value)}
-                      placeholder="Buscar jugador o @usuario..."
-                      style={{
-                        flex: 1,
-                        padding: "8px 10px",
-                        borderRadius: "8px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "12px",
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      style={{
-                        padding: "8px 12px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: theme.accentPurple,
-                        color: "#FFFFFF",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Ir
-                    </button>
-                  </form>
-                  <div style={{ display: "grid", gap: "4px", maxHeight: "140px", overflowY: "auto" }}>
-                    {overlayFilteredUsers.slice(0, 5).map((u) => (
-                      <button
-                        key={u.player_id}
-                        type="button"
-                        onClick={() => {
-                          setActiveOverlay(null);
-                          setInspectedUser(u);
-                        }}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          padding: "6px 8px",
-                          borderRadius: "8px",
-                          border: "none",
-                          backgroundColor: theme.elevated,
-                          color: theme.text,
-                          fontSize: "12px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <span>@{u.player_id}</span>
-                        <span style={{ color: theme.muted }}>{u.display_name || u.player_id}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {activeOverlay === "meta-ai" && (
-                <div
-                  style={{
-                    padding: "12px",
-                    borderRadius: "14px",
-                    backgroundColor: theme.card,
-                    border: `1px solid ${theme.border}`,
-                    display: "grid",
-                    gap: "8px",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "12px" }}>✨ Meta AI · Asistente Vicetagram</strong>
-                    <button
-                      type="button"
-                      onClick={() => setActiveOverlay(null)}
-                      style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", cursor: "pointer" }}
-                    >
-                      Cerrar
-                    </button>
-                  </div>
-                  <div style={{ fontSize: "12px", color: theme.muted, lineHeight: 1.4 }}>{overlayAiResponse}</div>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!overlayAiPrompt.trim()) return;
-                      const q = overlayAiPrompt.trim();
-                      setOverlayAiResponse(
-                        `Para "${q}": revisa el filtro anti-IA al subir capturas, usa /estrella +1 o /ban para moderación y abre cualquier chat para audio o video.`
-                      );
-                      setOverlayAiPrompt("");
-                    }}
-                    style={{ display: "flex", gap: "6px" }}
-                  >
-                    <input
-                      type="text"
-                      value={overlayAiPrompt}
-                      onChange={(e) => setOverlayAiPrompt(e.target.value)}
-                      placeholder="Pregúntale algo a Meta AI..."
-                      style={{
-                        flex: 1,
-                        padding: "8px 10px",
-                        borderRadius: "8px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "12px",
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      style={{
-                        padding: "8px 12px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "#2563EB",
-                        color: "#FFFFFF",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Preguntar
-                    </button>
-                  </form>
-                </div>
-              )}
-
+            <div style={{ padding: navTab === "settings" ? "0 0 88px" : "12px 14px 88px", display: "grid", gap: "12px", flex: 1 }}>
               {inspectedUser ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -4699,7 +4459,7 @@ export default function VicetagramPage() {
                         <AvatarImage
                           src={inspectedUser.avatar_url}
                           label={inspectedUser.display_name || inspectedUser.player_id}
-                          size={74}
+                          size={76}
                           ring={Boolean(inspectedActiveStory || inspectedUser.note_bubble)}
                         />
                       </button>
@@ -5889,39 +5649,68 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "profile" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "grid", gap: "11px" }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "36px 1fr 68px",
+                      alignItems: "center",
+                    }}
+                  >
                     <button
                       type="button"
                       onClick={() => setStoryComposerOpen(true)}
-                      title="Subir historia de 24 horas"
-                      style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer" }}
+                      aria-label="Nueva historia o publicación"
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: theme.text,
+                        fontSize: "26px",
+                        lineHeight: 1,
+                        fontWeight: 300,
+                        cursor: "pointer",
+                        padding: 0,
+                        textAlign: "left",
+                      }}
                     >
                       +
                     </button>
+
                     <button
                       type="button"
                       onClick={() => handleTogglePrivacy()}
                       title="Cambiar entre cuenta Pública y Privada"
                       style={{
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.elevated,
+                        justifySelf: "center",
+                        border: "none",
+                        background: "transparent",
                         color: theme.text,
-                        borderRadius: "999px",
-                        padding: "4px 10px",
                         fontWeight: 800,
-                        fontSize: "12px",
+                        fontSize: "15px",
                         cursor: "pointer",
+                        padding: "2px 6px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
                       }}
                     >
-                      {privateAccount ? "🔒 Privada" : "🌐 Pública"} · {activeHandle}
+                      <span>{privateAccount ? "🔒" : "🌐"}</span>
+                      <span>{activeHandle}</span>
                     </button>
-                    <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+
+                    <div style={{ display: "flex", gap: "12px", alignItems: "center", justifyContent: "flex-end" }}>
                       <button
                         type="button"
                         onClick={() => setMemoriesModalOpen(true)}
                         title="Recuerdos y Archivo de Historias"
-                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "14px", cursor: "pointer" }}
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          color: theme.text,
+                          fontSize: "16px",
+                          cursor: "pointer",
+                          padding: 0,
+                        }}
                       >
                         ↺
                       </button>
@@ -5932,14 +5721,22 @@ export default function VicetagramPage() {
                           setNavTab("settings");
                         }}
                         title="Configuración y actividad"
-                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          color: theme.text,
+                          fontSize: "20px",
+                          cursor: "pointer",
+                          padding: 0,
+                          lineHeight: 1,
+                        }}
                       >
                         ☰
                       </button>
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "16px", paddingTop: "4px" }}>
                     <div style={{ position: "relative", flexShrink: 0 }}>
                       <button
                         type="button"
@@ -5951,16 +5748,21 @@ export default function VicetagramPage() {
                           transform: "translateX(-50%)",
                           backgroundColor: theme.elevated,
                           border: `1px solid ${theme.border}`,
-                          borderRadius: "10px",
-                          padding: "2px 7px",
-                          fontSize: "10px",
-                          color: theme.muted,
+                          borderRadius: "12px",
+                          padding: "3px 8px",
+                          fontSize: "10.5px",
+                          color: theme.text,
                           whiteSpace: "nowrap",
+                          maxWidth: "110px",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
                           cursor: "pointer",
+                          zIndex: 2,
                         }}
                       >
                         {noteBubble || "Nota..."}
                       </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -5974,43 +5776,71 @@ export default function VicetagramPage() {
                             });
                           }
                         }}
-                        style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
+                        style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", display: "block" }}
                       >
                         <AvatarImage
                           src={avatarUrl}
                           label={activeDisplayName}
-                          size={76}
+                          size={78}
                           ring={myActiveStories.length > 0 || Boolean(noteBubble)}
                           greenRing={myActiveStories[0]?.close_friends}
                         />
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setStoryComposerOpen(true)}
+                        aria-label="Agregar historia"
+                        style={{
+                          position: "absolute",
+                          bottom: "1px",
+                          right: "1px",
+                          width: "22px",
+                          height: "22px",
+                          borderRadius: "999px",
+                          backgroundColor: "#FFFFFF",
+                          color: "#000000",
+                          border: `2px solid ${theme.surface}`,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: "15px",
+                          fontWeight: 900,
+                          lineHeight: 1,
+                          cursor: "pointer",
+                          padding: 0,
+                          zIndex: 3,
+                        }}
+                      >
+                        +
+                      </button>
                     </div>
 
-                    <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center" }}>
+                    <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center", gap: "4px" }}>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myPosts.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.muted }}>publicaciones</div>
+                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myPosts.length}</div>
+                        <div style={{ fontSize: "11px", color: theme.text }}>publicaciones</div>
                       </div>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myFollowersList.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.muted }}>seguidores</div>
+                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myFollowersList.length}</div>
+                        <div style={{ fontSize: "11px", color: theme.text }}>seguidores</div>
                       </div>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myFollowingList.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.muted }}>seguidos</div>
+                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myFollowingList.length}</div>
+                        <div style={{ fontSize: "11px", color: theme.text }}>seguidos</div>
                       </div>
                     </div>
                   </div>
 
                   <div style={{ display: "grid", gap: "4px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
                       <span style={{ fontWeight: 700, fontSize: "14px" }}>{activeDisplayName}</span>
-                      <GoldStarRow count={warningStars} max={5} size={16} />
+                      <GoldStarRow count={warningStars} max={5} size={15} />
                     </div>
                     {bioText && (
-                      <div style={{ fontSize: "13px", lineHeight: 1.35, whiteSpace: "pre-line" }}>{bioText}</div>
+                      <div style={{ fontSize: "12.5px", lineHeight: 1.35, whiteSpace: "pre-line", color: theme.text }}>{bioText}</div>
                     )}
-                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", marginTop: "2px" }}>
                       {musicTrack && (
                         <span
                           style={{
@@ -6123,7 +5953,7 @@ export default function VicetagramPage() {
                     </form>
                   )}
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px", gap: "6px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 36px", gap: "6px" }}>
                     <button
                       type="button"
                       onClick={() => setEditingProfile(!editingProfile)}
@@ -6174,27 +6004,28 @@ export default function VicetagramPage() {
                     </button>
                   </div>
 
-                  <div style={{ display: "flex", gap: "12px", alignItems: "center", overflowX: "auto" }}>
+                  <div style={{ display: "flex", gap: "12px", alignItems: "center", overflowX: "auto", padding: "2px 0" }}>
                     <button
                       type="button"
                       onClick={() => setStoryComposerOpen(true)}
-                      style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer" }}
+                      style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer", padding: 0 }}
                     >
                       <div
                         style={{
-                          width: "58px",
-                          height: "58px",
+                          width: "56px",
+                          height: "56px",
                           borderRadius: "999px",
-                          border: `1px solid ${theme.border}`,
+                          border: `1.5px solid ${theme.border}`,
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
                           fontSize: "24px",
+                          fontWeight: 300,
                         }}
                       >
                         +
                       </div>
-                      <span style={{ fontSize: "11px" }}>Historia 24h</span>
+                      <span style={{ fontSize: "11px" }}>Nueva</span>
                     </button>
 
                     {highlights.map((hl) => (
@@ -6205,9 +6036,9 @@ export default function VicetagramPage() {
                           const foundStory = myMemoryStories.find((s) => s.id === hl.story_id);
                           if (foundStory) setStoryViewer(foundStory);
                         }}
-                        style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer" }}
+                        style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer", padding: 0 }}
                       >
-                        <AvatarImage src={hl.cover_url} label={hl.title} size={58} ring={true} />
+                        <AvatarImage src={hl.cover_url} label={hl.title} size={56} ring={true} />
                         <span style={{ fontSize: "11px" }}>{hl.title}</span>
                       </button>
                     ))}
@@ -6225,7 +6056,7 @@ export default function VicetagramPage() {
                         type="button"
                         onClick={() => setProfileGridTab(t.id)}
                         style={{
-                          padding: "10px",
+                          padding: "9px",
                           border: "none",
                           borderBottom: profileGridTab === t.id ? `2px solid ${theme.text}` : "2px solid transparent",
                           background: "transparent",
@@ -6242,7 +6073,7 @@ export default function VicetagramPage() {
                   {displayedProfilePosts.length === 0 ? (
                     <div style={{ padding: "24px 12px", textAlign: "center", display: "grid", gap: "8px", justifyItems: "center" }}>
                       <div style={{ fontSize: "17px", fontWeight: 800 }}>Crea tu primera publicación</div>
-                      <div style={{ fontSize: "12px", color: theme.muted }}>Dale tu toque personal a este espacio.</div>
+                      <div style={{ fontSize: "12px", color: theme.muted }}>Comparte tu punto de vista.</div>
                       <button
                         type="button"
                         onClick={() => setNavTab("create")}
@@ -6303,7 +6134,7 @@ export default function VicetagramPage() {
                       type="text"
                       value={settingsSearch}
                       onChange={(e) => setSettingsSearch(e.target.value)}
-                      placeholder="Q Buscar"
+                      placeholder="Buscar en configuración..."
                       style={{
                         width: "100%",
                         padding: "9px 14px",
@@ -6624,14 +6455,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="?"
                         title="Ayuda"
-                        onClick={() => setActiveSubModal("ai_assistant")}
-                      />
-                    )}
-                    {matchesSettingsFilter("Asistente de ayuda de Meta AI") && (
-                      <SettingsRow
-                        icon="◔"
-                        title="Asistente de ayuda de Meta AI"
-                        onClick={() => setActiveSubModal("ai_assistant")}
+                        onClick={() => setActiveSubModal("help_assistant")}
                       />
                     )}
                     {matchesSettingsFilter("Servicio de ayuda") && (
@@ -6690,16 +6514,15 @@ export default function VicetagramPage() {
                   background: "linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.82) 38%, rgba(0,0,0,0.96) 100%)",
                   display: "flex",
                   alignItems: "center",
-                  gap: "10px",
                 }}
               >
                 <nav
                   aria-label="Navegación principal"
                   style={{
-                    flex: 1,
+                    width: "100%",
                     height: "52px",
                     borderRadius: "999px",
-                    backgroundColor: "rgba(38, 38, 42, 0.92)",
+                    backgroundColor: "rgba(38, 38, 42, 0.94)",
                     border: "1px solid rgba(255,255,255,0.1)",
                     display: "grid",
                     gridTemplateColumns: "repeat(5, 1fr)",
@@ -6746,34 +6569,6 @@ export default function VicetagramPage() {
                     );
                   })}
                 </nav>
-
-                <button
-                  type="button"
-                  aria-label="Buscar rápido"
-                  onClick={() => {
-                    setInspectedUser(null);
-                    setNavTab("search");
-                  }}
-                  style={{
-                    width: "52px",
-                    height: "52px",
-                    borderRadius: "999px",
-                    backgroundColor: "rgba(38, 38, 42, 0.92)",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    color: "#FFFFFF",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                    flexShrink: 0,
-                    boxShadow: "0 10px 25px rgba(0,0,0,0.6)",
-                  }}
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="11" cy="11" r="7" />
-                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                  </svg>
-                </button>
               </div>
             )}
           </>
