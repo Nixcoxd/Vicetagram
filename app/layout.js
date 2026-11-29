@@ -15,12 +15,24 @@ const bebasNeue = Bebas_Neue({
 
 export const metadata = {
   title: 'Vicetagram · GTA VI Online',
+  applicationName: 'Vicetagram',
   description: 'Red social móvil de capturas reales de GTA VI Online',
-  manifest: '/manifest.json'
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    title: 'Vicetagram',
+    statusBarStyle: 'black-translucent'
+  },
+  formatDetection: {
+    telephone: false
+  }
 };
 
 export const viewport = {
-  themeColor: '#ec4899'
+  themeColor: '#ec4899',
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover'
 };
 
 export default function RootLayout({ children }) {
