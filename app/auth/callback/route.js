@@ -7,7 +7,11 @@ export async function GET(request) {
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL("/", url.origin));
+    if (!error) {
+      const next = url.searchParams.get("next");
+      const destination = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+      return NextResponse.redirect(new URL(destination, url.origin));
+    }
   }
   return NextResponse.redirect(new URL("/login?error=auth_callback", url.origin));
 }
