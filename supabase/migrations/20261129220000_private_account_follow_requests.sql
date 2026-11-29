@@ -26,6 +26,41 @@ alter table public.friend_requests
 create index if not exists friend_requests_follow_lookup_idx
   on public.friend_requests (sender_id, recipient_id, status);
 
+-- A client cannot forge an accepted follow to a private profile.
+drop policy if exists friend_requests_insert_sender on public.friend_requests;
+create policy friend_requests_insert_sender on public.friend_requests
+  for insert to authenticated
+  with check (
+    exists (
+      select 1 from public.profiles sender_profile
+      where sender_profile.id = (select auth.uid())
+        and sender_profile.player_id = friend_requests.sender_id
+    )
+    and (
+      (
+        friend_requests.status = 'pending'
+        and exists (
+          select 1 from public.profiles recipient_profile
+          where recipient_profile.player_id = friend_requests.recipient_id
+            and recipient_profile.is_private = true
+        )
+      )
+      or
+      (
+        friend_requests.status = 'accepted'
+        and exists (
+          select 1 from public.profiles recipient_profile
+          where recipient_profile.player_id = friend_requests.recipient_id
+            and recipient_profile.is_private = false
+        )
+      )
+    )
+  );
+
+-- Follow requests may only change their status; sender/recipient identity is immutable.
+revoke update on public.friend_requests from authenticated;
+grant update (status) on public.friend_requests to authenticated;
+
 -- Replace the previous blanket authenticated-read policies.
 drop policy if exists posts_read_authenticated on public.posts;
 create policy posts_read_visible_account on public.posts
