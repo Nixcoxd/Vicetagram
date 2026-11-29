@@ -6469,7 +6469,7 @@ export default function VicetagramPage() {
                   left: 0,
                   right: 0,
                   zIndex: 25,
-                  padding: "8px 14px 12px",
+                  padding: "8px 14px calc(12px + env(safe-area-inset-bottom))",
                   background: "linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.82) 38%, rgba(0,0,0,0.96) 100%)",
                   display: "flex",
                   alignItems: "center",
@@ -6503,6 +6503,7 @@ export default function VicetagramPage() {
                         key={item.id}
                         type="button"
                         aria-label={item.label}
+                        aria-current={active ? "page" : undefined}
                         onClick={() => {
                           setInspectedUser(null);
                           setNavTab(item.id);
