@@ -719,7 +719,7 @@ export default function VicetagramPage() {
         const textBody = row.body || "";
         const fromMe = sender === forHandle;
         const peer = fromMe ? recipient : sender;
-        if (!peer || !textBody) continue;
+        if (!peer || (!textBody && !row.media_path)) continue;
         if (!fromMe && blockedUsers.includes(sender)) continue;
 
         if (!grouped[peer]) grouped[peer] = [];
@@ -727,8 +727,15 @@ export default function VicetagramPage() {
           id: row.id,
           fromMe,
           text: textBody,
+          mediaType: row.media_type || "text",
+          mediaPath: row.media_path || null,
+          mediaMimeType: row.media_mime_type || null,
+          mediaSizeBytes: row.media_size_bytes || null,
+          durationSeconds: row.duration_seconds || null,
+          replyToId: row.reply_to_id || null,
           liked: Boolean(row.liked),
-          delivered: true,
+          delivered: Boolean(row.delivered_at || fromMe),
+          read: Boolean(row.read_at),
           time: formatMessageTime(row.created_at),
         });
 
@@ -1538,12 +1545,26 @@ export default function VicetagramPage() {
     }
   }
 
-  function markPeerAsRead(peerHandle) {
+  async function markPeerAsRead(peerHandle) {
     setUnreadPeers((prev) => {
       const next = prev.filter((h) => h !== peerHandle);
       writeLocalJson(`vicetagram_unread_peers_${activeHandle}`, next);
       return next;
     });
+
+    if (!activeHandle || !peerHandle) return;
+    try {
+      await sbFetch(
+        `/rest/v1/direct_messages?sender_id=eq.${encodeURIComponent(peerHandle)}&recipient_id=eq.${encodeURIComponent(activeHandle)}&read_at=is.null`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ read_at: new Date().toISOString() }),
+        }
+      );
+      await syncDirectMessages(activeHandle);
+    } catch (err) {
+      setErrorMsg(`No se pudo guardar el visto: ${err?.message || "error de conexión"}.`);
+    }
   }
 
   async function toggleMessageLike(targetHandle, msgId) {
