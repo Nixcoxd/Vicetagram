@@ -5321,7 +5321,14 @@ export default function VicetagramPage() {
                                   wordBreak: "break-word",
                                 }}
                               >
-                                {m.text}
+                                {m.mediaType === "image" && m.mediaUrl ? (
+                                  <a href={m.mediaUrl} target="_blank" rel="noreferrer">
+                                    <img src={m.mediaUrl} alt="Foto enviada en el chat"
+                                      style={{ display: "block", maxWidth: "100%", maxHeight: "280px", borderRadius: "10px", objectFit: "contain" }} />
+                                  </a>
+                                ) : m.mediaType === "audio" && m.mediaUrl ? (
+                                  <audio controls preload="none" src={m.mediaUrl} style={{ maxWidth: "240px", height: "38px" }} />
+                                ) : m.text}
                               </div>
                               <div
                                 style={{
