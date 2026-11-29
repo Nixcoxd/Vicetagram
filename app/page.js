@@ -399,7 +399,13 @@ export default function VicetagramPage() {
   const [navTab, setNavTab] = useState("feed");
   const [loginBgError, setLoginBgError] = useState(false);
 
-  // Recuperación de contraseña
+  const [activeOverlay, setActiveOverlay] = useState(null);
+  const [overlaySearchInput, setOverlaySearchInput] = useState("");
+  const [overlayAiPrompt, setOverlayAiPrompt] = useState("");
+  const [overlayAiResponse, setOverlayAiResponse] = useState(
+    "Meta AI lista en Vice City: pide ideas de capturas, comandos (/estrella, /dm, /privacidad) o rutas."
+  );
+
   const [recoverEmail, setRecoverEmail] = useState("");
   const [recoverStep, setRecoverStep] = useState("request");
   const [recoverCodeGenerated, setRecoverCodeGenerated] = useState("");
@@ -407,12 +413,10 @@ export default function VicetagramPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  // Directorio de perfiles
   const [directoryProfiles, setDirectoryProfiles] = useState([]);
   const [inspectedUser, setInspectedUser] = useState(null);
   const [inspectedTab, setInspectedTab] = useState("posts");
 
-  // Modales y visores
   const [viewedPost, setViewedPost] = useState(null);
   const [enlargedAvatar, setEnlargedAvatar] = useState(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -421,7 +425,6 @@ export default function VicetagramPage() {
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
 
-  // Banner flotante de notificación y sonidos Web Audio API
   const [toastBanner, setToastBanner] = useState(null);
   const [soundTone, setSoundTone] = useState("pop_ig");
   const [soundVolume, setSoundVolume] = useState(0.75);
@@ -452,7 +455,6 @@ export default function VicetagramPage() {
     },
   ]);
 
-  // Llamadas y Videollamadas (WebRTC con señalización SDP/ICE + UI)
   const [callState, setCallState] = useState({
     status: "idle",
     type: "audio",
@@ -474,7 +476,6 @@ export default function VicetagramPage() {
   const appliedRemoteAnswerRef = useRef(false);
   const addedRemoteIceCountRef = useRef(0);
 
-  // Historias 24h, Recuerdos y Destacadas
   const [allStories, setAllStories] = useState([]);
   const [highlights, setHighlights] = useState([]);
   const [storyTextDraft, setStoryTextDraft] = useState("");
@@ -483,11 +484,9 @@ export default function VicetagramPage() {
   const [storyViewer, setStoryViewer] = useState(null);
   const [storyReply, setStoryReply] = useState("");
 
-  // Notificaciones y Mejores Amigos
   const [notifications, setNotifications] = useState([]);
   const [closeFriends, setCloseFriends] = useState([]);
 
-  // Bandeja DM y Chat
   const [inboxTab, setInboxTab] = useState("primary");
   const [activeChatHandle, setActiveChatHandle] = useState(null);
   const [chatThreads, setChatThreads] = useState({});
@@ -497,7 +496,6 @@ export default function VicetagramPage() {
   const [sendingMsg, setSendingMsg] = useState(false);
   const messagesEndRef = useRef(null);
 
-  // Datos del perfil activo
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [bioText, setBioText] = useState("");
@@ -507,7 +505,6 @@ export default function VicetagramPage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileGridTab, setProfileGridTab] = useState("posts");
 
-  // Auth
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accountType, setAccountType] = useState("cuenta básica");
@@ -516,13 +513,11 @@ export default function VicetagramPage() {
   const [pendingUser, setPendingUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
 
-  // Moderación y privacidad
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
   const [privateAccount, setPrivateAccount] = useState(false);
   const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
 
-  // Publicaciones e interacciones
   const [posts, setPosts] = useState([]);
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
@@ -538,7 +533,6 @@ export default function VicetagramPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [friendRequests, setFriendRequests] = useState([]);
 
-  // Consola de comandos
   const [commandInput, setCommandInput] = useState("");
   const [commandLogs, setCommandLogs] = useState([
     "Sistema listo. Escribe /ayuda para ver todos los comandos.",
@@ -578,7 +572,7 @@ export default function VicetagramPage() {
   const newPasswordValid =
     newPwdChecks.minLength && newPwdChecks.hasUpper && newPwdChecks.hasNumber;
 
-  const activeHandle = currentUser?.player_id || playerId || "usuario";
+  const activeHandle = currentUser?.player_id || playerId || "Nixcoxd";
   const activeDisplayName = displayName || activeHandle;
 
   function unlockAudioContext() {
@@ -2275,6 +2269,14 @@ export default function VicetagramPage() {
       )
     : otherRegisteredUsers;
 
+  const overlayFilteredUsers = overlaySearchInput.trim()
+    ? otherRegisteredUsers.filter(
+        (p) =>
+          p.player_id.toLowerCase().includes(overlaySearchInput.trim().toLowerCase()) ||
+          (p.display_name || "").toLowerCase().includes(overlaySearchInput.trim().toLowerCase())
+      )
+    : otherRegisteredUsers;
+
   const allConversationHandles = Array.from(
     new Set([...Object.keys(chatThreads), ...myFollowingList, ...myFollowersList])
   ).filter((h) => h && h !== activeHandle && !blockedUsers.includes(h));
@@ -2358,7 +2360,6 @@ export default function VicetagramPage() {
           position: "relative",
         }}
       >
-        {/* Banner flotante de notificación estilo Centro de Notificaciones */}
         {screen === "app" && toastBanner && (
           <div
             onClick={() => {
@@ -2419,7 +2420,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Pantalla de Llamada Entrante / Activa */}
         {screen === "app" && callState.status !== "idle" && (
           <div
             style={{
@@ -2593,7 +2593,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Cabecera superior: en feed muestra `+  Vicetagram  ♡`; en otras vistas muestra el logo */}
         {screen === "app" && isFeedHomeView ? (
           <div
             style={{
@@ -2686,6 +2685,7 @@ export default function VicetagramPage() {
                 setInspectedUser(null);
                 setActiveChatHandle(null);
                 setActiveSubModal(null);
+                setActiveOverlay(null);
                 setNavTab("feed");
               }}
               style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
@@ -2793,7 +2793,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Baneo a las 6 Estrellas */}
         {screen === "banned" && (
           <div style={{ padding: "28px 18px", textAlign: "center", display: "grid", gap: "12px" }}>
             <div style={{ fontSize: "18px", fontWeight: 900, color: "#EF4444" }}>
@@ -2826,7 +2825,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* INICIO DE SESIÓN / REGISTRO */}
         {screen === "auth" && (
           <div
             style={{
@@ -3116,7 +3114,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Recuperación de contraseña */}
         {screen === "recover" && (
           <div style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -3255,7 +3252,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* 2FA */}
         {screen === "2fa" && (
           <form onSubmit={handleVerify2fa} style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
             <div style={{ fontSize: "13px", color: theme.text }}>
@@ -3297,7 +3293,6 @@ export default function VicetagramPage() {
           </form>
         )}
 
-        {/* MODAL 1: Visor de Publicación en pantalla completa */}
         {screen === "app" && viewedPost && (
           <div
             style={{
@@ -3471,7 +3466,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 2: Foto de perfil ampliada */}
         {screen === "app" && enlargedAvatar && (
           <div
             onClick={() => setEnlargedAvatar(null)}
@@ -3507,7 +3501,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 3: Subir Historia de 24 horas */}
         {screen === "app" && storyComposerOpen && (
           <div
             style={{
@@ -3584,7 +3577,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 4: Recuerdos / Archivo de Historias */}
         {screen === "app" && memoriesModalOpen && (
           <div
             style={{
@@ -3685,7 +3677,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 5: Centro de Notificaciones */}
         {screen === "app" && notificationsOpen && (
           <div
             style={{
@@ -3779,7 +3770,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 6: Nota rápida */}
         {screen === "app" && quickNoteModalOpen && (
           <div
             style={{
@@ -3860,7 +3850,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 7: Compartir perfil */}
         {screen === "app" && shareModalOpen && (
           <div
             style={{
@@ -3926,7 +3915,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 8: Visor de Historia */}
         {screen === "app" && storyViewer && (
           <div
             style={{
@@ -4031,7 +4019,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 9: Sub-ajustes desde Configuración y actividad */}
         {screen === "app" && activeSubModal && (
           <div
             style={{
@@ -4393,7 +4380,6 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Aviso de privacidad en chat */}
         {screen === "app" && captureGuardOpen && (
           <div
             style={{
@@ -4428,12 +4414,236 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* App Principal */}
         {screen === "app" && (
           <>
             <div style={{ padding: navTab === "settings" ? "0 0 92px" : "10px 14px 92px", display: "grid", gap: "14px", flex: 1 }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  flexWrap: "wrap",
+                  padding: "6px 10px",
+                  borderRadius: "12px",
+                  backgroundColor: theme.card,
+                  border: `1px solid ${theme.border}`,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontWeight: 700, fontSize: "13px", color: theme.text }}>
+                    @{activeHandle}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 800,
+                      padding: "2px 7px",
+                      borderRadius: "999px",
+                      backgroundColor: "rgba(168, 85, 247, 0.2)",
+                      color: "#E9D5FF",
+                    }}
+                  >
+                    OWNER · {warningStars}/5 ★
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", gap: "6px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveOverlay((prev) => (prev === "search" ? null : "search"))}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: "10px",
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: activeOverlay === "search" ? theme.accentPurple : theme.elevated,
+                      color: "#FFFFFF",
+                      fontWeight: 700,
+                      fontSize: "11px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    🔍 Buscar
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveOverlay((prev) => (prev === "meta-ai" ? null : "meta-ai"))}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: "10px",
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: activeOverlay === "meta-ai" ? "#2563EB" : theme.elevated,
+                      color: "#FFFFFF",
+                      fontWeight: 700,
+                      fontSize: "11px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    ✨ Meta AI
+                  </button>
+                </div>
+              </div>
+
+              {activeOverlay === "search" && (
+                <div
+                  style={{
+                    padding: "12px",
+                    borderRadius: "14px",
+                    backgroundColor: theme.card,
+                    border: `1px solid ${theme.border}`,
+                    display: "grid",
+                    gap: "8px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <strong style={{ fontSize: "12px" }}>Búsqueda rápida en Vicetagram</strong>
+                    <button
+                      type="button"
+                      onClick={() => setActiveOverlay(null)}
+                      style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", cursor: "pointer" }}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setSearchQuery(overlaySearchInput);
+                      setActiveOverlay(null);
+                      setNavTab("search");
+                    }}
+                    style={{ display: "flex", gap: "6px" }}
+                  >
+                    <input
+                      type="text"
+                      value={overlaySearchInput}
+                      onChange={(e) => setOverlaySearchInput(e.target.value)}
+                      placeholder="Buscar jugador o @usuario..."
+                      style={{
+                        flex: 1,
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: `1px solid ${theme.border}`,
+                        backgroundColor: theme.inputBg,
+                        color: theme.text,
+                        fontSize: "12px",
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: theme.accentPurple,
+                        color: "#FFFFFF",
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Ir
+                    </button>
+                  </form>
+                  <div style={{ display: "grid", gap: "4px", maxHeight: "140px", overflowY: "auto" }}>
+                    {overlayFilteredUsers.slice(0, 5).map((u) => (
+                      <button
+                        key={u.player_id}
+                        type="button"
+                        onClick={() => {
+                          setActiveOverlay(null);
+                          setInspectedUser(u);
+                        }}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          padding: "6px 8px",
+                          borderRadius: "8px",
+                          border: "none",
+                          backgroundColor: theme.elevated,
+                          color: theme.text,
+                          fontSize: "12px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <span>@{u.player_id}</span>
+                        <span style={{ color: theme.muted }}>{u.display_name || u.player_id}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeOverlay === "meta-ai" && (
+                <div
+                  style={{
+                    padding: "12px",
+                    borderRadius: "14px",
+                    backgroundColor: theme.card,
+                    border: `1px solid ${theme.border}`,
+                    display: "grid",
+                    gap: "8px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <strong style={{ fontSize: "12px" }}>✨ Meta AI · Asistente Vicetagram</strong>
+                    <button
+                      type="button"
+                      onClick={() => setActiveOverlay(null)}
+                      style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", cursor: "pointer" }}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                  <div style={{ fontSize: "12px", color: theme.muted, lineHeight: 1.4 }}>{overlayAiResponse}</div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!overlayAiPrompt.trim()) return;
+                      const q = overlayAiPrompt.trim();
+                      setOverlayAiResponse(
+                        `Para "${q}": revisa el filtro anti-IA al subir capturas, usa /estrella +1 o /ban para moderación y abre cualquier chat para audio o video.`
+                      );
+                      setOverlayAiPrompt("");
+                    }}
+                    style={{ display: "flex", gap: "6px" }}
+                  >
+                    <input
+                      type="text"
+                      value={overlayAiPrompt}
+                      onChange={(e) => setOverlayAiPrompt(e.target.value)}
+                      placeholder="Pregúntale algo a Meta AI..."
+                      style={{
+                        flex: 1,
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: `1px solid ${theme.border}`,
+                        backgroundColor: theme.inputBg,
+                        color: theme.text,
+                        fontSize: "12px",
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: "#2563EB",
+                        color: "#FFFFFF",
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Preguntar
+                    </button>
+                  </form>
+                </div>
+              )}
+
               {inspectedUser ? (
-                /* PERFIL DE OTRO USUARIO */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <button
@@ -4644,7 +4854,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "feed" ? (
-                /* FEED PRINCIPAL CON FILA DE HISTORIAS DE ARO DEGRADADO */
                 <div style={{ display: "grid", gap: "14px" }}>
                   <div style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 6px" }}>
                     <button
@@ -4968,7 +5177,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "messages" ? (
-                /* BANDEJA DE MENSAJES Y CHAT CON LLAMADA / VIDEOLLAMADA */
                 activeChatHandle ? (
                   <div style={{ display: "grid", gap: "10px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: "8px", borderBottom: `1px solid ${theme.border}` }}>
@@ -5419,7 +5627,6 @@ export default function VicetagramPage() {
                   </div>
                 )
               ) : navTab === "reels" ? (
-                /* REELS */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <strong style={{ fontSize: "16px" }}>Reels y Capturas</strong>
@@ -5479,7 +5686,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "create" ? (
-                /* CREAR PUBLICACIÓN O HISTORIA */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <form
                     onSubmit={handlePublishCapture}
@@ -5548,7 +5754,6 @@ export default function VicetagramPage() {
                   </button>
                 </div>
               ) : navTab === "search" ? (
-                /* BUSCAR CUENTAS REGISTRADAS */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "8px" }}>
                     <input
@@ -5684,7 +5889,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "profile" ? (
-                /* PERFIL PROPIO */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <button
@@ -5970,7 +6174,6 @@ export default function VicetagramPage() {
                     </button>
                   </div>
 
-                  {/* Historias Destacadas */}
                   <div style={{ display: "flex", gap: "12px", alignItems: "center", overflowX: "auto" }}>
                     <button
                       type="button"
@@ -6074,7 +6277,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : (
-                /* MENÚ CONFIGURACIÓN Y ACTIVIDAD */
                 <div style={{ backgroundColor: "#000000", color: "#F5F5F5", display: "grid" }}>
                   <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: "14px" }}>
                     <button
@@ -6390,160 +6592,82 @@ export default function VicetagramPage() {
                         onClick={() => setActiveSubModal("commands_console")}
                       />
                     )}
-                  </SettingsSectionBlock>
-
-                  <SettingsSectionBlock header="Suscripciones">
-                    {matchesSettingsFilter("Instagram Plus") && (
-                      <SettingsRow
-                        icon="✦"
-                        title="Instagram Plus"
-                        valueText={igPlusActive ? "Activa" : "Sin suscripción"}
-                        onClick={() => setIgPlusActive(!igPlusActive)}
-                      />
-                    )}
                     {matchesSettingsFilter("Meta Verified") && (
                       <SettingsRow
                         icon="✓"
                         title="Meta Verified"
-                        valueText={metaVerifiedActive ? "Verificada" : "Sin suscripción"}
-                        onClick={() => setMetaVerifiedActive(!metaVerifiedActive)}
-                      />
-                    )}
-                    {matchesSettingsFilter("Todas las suscripciones") && (
-                      <SettingsRow
-                        icon="↻"
-                        title="Todas las suscripciones"
-                        onClick={() => setActiveSubModal("info_panel")}
+                        valueText={metaVerifiedActive ? "Activo" : "No suscrito"}
+                        onClick={() => {
+                          setMetaVerifiedActive(!metaVerifiedActive);
+                          setInfoMsg(!metaVerifiedActive ? "Insignia Meta Verified activada." : "Insignia Meta Verified desactivada.");
+                        }}
                       />
                     )}
                   </SettingsSectionBlock>
 
-                  <SettingsSectionBlock header="Tus pedidos y recaudaciones de fondos">
-                    {matchesSettingsFilter("Pedidos y pagos") && (
+                  <SettingsSectionBlock header="También de Meta">
+                    {matchesSettingsFilter("Instagram Plus") && (
                       <SettingsRow
-                        icon="🧾"
-                        title="Pedidos y pagos"
-                        onClick={() => setActiveSubModal("info_panel")}
+                        icon="∞"
+                        title="Instagram Plus"
+                        valueText={igPlusActive ? "Activo" : "Explorar"}
+                        onClick={() => {
+                          setIgPlusActive(!igPlusActive);
+                          setInfoMsg(!igPlusActive ? "Instagram Plus activado." : "Instagram Plus desactivado.");
+                        }}
                       />
                     )}
                   </SettingsSectionBlock>
 
-                  <SettingsSectionBlock header="Más información y asistencia">
+                  <SettingsSectionBlock header="Ayuda">
                     {matchesSettingsFilter("Ayuda") && (
                       <SettingsRow
-                        icon="🛟"
+                        icon="?"
                         title="Ayuda"
                         onClick={() => setActiveSubModal("ai_assistant")}
                       />
                     )}
                     {matchesSettingsFilter("Asistente de ayuda de Meta AI") && (
                       <SettingsRow
-                        icon="✺"
+                        icon="◔"
                         title="Asistente de ayuda de Meta AI"
                         onClick={() => setActiveSubModal("ai_assistant")}
                       />
                     )}
-                    {matchesSettingsFilter("Centro de privacidad") && (
+                    {matchesSettingsFilter("Servicio de ayuda") && (
                       <SettingsRow
                         icon="🛡"
-                        title="Centro de privacidad"
+                        title="Servicio de ayuda"
                         onClick={() => setActiveSubModal("info_panel")}
                       />
                     )}
-                    {matchesSettingsFilter("Estado del perfil") && (
+                    {matchesSettingsFilter("Consola de Comandos y Moderación") && (
                       <SettingsRow
-                        icon="👤"
-                        title="Estado del perfil"
+                        icon="⌘"
+                        title="Consola de Comandos y Moderación"
                         valueText={`${warningStars}/5 ★`}
                         onClick={() => setActiveSubModal("commands_console")}
                       />
                     )}
-                    {matchesSettingsFilter("Notas de la comunidad") && (
-                      <SettingsRow
-                        icon="💬"
-                        title="Notas de la comunidad"
-                        onClick={() => setActiveSubModal("info_panel")}
-                      />
-                    )}
-                    {matchesSettingsFilter("Información") && (
-                      <SettingsRow
-                        icon="ⓘ"
-                        title="Información"
-                        onClick={() => setActiveSubModal("info_panel")}
-                      />
-                    )}
                   </SettingsSectionBlock>
 
-                  <SettingsSectionBlock header="También de Meta">
-                    {matchesSettingsFilter("Meta AI", "Obtén respuestas y consejos, y genera imágenes") && (
-                      <SettingsRow
-                        icon="✺"
-                        title="Meta AI"
-                        subtitle="Obtén respuestas y consejos, y genera imágenes"
-                        onClick={() => setActiveSubModal("ai_assistant")}
-                      />
-                    )}
-                    {matchesSettingsFilter("Threads", "Comparte ideas y únete a conversaciones") && (
-                      <SettingsRow
-                        icon="@"
-                        title="Threads"
-                        subtitle="Comparte ideas y únete a conversaciones"
-                        onClick={() => setNavTab("feed")}
-                      />
-                    )}
-                    {matchesSettingsFilter("Edits", "Crea videos con herramientas de edición eficaces") && (
-                      <SettingsRow
-                        icon="🎬"
-                        title="Edits"
-                        subtitle="Crea videos con herramientas de edición eficaces"
-                        onClick={() => setNavTab("create")}
-                      />
-                    )}
-                    {matchesSettingsFilter("Más de Meta") && (
-                      <SettingsRow
-                        icon="∞"
-                        title="Más de Meta"
-                        onClick={() => setActiveSubModal("info_panel")}
-                      />
-                    )}
-                  </SettingsSectionBlock>
-
-                  <div style={{ padding: "14px", display: "grid", gap: "14px" }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#A1A1AA" }}>Inicio de sesión</div>
+                  <div style={{ padding: "14px", display: "grid", gap: "8px" }}>
                     <button
                       type="button"
                       onClick={() => {
                         setCurrentUser(null);
+                        setActiveChatHandle(null);
+                        setInspectedUser(null);
                         setScreen("auth");
                       }}
                       style={{
+                        padding: "12px 6px",
                         border: "none",
                         background: "transparent",
                         color: "#3B82F6",
-                        fontWeight: 600,
+                        fontWeight: 700,
                         fontSize: "14px",
                         textAlign: "left",
-                        padding: 0,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Agregar perfil
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        stopLocalMediaTracks();
-                        setCurrentUser(null);
-                        setScreen("auth");
-                      }}
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        color: "#EF4444",
-                        fontWeight: 600,
-                        fontSize: "14px",
-                        textAlign: "left",
-                        padding: 0,
                         cursor: "pointer",
                       }}
                     >
@@ -6554,62 +6678,104 @@ export default function VicetagramPage() {
               )}
             </div>
 
-            {/* Barra inferior flotante tipo píldora con 5 íconos en orden exacto */}
-            <div
-              style={{
-                position: "sticky",
-                bottom: "12px",
-                margin: "0 14px",
-                backgroundColor: "rgba(28, 28, 30, 0.95)",
-                backdropFilter: "blur(12px)",
-                border: "1px solid rgba(255, 255, 255, 0.12)",
-                borderRadius: "999px",
-                display: "grid",
-                gridTemplateColumns: "repeat(5, 1fr)",
-                alignItems: "center",
-                justifyItems: "center",
-                padding: "6px 8px",
-                boxShadow: "0 10px 26px rgba(0, 0, 0, 0.65)",
-                zIndex: 20,
-              }}
-            >
-              {[
-                { id: "feed", kind: "feed", badge: 0 },
-                { id: "reels", kind: "reels", badge: 0 },
-                { id: "messages", kind: "messages", badge: unreadDmCount },
-                { id: "search", kind: "search", badge: 0 },
-                { id: "profile", kind: "profile", badge: 0 },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setInspectedUser(null);
-                    setActiveChatHandle(null);
-                    setActiveSubModal(null);
-                    setNavTab(item.id);
-                  }}
-                  aria-label={item.id}
+            {!activeChatHandle && (
+              <div
+                style={{
+                  position: "sticky",
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  zIndex: 25,
+                  padding: "8px 14px 12px",
+                  background: "linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.82) 38%, rgba(0,0,0,0.96) 100%)",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                }}
+              >
+                <nav
+                  aria-label="Navegación principal"
                   style={{
-                    border: "none",
-                    background: "transparent",
-                    cursor: "pointer",
-                    padding: "2px",
-                    display: "inline-flex",
+                    flex: 1,
+                    height: "52px",
+                    borderRadius: "999px",
+                    backgroundColor: "rgba(38, 38, 42, 0.92)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    display: "grid",
+                    gridTemplateColumns: "repeat(5, 1fr)",
                     alignItems: "center",
-                    justifyContent: "center",
+                    padding: "0 6px",
+                    boxShadow: "0 10px 25px rgba(0,0,0,0.6)",
                   }}
                 >
-                  <PillNavIcon
-                    kind={item.kind}
-                    active={navTab === item.id && !inspectedUser}
-                    badge={item.badge}
-                    avatarSrc={avatarUrl}
-                    avatarLabel={activeDisplayName}
-                  />
+                  {[
+                    { id: "feed", kind: "feed", label: "Inicio" },
+                    { id: "reels", kind: "reels", label: "Reels" },
+                    { id: "messages", kind: "messages", label: "Mensajes", badge: unreadDmCount },
+                    { id: "search", kind: "search", label: "Buscar" },
+                    { id: "profile", kind: "profile", label: "Perfil" },
+                  ].map((item) => {
+                    const active = navTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-label={item.label}
+                        onClick={() => {
+                          setInspectedUser(null);
+                          setNavTab(item.id);
+                        }}
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          padding: 0,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <PillNavIcon
+                          kind={item.kind}
+                          active={active}
+                          badge={item.badge || 0}
+                          avatarSrc={avatarUrl}
+                          avatarLabel={activeDisplayName}
+                        />
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <button
+                  type="button"
+                  aria-label="Buscar rápido"
+                  onClick={() => {
+                    setInspectedUser(null);
+                    setNavTab("search");
+                  }}
+                  style={{
+                    width: "52px",
+                    height: "52px",
+                    borderRadius: "999px",
+                    backgroundColor: "rgba(38, 38, 42, 0.92)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    color: "#FFFFFF",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    flexShrink: 0,
+                    boxShadow: "0 10px 25px rgba(0,0,0,0.6)",
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
           </>
         )}
       </div>
