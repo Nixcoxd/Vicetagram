@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
+function getSupabaseClient() {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+
+  if (!url || !key) return null;
+  return createClient(url, key);
+}
 
 const AI_SIGNATURES = [
   'midjourney',
@@ -29,6 +32,14 @@ const AI_SIGNATURES = [
 
 export async function POST(req) {
   try {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return NextResponse.json(
+        { approved: false, reason: "El servicio de verificación no está configurado en el servidor." },
+        { status: 503 }
+      );
+    }
+
     const formData = await req.formData();
     const file = formData.get('file');
     const username = (formData.get('username') || 'PLAYER_LUCIA_VC').trim();
