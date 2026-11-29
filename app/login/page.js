@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
 export default function LoginPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,7 +29,7 @@ export default function LoginPage() {
           password,
         });
         if (authError) throw authError;
-        const next = searchParams.get("next");
+        const next = new URLSearchParams(window.location.search).get("next");
         router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
         router.refresh();
       } else {
