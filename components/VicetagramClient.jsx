@@ -1631,29 +1631,20 @@ export default function VicetagramPage() {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
-
     const cleanEmail = recoverEmail.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes("@")) {
       setErrorMsg("Ingresa el correo electrónico registrado en tu cuenta.");
       return;
     }
-
     setLoading(true);
     try {
-      try {
-        await sbFetch("/auth/v1/recover", {
-          method: "POST",
-          body: JSON.stringify({
-            email: cleanEmail,
-            redirect_to: typeof window !== "undefined" ? window.location.origin : undefined,
-          }),
-        });
-      } catch {}
-
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      setRecoverCodeGenerated(code);
-      setRecoverStep("reset");
-      setInfoMsg(`Solicitud enviada a ${cleanEmail}. Código de verificación: ${code}`);
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      });
+      if (error) throw error;
+      setInfoMsg("Si el correo está registrado, recibirás un enlace seguro para restablecer la contraseña.");
+    } catch (err) {
+      setErrorMsg(err?.message || "No se pudo enviar el correo de recuperación.");
     } finally {
       setLoading(false);
     }
@@ -1663,11 +1654,6 @@ export default function VicetagramPage() {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
-
-    if (recoverCodeInput.trim() !== recoverCodeGenerated) {
-      setErrorMsg("El código de recuperación no coincide.");
-      return;
-    }
     if (!newPasswordValid) {
       setErrorMsg("La nueva contraseña debe tener 8+ caracteres, 1 mayúscula y 1 número.");
       return;
@@ -1676,24 +1662,16 @@ export default function VicetagramPage() {
       setErrorMsg("Las contraseñas no coinciden.");
       return;
     }
-
     setLoading(true);
     try {
-      const cleanEmail = recoverEmail.trim().toLowerCase();
-      setEmail(cleanEmail);
-      setPassword(newPassword);
-
-      const credsMap = readLocalJson("vicetagram_auth_creds", {});
-      credsMap[cleanEmail] = newPassword;
-      writeLocalJson("vicetagram_auth_creds", credsMap);
-
-      setRecoverCodeInput("");
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
       setNewPassword("");
       setConfirmPassword("");
-      setRecoverStep("request");
-      setAuthTab("login");
-      setScreen("auth");
-      setInfoMsg(`Contraseña actualizada para ${cleanEmail}. Ya puedes iniciar sesión.`);
+      setInfoMsg("Contraseña actualizada correctamente.");
+      setScreen("app");
+    } catch (err) {
+      setErrorMsg(err?.message || "No se pudo actualizar la contraseña.");
     } finally {
       setLoading(false);
     }
