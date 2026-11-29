@@ -568,7 +568,7 @@ export default function VicetagramPage() {
   const newPasswordValid =
     newPwdChecks.minLength && newPwdChecks.hasUpper && newPwdChecks.hasNumber;
 
-  const activeHandle = currentUser?.player_id || playerId || "NixcoxD";
+  const activeHandle = currentUser?.player_id || playerId || "";
   const activeDisplayName = displayName || activeHandle;
 
   useEffect(() => {
@@ -597,7 +597,6 @@ export default function VicetagramPage() {
       setCurrentUser(loggedUser);
       setScreen("app");
       await hydrateUserProfile(loggedUser);
-      if (mounted) await refreshAllData();
     };
     bootstrapAuth();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
