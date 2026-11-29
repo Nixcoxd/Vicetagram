@@ -1122,6 +1122,29 @@ export default function VicetagramPage() {
   }, [screen, activeHandle, callState.status, callState.signalId, blockedUsers]);
 
   useEffect(() => {
+    if (screen !== "app" || !activeHandle || !activeChatHandle) {
+      setChatPeerTyping(false);
+      return;
+    }
+    refreshPeerTyping(activeChatHandle);
+    const presenceTimer = setInterval(() => refreshPeerTyping(activeChatHandle), 1600);
+    return () => {
+      clearInterval(presenceTimer);
+      setChatPeerTyping(false);
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      updateChatTyping(false);
+    };
+  }, [screen, activeHandle, activeChatHandle]);
+
+  useEffect(() => () => {
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") {
+      voiceRecorderRef.current.stream?.getTracks?.().forEach((track) => track.stop());
+      voiceRecorderRef.current.stop();
+    }
+  }, []);
+
+  useEffect(() => {
     if (callState.status === "connected") {
       const t = setInterval(() => {
         setCallState((prev) => ({ ...prev, seconds: prev.seconds + 1 }));
