@@ -4540,7 +4540,7 @@ export default function VicetagramPage() {
                         cursor: "pointer",
                       }}
                     >
-                      {isFollowingInspected ? "Siguiendo ✓" : "Seguir"}
+                      {isFollowingInspected ? "Siguiendo ✓" : friendRequests.some((r) => r.from_player === activeHandle && r.to_player === inspectedUser.player_id && r.status === "pending") ? "Solicitado" : "Seguir"}
                     </button>
                     <button
                       type="button"
@@ -5604,6 +5604,7 @@ export default function VicetagramPage() {
                     <div style={{ display: "grid", gap: "8px" }}>
                       {filteredDirectory.map((u) => {
                         const isAdded = myFollowingList.includes(u.player_id);
+                        const isRequestPending = friendRequests.some((r) => r.from_player === activeHandle && r.to_player === u.player_id && r.status === "pending");
                         return (
                           <div
                             key={u.player_id}
@@ -5660,7 +5661,7 @@ export default function VicetagramPage() {
                                   cursor: "pointer",
                                 }}
                               >
-                                {isAdded ? "Siguiendo ✓" : "Seguir"}
+                                {isAdded ? "Siguiendo ✓" : isRequestPending ? "Solicitado" : "Seguir"}
                               </button>
                               <button
                                 type="button"
