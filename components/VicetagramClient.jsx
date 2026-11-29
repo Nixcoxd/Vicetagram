@@ -2068,30 +2068,19 @@ export default function VicetagramPage() {
 
       const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
 
-      try {
-        await sbFetch("/rest/v1/posts", {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
-          }),
-        });
-        await refreshAllData();
-      } catch {
-        setPosts((prev) => [
-          {
-            id: Date.now(),
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
-          },
-          ...prev,
-        ]);
-      }
+      // A successful file upload is not a published post until the database
+      // confirms the row. Never mask RLS/schema/network errors with local-only UI.
+      await sbFetch("/rest/v1/posts", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          player_id: activeHandle,
+          caption: caption.trim() || "",
+          image_url: publicImageUrl,
+          ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
+        }),
+      });
+      await refreshAllData();
 
       setCaption("");
       setSelectedFile(null);
