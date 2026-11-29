@@ -250,3 +250,57 @@ begin
     alter publication supabase_realtime add table public.direct_message_presence;
   end if;
 end $$;
+
+-- Prevent participants from rewriting message identity/content through PATCH.
+create or replace function public.guard_direct_message_update()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_handle text;
+begin
+  select player_id into v_handle
+  from public.profiles
+  where auth_user_id = auth.uid();
+
+  if v_handle is null then
+    raise exception 'Perfil no vinculado a la sesión.';
+  end if;
+
+  if new.sender_id is distinct from old.sender_id
+     or new.recipient_id is distinct from old.recipient_id
+     or new.body is distinct from old.body
+     or new.media_type is distinct from old.media_type
+     or new.media_path is distinct from old.media_path
+     or new.media_mime_type is distinct from old.media_mime_type
+     or new.media_size_bytes is distinct from old.media_size_bytes
+     or new.duration_seconds is distinct from old.duration_seconds
+     or new.reply_to_id is distinct from old.reply_to_id
+     or new.client_message_id is distinct from old.client_message_id
+     or new.created_at is distinct from old.created_at then
+    raise exception 'El contenido enviado no se puede modificar.';
+  end if;
+
+  if new.read_at is distinct from old.read_at and v_handle <> old.recipient_id then
+    raise exception 'Solo el destinatario puede marcar un mensaje como visto.';
+  end if;
+
+  if new.delivered_at is distinct from old.delivered_at and v_handle <> old.recipient_id then
+    raise exception 'Solo el destinatario puede confirmar la entrega.';
+  end if;
+
+  if new.liked is distinct from old.liked
+     and v_handle not in (old.sender_id, old.recipient_id) then
+    raise exception 'No autorizado para reaccionar a este mensaje.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_direct_message_update on public.direct_messages;
+create trigger guard_direct_message_update
+before update on public.direct_messages
+for each row execute function public.guard_direct_message_update();
