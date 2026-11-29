@@ -1575,6 +1575,133 @@ export default function VicetagramPage() {
     }
   }
 
+  async function sendChatMediaFile(file, mediaType, durationSeconds = null) {
+    if (!file || !activeHandle || !activeChatHandle || chatMediaBusy) return;
+    const allowed = mediaType === "image"
+      ? ["image/jpeg", "image/png", "image/webp"]
+      : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
+    const maxBytes = mediaType === "image" ? 12 * 1024 * 1024 : 20 * 1024 * 1024;
+    if (!allowed.includes(file.type) || file.size > maxBytes) {
+      setErrorMsg(mediaType === "image"
+        ? "La foto debe ser JPG, PNG o WEBP y pesar hasta 12 MB."
+        : "El audio debe usar un formato compatible y pesar hasta 20 MB.");
+      return;
+    }
+
+    setChatMediaBusy(true);
+    setErrorMsg("");
+    try {
+      const ext = (file.name.split(".").pop() || (mediaType === "image" ? "jpg" : "webm"))
+        .toLowerCase().replace(/[^a-z0-9]/g, "");
+      const objectPath = `${activeHandle}/${activeChatHandle}/${crypto.randomUUID()}.${ext}`;
+      await sbFetch(`/storage/v1/object/dm-media/${objectPath.split("/").map(encodeURIComponent).join("/")}`, {
+        method: "POST",
+        isUpload: true,
+        headers: { "Content-Type": file.type, "x-upsert": "false" },
+        body: file,
+      });
+
+      await sbFetch("/rest/v1/direct_messages", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: activeChatHandle,
+          body: "",
+          liked: false,
+          media_type: mediaType,
+          media_path: objectPath,
+          media_mime_type: file.type,
+          media_size_bytes: file.size,
+          duration_seconds: durationSeconds,
+          client_message_id: crypto.randomUUID(),
+        }),
+      });
+      await syncDirectMessages(activeHandle);
+    } catch (err) {
+      setErrorMsg(`No se pudo enviar el archivo: ${err?.message || "error"}.`);
+    } finally {
+      setChatMediaBusy(false);
+    }
+  }
+
+  async function startVoiceRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setErrorMsg("Tu navegador no admite grabación de voz.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferred = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, preferred ? { mimeType: preferred } : undefined);
+      voiceChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) voiceChunksRef.current.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const mime = recorder.mimeType || "audio/webm";
+        const blob = new Blob(voiceChunksRef.current, { type: mime });
+        voiceChunksRef.current = [];
+        if (blob.size) {
+          const extension = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
+          const voiceFile = new File([blob], `voice-message.${extension}`, { type: mime });
+          await sendChatMediaFile(voiceFile, "audio", Math.max(1, Math.round((Date.now() - recorder.startedAt) / 1000)));
+        }
+      };
+      recorder.startedAt = Date.now();
+      voiceRecorderRef.current = recorder;
+      recorder.start(250);
+      setIsRecordingVoice(true);
+    } catch (err) {
+      setErrorMsg(`No se pudo acceder al micrófono: ${err?.message || "permiso denegado"}.`);
+    }
+  }
+
+  function stopVoiceRecording(cancel = false) {
+    const recorder = voiceRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    if (cancel) {
+      recorder.onstop = () => recorder.stream?.getTracks?.().forEach((track) => track.stop());
+      voiceChunksRef.current = [];
+    }
+    setIsRecordingVoice(false);
+    recorder.stop();
+    voiceRecorderRef.current = null;
+  }
+
+  async function updateChatTyping(isTyping) {
+    if (!activeHandle || !activeChatHandle) return;
+    try {
+      await sbFetch("/rest/v1/direct_message_presence?on_conflict=sender_id,recipient_id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: activeChatHandle,
+          typing_until: isTyping ? new Date(Date.now() + 5000).toISOString() : null,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    } catch (err) {
+      console.warn("No se pudo actualizar el indicador de escritura:", err?.message || err);
+    }
+  }
+
+  async function refreshPeerTyping(peerHandle = activeChatHandle) {
+    if (!activeHandle || !peerHandle) return;
+    try {
+      const rows = await sbFetch(
+        `/rest/v1/direct_message_presence?sender_id=eq.${encodeURIComponent(peerHandle)}&recipient_id=eq.${encodeURIComponent(activeHandle)}&select=typing_until&limit=1`
+      );
+      const typing = Boolean(rows?.[0]?.typing_until && Date.parse(rows[0].typing_until) > Date.now());
+      setChatPeerTyping(typing);
+    } catch {
+      setChatPeerTyping(false);
+    }
+  }
+
   async function markPeerAsRead(peerHandle) {
     setUnreadPeers((prev) => {
       const next = prev.filter((h) => h !== peerHandle);
