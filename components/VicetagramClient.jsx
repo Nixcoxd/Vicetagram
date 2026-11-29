@@ -483,6 +483,10 @@ export default function VicetagramPage() {
   const [musicTrack, setMusicTrack] = useState("");
   const [noteBubble, setNoteBubble] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [gamerPlatform, setGamerPlatform] = useState("");
+  const [crewName, setCrewName] = useState("");
+  const [playStyle, setPlayStyle] = useState("");
+  const [lookingForPlayers, setLookingForPlayers] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileGridTab, setProfileGridTab] = useState("posts");
 
@@ -1001,6 +1005,10 @@ export default function VicetagramPage() {
     let nextAvatar = cached.avatar_url ?? "";
     let nextType = cached.account_type || userObj.account_type || "cuenta básica";
     let nextPrivate = Boolean(cached.is_private ?? false);
+    let nextPlatform = cached.platform || "";
+    let nextCrew = cached.crew_name || "";
+    let nextPlayStyle = cached.play_style || "";
+    let nextLooking = Boolean(cached.looking_for_players ?? false);
 
     try {
       const rows = await sbFetch(
@@ -1017,6 +1025,10 @@ export default function VicetagramPage() {
         nextAvatar = prof.avatar_url ?? nextAvatar;
         nextType = prof.account_type || nextType;
         if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
+        nextPlatform = prof.platform ?? nextPlatform;
+        nextCrew = prof.crew_name ?? nextCrew;
+        nextPlayStyle = prof.play_style ?? nextPlayStyle;
+        nextLooking = Boolean(prof.looking_for_players ?? nextLooking);
       }
     } catch {}
 
@@ -1029,6 +1041,10 @@ export default function VicetagramPage() {
     setAvatarUrl(nextAvatar);
     setAccountType(nextType);
     setPrivateAccount(nextPrivate);
+    setGamerPlatform(nextPlatform);
+    setCrewName(nextCrew);
+    setPlayStyle(nextPlayStyle);
+    setLookingForPlayers(nextLooking);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
     setUnreadPeers(readLocalJson(`vicetagram_unread_peers_${handle}`, []));
     setAllStories(readLocalJson("vicetagram_stories_global", []));
@@ -1961,6 +1977,10 @@ export default function VicetagramPage() {
     e.preventDefault();
     const cleanHandle = (playerId || activeHandle).trim();
     const cleanName = (displayName || cleanHandle).trim();
+    if (!cleanHandle) {
+      setErrorMsg("No se pudo identificar el perfil que estás editando.");
+      return;
+    }
 
     const updatedFields = {
       display_name: cleanName,
@@ -1968,25 +1988,37 @@ export default function VicetagramPage() {
       note_bubble: noteBubble,
       music_track: musicTrack,
       avatar_url: avatarUrl,
-      account_type: accountType,
       is_private: privateAccount,
+      platform: gamerPlatform || null,
+      crew_name: crewName.trim(),
+      play_style: playStyle.trim(),
+      looking_for_players: lookingForPlayers,
     };
 
-    mergeProfileCache(cleanHandle, updatedFields);
-    if (currentUser) {
-      setCurrentUser({ ...currentUser, player_id: cleanHandle, display_name: cleanName });
-    }
-
+    setLoading(true);
+    setErrorMsg("");
+    setInfoMsg("");
     try {
-      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(cleanHandle)}`, {
+      const rows = await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(cleanHandle)}&select=id`, {
         method: "PATCH",
+        headers: { Prefer: "return=representation" },
         body: JSON.stringify(updatedFields),
       });
-    } catch {}
-
-    await refreshAllData();
-    setEditingProfile(false);
-    setInfoMsg("Perfil actualizado y guardado.");
+      if (!Array.isArray(rows) || rows.length !== 1) {
+        throw new Error("Supabase no confirmó la actualización del perfil. Comprueba que tu sesión tenga permiso para editarlo.");
+      }
+      mergeProfileCache(cleanHandle, updatedFields);
+      if (currentUser) {
+        setCurrentUser({ ...currentUser, display_name: cleanName });
+      }
+      await refreshAllData();
+      setEditingProfile(false);
+      setInfoMsg("Perfil actualizado y confirmado por Supabase.");
+    } catch (err) {
+      setErrorMsg(`No se pudo guardar el perfil: ${err?.message || "Error de base de datos"}`);
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleAvatarUpload(e) {
@@ -5877,6 +5909,22 @@ export default function VicetagramPage() {
                         placeholder="Música del perfil (opcional)"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
+                      <div style={{ display: "grid", gap: "7px", padding: "10px", borderRadius: "10px", backgroundColor: theme.elevated }}>
+                        <strong style={{ fontSize: "12px" }}>Identidad gamer · GTA 6 Online</strong>
+                        <select value={gamerPlatform} onChange={(e) => setGamerPlatform(e.target.value)} style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}>
+                          <option value="">Selecciona tu plataforma</option>
+                          <option value="PlayStation">PlayStation</option>
+                          <option value="Xbox">Xbox</option>
+                          <option value="PC">PC</option>
+                          <option value="Otra">Otra</option>
+                        </select>
+                        <input type="text" maxLength={40} value={crewName} onChange={(e) => setCrewName(e.target.value)} placeholder="Crew / clan (opcional)" style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }} />
+                        <input type="text" maxLength={80} value={playStyle} onChange={(e) => setPlayStyle(e.target.value)} placeholder="Estilo de juego (carreras, rol, PvP...)" style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }} />
+                        <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                          <input type="checkbox" checked={lookingForPlayers} onChange={(e) => setLookingForPlayers(e.target.checked)} />
+                          Estoy buscando compañeros para jugar
+                        </label>
+                      </div>
                       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", padding: "6px 8px", borderRadius: "8px", backgroundColor: theme.elevated }}>
                         <span>Estado de cuenta</span>
                         <select
