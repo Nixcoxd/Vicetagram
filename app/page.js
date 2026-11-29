@@ -753,12 +753,29 @@ export default function VicetagramPage() {
         if (!fromMe && blockedUsers.includes(sender)) continue;
 
         if (!grouped[peer]) grouped[peer] = [];
+        let mediaUrl = null;
+        if (row.media_path) {
+          try {
+            const signed = await sbFetch(
+              `/storage/v1/object/sign/dm-media/${row.media_path.split("/").map(encodeURIComponent).join("/")}`,
+              { method: "POST", body: JSON.stringify({ expiresIn: 900 }) }
+            );
+            if (signed?.signedURL) {
+              mediaUrl = signed.signedURL.startsWith("http")
+                ? signed.signedURL
+                : `${SUPABASE_URL}/storage/v1${signed.signedURL}`;
+            }
+          } catch (mediaError) {
+            console.warn("No se pudo generar URL temporal del archivo:", mediaError?.message || mediaError);
+          }
+        }
         grouped[peer].push({
           id: row.id,
           fromMe,
           text: textBody,
           mediaType: row.media_type || "text",
           mediaPath: row.media_path || null,
+          mediaUrl,
           mediaMimeType: row.media_mime_type || null,
           mediaSizeBytes: row.media_size_bytes || null,
           durationSeconds: row.duration_seconds || null,
