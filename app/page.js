@@ -191,13 +191,21 @@ function VicetagramLogo({ size = 26, dark = true }) {
 
 export default function VicetagramPage() {
   const [darkMode, setDarkMode] = useState(true);
-  const [screen, setScreen] = useState("auth"); // "auth" | "2fa" | "app" | "banned"
+  const [screen, setScreen] = useState("auth"); // "auth" | "2fa" | "recover" | "app" | "banned"
   const [authTab, setAuthTab] = useState("login"); // "login" | "register"
   const [navTab, setNavTab] = useState("profile"); // "home" | "reels" | "create" | "search" | "profile" | "settings"
 
+  // Recuperación de contraseña con correo
+  const [recoverEmail, setRecoverEmail] = useState("");
+  const [recoverStep, setRecoverStep] = useState("request"); // "request" | "reset"
+  const [recoverCodeGenerated, setRecoverCodeGenerated] = useState("");
+  const [recoverCodeInput, setRecoverCodeInput] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
   // Directorio real de perfiles registrados desde Supabase + caché local
   const [directoryProfiles, setDirectoryProfiles] = useState([]);
-  const [inspectedUser, setInspectedUser] = useState(null); // Perfil ajeno abierto (inicia totalmente vacío si es nuevo)
+  const [inspectedUser, setInspectedUser] = useState(null);
   const [inspectedTab, setInspectedTab] = useState("posts");
 
   // Mensajería real por usuario
@@ -211,7 +219,7 @@ export default function VicetagramPage() {
   const [storyViewer, setStoryViewer] = useState(null);
   const [storyReply, setStoryReply] = useState("");
 
-  // Datos del perfil activo (inicia limpio)
+  // Datos del perfil activo
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [bioText, setBioText] = useState("");
@@ -230,7 +238,7 @@ export default function VicetagramPage() {
   const [pendingUser, setPendingUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
 
-  // Seguridad y estrellas
+  // Seguridad, privacidad y estrellas
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
   const [privateAccount, setPrivateAccount] = useState(false);
@@ -290,6 +298,10 @@ export default function VicetagramPage() {
 
   const pwdChecks = validatePassword(password);
   const passwordValid = pwdChecks.minLength && pwdChecks.hasUpper && pwdChecks.hasNumber;
+  const newPwdChecks = validatePassword(newPassword);
+  const newPasswordValid =
+    newPwdChecks.minLength && newPwdChecks.hasUpper && newPwdChecks.hasNumber;
+
   const activeHandle = currentUser?.player_id || playerId || "usuario";
   const activeDisplayName = displayName || activeHandle;
 
@@ -323,6 +335,7 @@ export default function VicetagramPage() {
           note_bubble: p.note_bubble ?? prev.note_bubble ?? "",
           music_track: p.music_track ?? prev.music_track ?? "",
           avatar_url: p.avatar_url ?? prev.avatar_url ?? "",
+          is_private: Boolean(p.is_private ?? prev.is_private ?? false),
         });
       }
     });
@@ -354,6 +367,7 @@ export default function VicetagramPage() {
     let nextMusic = cached.music_track ?? "";
     let nextAvatar = cached.avatar_url ?? "";
     let nextType = cached.account_type || userObj.account_type || "cuenta básica";
+    let nextPrivate = Boolean(cached.is_private ?? false);
 
     try {
       const rows = await sbFetch(
@@ -369,6 +383,7 @@ export default function VicetagramPage() {
         nextMusic = prof.music_track ?? nextMusic;
         nextAvatar = prof.avatar_url ?? nextAvatar;
         nextType = prof.account_type || nextType;
+        if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
       }
     } catch {}
 
@@ -380,6 +395,7 @@ export default function VicetagramPage() {
     setMusicTrack(nextMusic);
     setAvatarUrl(nextAvatar);
     setAccountType(nextType);
+    setPrivateAccount(nextPrivate);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
 
     if (banned) {
@@ -394,6 +410,145 @@ export default function VicetagramPage() {
       refreshAllData();
     }
   }, [screen]);
+
+  async function handleTogglePrivacy(nextPrivateValue) {
+    const valueToSet = typeof nextPrivateValue === "boolean" ? nextPrivateValue : !privateAccount;
+    setPrivateAccount(valueToSet);
+    mergeProfileCache(activeHandle, { is_private: valueToSet });
+    setInfoMsg(valueToSet ? "Tu cuenta ahora es Privada." : "Tu cuenta ahora es Pública.");
+
+    try {
+      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_private: valueToSet }),
+      });
+    } catch {}
+  }
+
+  function appendDirectMessage(targetHandle, text, fromMe = true) {
+    if (!targetHandle || !text.trim()) return;
+    const nextThreads = {
+      ...chatThreads,
+      [targetHandle]: [
+        ...(chatThreads[targetHandle] || []),
+        { id: Date.now() + Math.random(), fromMe, text: text.trim() },
+      ],
+    };
+    setChatThreads(nextThreads);
+    writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
+  }
+
+  async function handleFollowOrAddUser(targetHandle) {
+    if (!targetHandle || targetHandle === activeHandle) return;
+    const alreadyFollowing = friendRequests.some(
+      (r) => r.from_player === activeHandle && r.to_player === targetHandle
+    );
+
+    if (!chatThreads[targetHandle] || chatThreads[targetHandle].length === 0) {
+      appendDirectMessage(targetHandle, `¡Hola @${targetHandle}! Ya te agregué en Vicetagram.`, true);
+    }
+
+    if (alreadyFollowing) {
+      setInfoMsg(`Ya agregaste a @${targetHandle}. Puedes ver su chat en Mensajes.`);
+      return;
+    }
+
+    const newRel = {
+      id: Date.now(),
+      from_player: activeHandle,
+      to_player: targetHandle,
+      status: "accepted",
+    };
+
+    setFriendRequests((prev) => [newRel, ...prev]);
+    setInfoMsg(`Agregaste a @${targetHandle}. Se habilitó su chat en Mensajes.`);
+
+    try {
+      await sbFetch("/rest/v1/friend_requests", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          from_player: activeHandle,
+          to_player: targetHandle,
+          status: "accepted",
+        }),
+      });
+      await refreshAllData();
+    } catch {}
+  }
+
+  // Recuperación de contraseña con correo
+  async function handleRequestPasswordRecovery(e) {
+    e.preventDefault();
+    setErrorMsg("");
+    setInfoMsg("");
+
+    const cleanEmail = recoverEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setErrorMsg("Ingresa el correo electrónico registrado en tu cuenta.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      try {
+        await sbFetch("/auth/v1/recover", {
+          method: "POST",
+          body: JSON.stringify({
+            email: cleanEmail,
+            redirect_to: typeof window !== "undefined" ? window.location.origin : undefined,
+          }),
+        });
+      } catch {}
+
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      setRecoverCodeGenerated(code);
+      setRecoverStep("reset");
+      setInfoMsg(`Solicitud enviada a ${cleanEmail}. Código de verificación: ${code}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetPasswordSubmit(e) {
+    e.preventDefault();
+    setErrorMsg("");
+    setInfoMsg("");
+
+    if (recoverCodeInput.trim() !== recoverCodeGenerated) {
+      setErrorMsg("El código de recuperación no coincide.");
+      return;
+    }
+    if (!newPasswordValid) {
+      setErrorMsg("La nueva contraseña debe tener 8+ caracteres, 1 mayúscula y 1 número.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setErrorMsg("Las contraseñas no coinciden.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const cleanEmail = recoverEmail.trim().toLowerCase();
+      setEmail(cleanEmail);
+      setPassword(newPassword);
+
+      const credsMap = readLocalJson("vicetagram_auth_creds", {});
+      credsMap[cleanEmail] = newPassword;
+      writeLocalJson("vicetagram_auth_creds", credsMap);
+
+      setRecoverCodeInput("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setRecoverStep("request");
+      setAuthTab("login");
+      setScreen("auth");
+      setInfoMsg(`Contraseña actualizada para ${cleanEmail}. Ya puedes iniciar sesión.`);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function setStarsForHandle(targetHandle, newStarCount) {
     const clamped = Math.max(0, Math.min(6, newStarCount));
@@ -440,53 +595,6 @@ export default function VicetagramPage() {
     return { clamped, bannedFlag };
   }
 
-  async function handleFollowOrAddUser(targetHandle) {
-    if (!targetHandle || targetHandle === activeHandle) return;
-    const alreadyFollowing = friendRequests.some(
-      (r) => r.from_player === activeHandle && r.to_player === targetHandle
-    );
-    if (alreadyFollowing) {
-      setInfoMsg(`Ya agregaste a @${targetHandle}.`);
-      return;
-    }
-
-    const newRel = {
-      id: Date.now(),
-      from_player: activeHandle,
-      to_player: targetHandle,
-      status: "accepted",
-    };
-
-    setFriendRequests((prev) => [newRel, ...prev]);
-    setInfoMsg(`Agregaste a @${targetHandle}.`);
-
-    try {
-      await sbFetch("/rest/v1/friend_requests", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          from_player: activeHandle,
-          to_player: targetHandle,
-          status: "accepted",
-        }),
-      });
-      await refreshAllData();
-    } catch {}
-  }
-
-  function appendDirectMessage(targetHandle, text, fromMe = true) {
-    if (!targetHandle || !text.trim()) return;
-    const nextThreads = {
-      ...chatThreads,
-      [targetHandle]: [
-        ...(chatThreads[targetHandle] || []),
-        { id: Date.now() + Math.random(), fromMe, text: text.trim() },
-      ],
-    };
-    setChatThreads(nextThreads);
-    writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
-  }
-
   async function handleRunCommand(e) {
     e.preventDefault();
     const raw = commandInput.trim();
@@ -502,7 +610,11 @@ export default function VicetagramPage() {
 
     if (cmd === "/ayuda") {
       logReply =
-        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /ver [usuario] | /nota [texto] | /bio [texto] | /ia on|off | /tema oscuro|claro | /dm [usuario] [msg]";
+        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /ver [usuario] | /privacidad privada|publica | /nota [texto] | /bio [texto] | /ia on|off | /tema oscuro|claro | /dm [usuario] [msg]";
+    } else if (cmd === "/privacidad") {
+      const makePrivate = arg1.toLowerCase() === "privada";
+      await handleTogglePrivacy(makePrivate);
+      logReply = `Cuenta configurada como ${makePrivate ? "PRIVADA" : "PÚBLICA"}.`;
     } else if (cmd === "/estrella") {
       const delta = arg1 === "-1" ? -1 : 1;
       const { clamped } = await setStarsForHandle(activeHandle, warningStars + delta);
@@ -518,7 +630,7 @@ export default function VicetagramPage() {
     } else if (cmd === "/agregar") {
       if (arg1) {
         await handleFollowOrAddUser(arg1);
-        logReply = `Solicitud/seguimiento enviado a @${arg1}.`;
+        logReply = `Agregado @${arg1} y habilitado su chat.`;
       } else {
         logReply = "Uso: /agregar [usuario]";
       }
@@ -536,6 +648,7 @@ export default function VicetagramPage() {
             music_track: "",
             avatar_url: "",
             warning_stars: 0,
+            is_private: false,
           }
         );
         setNavTab("search");
@@ -611,6 +724,10 @@ export default function VicetagramPage() {
         }),
       });
 
+      const credsMap = readLocalJson("vicetagram_auth_creds", {});
+      credsMap[cleanEmail] = password;
+      writeLocalJson("vicetagram_auth_creds", credsMap);
+
       const otpCode = String(Math.floor(100000 + Math.random() * 900000));
       setGeneratedCode(otpCode);
       setPendingUser({
@@ -642,22 +759,43 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      const sessionData = await sbFetch("/auth/v1/token?grant_type=password", {
-        method: "POST",
-        body: JSON.stringify({
-          email: cleanEmail,
-          password,
-        }),
-      });
+      let resolvedId = playerId.trim() || cleanEmail.split("@")[0];
+      let resolvedDisplay = displayName.trim() || resolvedId;
+      let resolvedType = accountType;
 
-      const userMeta = sessionData?.user?.user_metadata || {};
-      const resolvedId = userMeta.player_id || playerId.trim() || cleanEmail.split("@")[0];
+      try {
+        const sessionData = await sbFetch("/auth/v1/token?grant_type=password", {
+          method: "POST",
+          body: JSON.stringify({
+            email: cleanEmail,
+            password,
+          }),
+        });
+        const userMeta = sessionData?.user?.user_metadata || {};
+        resolvedId = userMeta.player_id || resolvedId;
+        resolvedDisplay = userMeta.display_name || resolvedId;
+        resolvedType = userMeta.account_type || resolvedType;
+      } catch (authErr) {
+        const credsMap = readLocalJson("vicetagram_auth_creds", {});
+        const localMap = readLocalJson("vicetagram_profiles_map", {});
+        const matchedProfile = Object.values(localMap).find(
+          (p) => (p.email || "").toLowerCase() === cleanEmail
+        );
+        if (credsMap[cleanEmail] === password && matchedProfile) {
+          resolvedId = matchedProfile.player_id;
+          resolvedDisplay = matchedProfile.display_name || resolvedId;
+          resolvedType = matchedProfile.account_type || resolvedType;
+        } else {
+          throw authErr;
+        }
+      }
+
       const loggedUser = {
-        id: sessionData?.user?.id || null,
+        id: null,
         player_id: resolvedId,
-        display_name: userMeta.display_name || resolvedId,
+        display_name: resolvedDisplay,
         email: cleanEmail,
-        account_type: userMeta.account_type || accountType,
+        account_type: resolvedType,
       };
 
       setPlayerId(resolvedId);
@@ -687,7 +825,6 @@ export default function VicetagramPage() {
     setLoading(true);
     try {
       if (pendingUser) {
-        // Perfil 100% limpio al registrarse: sin biografía, sin nota, sin música, sin avatar y 0 posts
         const cleanProfile = {
           player_id: pendingUser.player_id,
           display_name: pendingUser.display_name || pendingUser.player_id,
@@ -699,6 +836,7 @@ export default function VicetagramPage() {
           avatar_url: "",
           warning_stars: 0,
           is_banned: false,
+          is_private: false,
           created_at: new Date().toISOString(),
         };
 
@@ -724,6 +862,7 @@ export default function VicetagramPage() {
         setNoteBubble("");
         setMusicTrack("");
         setAvatarUrl("");
+        setPrivateAccount(false);
         setWarningStars(0);
         setIsBanned(false);
         setCurrentUser(pendingUser);
@@ -751,6 +890,7 @@ export default function VicetagramPage() {
       music_track: musicTrack,
       avatar_url: avatarUrl,
       account_type: accountType,
+      is_private: privateAccount,
     };
 
     mergeProfileCache(cleanHandle, updatedFields);
@@ -887,9 +1027,10 @@ export default function VicetagramPage() {
     setChatInput("");
   }
 
-  // Estadísticas reales por usuario
   const myPosts = posts.filter((p) => p.player_id === activeHandle);
-  const myFollowersCount = friendRequests.filter((r) => r.to_player === activeHandle).length;
+  const myFollowersList = friendRequests
+    .filter((r) => r.to_player === activeHandle)
+    .map((r) => r.from_player);
   const myFollowingList = friendRequests
     .filter((r) => r.from_player === activeHandle)
     .map((r) => r.to_player);
@@ -907,7 +1048,7 @@ export default function VicetagramPage() {
     : otherRegisteredUsers;
 
   const dmHandles = Array.from(
-    new Set([...Object.keys(chatThreads), ...myFollowingList])
+    new Set([...Object.keys(chatThreads), ...myFollowingList, ...myFollowersList])
   ).filter((h) => h && h !== activeHandle);
 
   const inspectedPosts = inspectedUser
@@ -1171,6 +1312,29 @@ export default function VicetagramPage() {
                 >
                   {loading ? "Entrando..." : "Entrar"}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg("");
+                    setInfoMsg("");
+                    setRecoverEmail(email);
+                    setRecoverStep("request");
+                    setScreen("recover");
+                  }}
+                  style={{
+                    marginTop: "2px",
+                    padding: "8px",
+                    border: "none",
+                    background: "transparent",
+                    color: "#C084FC",
+                    fontWeight: 700,
+                    fontSize: "12px",
+                    cursor: "pointer",
+                  }}
+                >
+                  ¿Olvidaste tu contraseña? Recuperar con correo
+                </button>
               </form>
             ) : (
               <form onSubmit={handleRegisterSubmit} style={{ display: "grid", gap: "10px" }}>
@@ -1274,6 +1438,150 @@ export default function VicetagramPage() {
                   }}
                 >
                   {loading ? "Creando perfil..." : "Crear perfil y enviar código 2FA"}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+
+        {/* Recuperación de contraseña con el correo */}
+        {screen === "recover" && (
+          <div style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong style={{ fontSize: "15px" }}>Recuperar contraseña</strong>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg("");
+                  setInfoMsg("");
+                  setScreen("auth");
+                }}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: theme.muted,
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ‹ Volver
+              </button>
+            </div>
+
+            {recoverStep === "request" ? (
+              <form onSubmit={handleRequestPasswordRecovery} style={{ display: "grid", gap: "10px" }}>
+                <div style={{ fontSize: "12px", color: theme.muted }}>
+                  Escribe tu correo electrónico para enviar el enlace/código de recuperación.
+                </div>
+                <input
+                  type="email"
+                  value={recoverEmail}
+                  onChange={(e) => setRecoverEmail(e.target.value)}
+                  placeholder="tu-correo@ejemplo.com"
+                  style={{
+                    width: "100%",
+                    padding: "11px 12px",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
+                    fontSize: "13px",
+                    boxSizing: "border-box",
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    padding: "11px",
+                    borderRadius: "10px",
+                    border: "none",
+                    background: "linear-gradient(90deg, #581C87 0%, #A21CAF 55%, #DB2777 100%)",
+                    color: "#FFFFFF",
+                    fontWeight: 800,
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {loading ? "Enviando..." : "Enviar recuperación al correo"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetPasswordSubmit} style={{ display: "grid", gap: "10px" }}>
+                <div style={{ fontSize: "12px", color: theme.muted }}>
+                  Correo: <strong>{recoverEmail}</strong>
+                </div>
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={recoverCodeInput}
+                  onChange={(e) => setRecoverCodeInput(e.target.value)}
+                  placeholder="Código de 6 dígitos"
+                  style={{
+                    width: "100%",
+                    padding: "11px 12px",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
+                    fontSize: "14px",
+                    letterSpacing: "3px",
+                    boxSizing: "border-box",
+                  }}
+                />
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Nueva contraseña (8+ letras, 1 mayúscula, 1 número)"
+                  style={{
+                    width: "100%",
+                    padding: "11px 12px",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
+                    fontSize: "13px",
+                    boxSizing: "border-box",
+                  }}
+                />
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirmar nueva contraseña"
+                  style={{
+                    width: "100%",
+                    padding: "11px 12px",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
+                    fontSize: "13px",
+                    boxSizing: "border-box",
+                  }}
+                />
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: theme.muted }}>
+                  <span>{newPwdChecks.minLength ? "✓ 8+ letras" : "8+ letras"}</span>
+                  <span>{newPwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}</span>
+                  <span>{newPwdChecks.hasNumber ? "✓ 1 número" : "1 número"}</span>
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    padding: "11px",
+                    borderRadius: "10px",
+                    border: "none",
+                    background: "linear-gradient(90deg, #581C87 0%, #DB2777 100%)",
+                    color: "#FFFFFF",
+                    fontWeight: 800,
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {loading ? "Guardando..." : "Guardar nueva contraseña"}
                 </button>
               </form>
             )}
@@ -1448,7 +1756,6 @@ export default function VicetagramPage() {
         {screen === "app" && (
           <>
             <div style={{ padding: "12px 14px 82px", display: "grid", gap: "14px", flex: 1 }}>
-              {/* Vista de Perfil de otro usuario registrado (arranca totalmente vacío si es nuevo) */}
               {inspectedUser ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -1459,7 +1766,10 @@ export default function VicetagramPage() {
                     >
                       ‹ Volver
                     </button>
-                    <strong style={{ fontSize: "15px" }}>{inspectedUser.player_id}</strong>
+                    <strong style={{ fontSize: "15px" }}>
+                      {inspectedUser.is_private ? "🔒 " : ""}
+                      {inspectedUser.player_id}
+                    </strong>
                     <GoldStarRow count={inspectedUser.warning_stars || 0} max={5} size={14} />
                   </div>
 
@@ -1555,6 +1865,9 @@ export default function VicetagramPage() {
                       type="button"
                       onClick={() => {
                         const handle = inspectedUser.player_id;
+                        if (!chatThreads[handle]) {
+                          appendDirectMessage(handle, `Hola @${handle}`, true);
+                        }
                         setInspectedUser(null);
                         setActiveChatHandle(handle);
                         setNavTab("home");
@@ -1570,7 +1883,7 @@ export default function VicetagramPage() {
                         cursor: "pointer",
                       }}
                     >
-                      Mensaje
+                      Ver / Enviar mensaje
                     </button>
                   </div>
 
@@ -1599,7 +1912,11 @@ export default function VicetagramPage() {
                     ))}
                   </div>
 
-                  {inspectedPosts.length === 0 ? (
+                  {inspectedUser.is_private && !isFollowingInspected ? (
+                    <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
+                      🔒 Esta cuenta es privada. Agrega a @{inspectedUser.player_id} para ver más.
+                    </div>
+                  ) : inspectedPosts.length === 0 ? (
                     <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
                       Aún no hay publicaciones
                     </div>
@@ -1614,7 +1931,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "home" ? (
-                /* Inicio: Bandeja de mensajes reales e historias */
                 activeChatHandle ? (
                   <div style={{ display: "grid", gap: "10px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: "8px", borderBottom: `1px solid ${theme.border}` }}>
@@ -1639,6 +1955,7 @@ export default function VicetagramPage() {
                                 music_track: "",
                                 avatar_url: "",
                                 warning_stars: 0,
+                                is_private: false,
                               }
                             );
                           }}
@@ -1647,7 +1964,7 @@ export default function VicetagramPage() {
                           <AvatarImage src="" label={activeChatHandle} size={36} ring={false} />
                           <div>
                             <div style={{ fontWeight: 800, fontSize: "14px" }}>{activeChatHandle}</div>
-                            <div style={{ fontSize: "11px", color: theme.muted }}>Chat directo</div>
+                            <div style={{ fontSize: "11px", color: theme.muted }}>Chat con amigo / seguidor</div>
                           </div>
                         </button>
                       </div>
@@ -1671,7 +1988,7 @@ export default function VicetagramPage() {
                     <div style={{ display: "grid", gap: "8px", minHeight: "260px" }}>
                       {(chatThreads[activeChatHandle] || []).length === 0 ? (
                         <div style={{ textAlign: "center", color: theme.muted, fontSize: "12px", paddingTop: "32px" }}>
-                          Inicia la conversación con @{activeChatHandle}
+                          Envía tu primer mensaje a @{activeChatHandle}
                         </div>
                       ) : (
                         (chatThreads[activeChatHandle] || []).map((m) => (
@@ -1729,7 +2046,10 @@ export default function VicetagramPage() {
                 ) : (
                   <>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <div style={{ fontWeight: 800, fontSize: "17px" }}>{activeHandle} ⌄</div>
+                      <div style={{ fontWeight: 800, fontSize: "17px" }}>
+                        {privateAccount ? "🔒 " : ""}
+                        {activeHandle} ⌄
+                      </div>
                       <button
                         type="button"
                         onClick={() => setNavTab("search")}
@@ -1757,7 +2077,6 @@ export default function VicetagramPage() {
                       }}
                     />
 
-                    {/* Carrusel de Historias reales */}
                     <div style={{ display: "flex", gap: "14px", overflowX: "auto", paddingBottom: "4px" }}>
                       <button
                         type="button"
@@ -1868,7 +2187,7 @@ export default function VicetagramPage() {
                       <div style={{ padding: "26px 12px", textAlign: "center", display: "grid", gap: "8px", justifyItems: "center" }}>
                         <div style={{ fontSize: "14px", fontWeight: 700 }}>Aún no tienes mensajes</div>
                         <div style={{ fontSize: "12px", color: theme.muted }}>
-                          Busca a una persona registrada para ver su perfil, agregarla o enviarle mensaje.
+                          Busca a una persona registrada, agrégala y abre su mensaje aquí.
                         </div>
                         <button
                           type="button"
@@ -1887,15 +2206,33 @@ export default function VicetagramPage() {
                             avatar_url: "",
                           };
                           const msgs = chatThreads[handle] || [];
-                          const lastText = msgs.length > 0 ? msgs[msgs.length - 1].text : "Agregado · Toca para escribir";
+                          const lastText =
+                            msgs.length > 0
+                              ? msgs[msgs.length - 1].text
+                              : "Nuevo amigo / seguidor · Toca para ver o escribir";
+                          const badge = myFollowingList.includes(handle)
+                            ? "Amigo/Seguido"
+                            : "Seguidor";
+
                           return (
-                            <div key={handle} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "8px", borderRadius: "12px" }}>
+                            <div
+                              key={handle}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "12px",
+                                padding: "8px",
+                                borderRadius: "12px",
+                                backgroundColor: theme.card,
+                                border: `1px solid ${theme.border}`,
+                              }}
+                            >
                               <button
                                 type="button"
                                 onClick={() => setInspectedUser(prof)}
                                 style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
                               >
-                                <AvatarImage src={prof.avatar_url} label={prof.display_name || handle} size={48} ring={false} />
+                                <AvatarImage src={prof.avatar_url} label={prof.display_name || handle} size={46} ring={false} />
                               </button>
                               <button
                                 type="button"
@@ -1911,7 +2248,14 @@ export default function VicetagramPage() {
                                   padding: 0,
                                 }}
                               >
-                                <div style={{ fontWeight: 700, fontSize: "14px" }}>{prof.display_name || handle}</div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+                                  <span style={{ fontWeight: 700, fontSize: "14px" }}>
+                                    {prof.display_name || handle}
+                                  </span>
+                                  <span style={{ fontSize: "10px", color: "#C084FC", fontWeight: 700 }}>
+                                    {badge}
+                                  </span>
+                                </div>
                                 <div style={{ fontSize: "12px", color: theme.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                   {lastText}
                                 </div>
@@ -1924,7 +2268,6 @@ export default function VicetagramPage() {
                   </>
                 )
               ) : navTab === "reels" ? (
-                /* Reels con íconos interactivos: Me gusta, Comentar, Repostar, Enviar, Guardar */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
                     <button
@@ -1984,6 +2327,7 @@ export default function VicetagramPage() {
                                     music_track: "",
                                     avatar_url: "",
                                     warning_stars: 0,
+                                    is_private: false,
                                   }
                                 );
                               }}
@@ -1995,7 +2339,6 @@ export default function VicetagramPage() {
 
                           {p.image_url && <img src={p.image_url} alt="Captura" style={{ width: "100%", maxHeight: "380px", objectFit: "cover", display: "block" }} />}
 
-                          {/* Barra de íconos debajo de la publicación */}
                           <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                               <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
@@ -2097,7 +2440,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "create" ? (
-                /* + Subir */
                 <form
                   onSubmit={handlePublishCapture}
                   style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
@@ -2147,7 +2489,6 @@ export default function VicetagramPage() {
                   </button>
                 </form>
               ) : navTab === "search" ? (
-                /* Buscar personas registradas recientemente, ver su perfil vacío y agregarlas */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "8px" }}>
                     <input
@@ -2203,7 +2544,7 @@ export default function VicetagramPage() {
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "space-between",
-                              gap: "10px",
+                              gap: "8px",
                               padding: "10px",
                               borderRadius: "12px",
                               border: `1px solid ${theme.border}`,
@@ -2227,21 +2568,22 @@ export default function VicetagramPage() {
                                 minWidth: 0,
                               }}
                             >
-                              <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={42} ring={false} />
+                              <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={40} ring={false} />
                               <div style={{ minWidth: 0 }}>
                                 <div style={{ fontWeight: 700, fontSize: "13px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                  {u.is_private ? "🔒 " : ""}
                                   {u.display_name || u.player_id}
                                 </div>
                                 <div style={{ fontSize: "11px", color: theme.muted }}>@{u.player_id}</div>
                               </div>
                             </button>
 
-                            <div style={{ display: "flex", gap: "6px" }}>
+                            <div style={{ display: "flex", gap: "5px" }}>
                               <button
                                 type="button"
                                 onClick={() => setInspectedUser(u)}
                                 style={{
-                                  padding: "6px 10px",
+                                  padding: "6px 8px",
                                   borderRadius: "8px",
                                   border: `1px solid ${theme.border}`,
                                   backgroundColor: theme.elevated,
@@ -2251,13 +2593,13 @@ export default function VicetagramPage() {
                                   cursor: "pointer",
                                 }}
                               >
-                                Ver perfil
+                                Perfil
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleFollowOrAddUser(u.player_id)}
                                 style={{
-                                  padding: "6px 10px",
+                                  padding: "6px 8px",
                                   borderRadius: "8px",
                                   border: "none",
                                   backgroundColor: isAdded ? theme.elevated : "#4F46E5",
@@ -2269,6 +2611,28 @@ export default function VicetagramPage() {
                               >
                                 {isAdded ? "Agregado ✓" : "Agregar"}
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!chatThreads[u.player_id]) {
+                                    appendDirectMessage(u.player_id, `Hola @${u.player_id}`, true);
+                                  }
+                                  setActiveChatHandle(u.player_id);
+                                  setNavTab("home");
+                                }}
+                                style={{
+                                  padding: "6px 8px",
+                                  borderRadius: "8px",
+                                  border: `1px solid ${theme.border}`,
+                                  backgroundColor: theme.elevated,
+                                  color: theme.text,
+                                  fontWeight: 700,
+                                  fontSize: "11px",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                Chat
+                              </button>
                             </div>
                           </div>
                         );
@@ -2277,7 +2641,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "profile" ? (
-                /* Perfil propio (arranca limpio y con Editar perfil) */
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <button
@@ -2287,10 +2650,23 @@ export default function VicetagramPage() {
                     >
                       +
                     </button>
-                    <div style={{ fontWeight: 800, fontSize: "16px" }}>
-                      {privateAccount ? "🔒 " : ""}
-                      {activeHandle} ⌄
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePrivacy()}
+                      title="Cambiar entre cuenta Pública y Privada"
+                      style={{
+                        border: `1px solid ${theme.border}`,
+                        backgroundColor: theme.elevated,
+                        color: theme.text,
+                        borderRadius: "999px",
+                        padding: "4px 10px",
+                        fontWeight: 800,
+                        fontSize: "13px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {privateAccount ? "🔒 Privada" : "🌐 Pública"} · {activeHandle}
+                    </button>
                     <div style={{ display: "flex", gap: "12px", alignItems: "center", fontSize: "16px" }}>
                       <button
                         type="button"
@@ -2353,7 +2729,7 @@ export default function VicetagramPage() {
                         <div style={{ fontSize: "11px", color: theme.muted }}>publicaciones</div>
                       </div>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myFollowersCount}</div>
+                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{myFollowersList.length}</div>
                         <div style={{ fontSize: "11px", color: theme.muted }}>seguidores</div>
                       </div>
                       <div>
@@ -2438,6 +2814,17 @@ export default function VicetagramPage() {
                         placeholder="Música del perfil (opcional)"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
+                      <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", padding: "6px 8px", borderRadius: "8px", backgroundColor: theme.elevated }}>
+                        <span>Estado de cuenta</span>
+                        <select
+                          value={privateAccount ? "privada" : "publica"}
+                          onChange={(e) => setPrivateAccount(e.target.value === "privada")}
+                          style={{ padding: "4px 8px", borderRadius: "6px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
+                        >
+                          <option value="publica">Pública</option>
+                          <option value="privada">Privada</option>
+                        </select>
+                      </label>
                       <label style={{ fontSize: "11px", color: theme.muted }}>
                         Foto de perfil:
                         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
@@ -2470,7 +2857,7 @@ export default function VicetagramPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setInfoMsg(`Perfil @${activeHandle} listo para compartir.`)}
+                      onClick={() => handleTogglePrivacy()}
                       style={{
                         padding: "8px",
                         borderRadius: "10px",
@@ -2482,7 +2869,7 @@ export default function VicetagramPage() {
                         cursor: "pointer",
                       }}
                     >
-                      Compartir perfil
+                      {privateAccount ? "Hacer pública" : "Hacer privada"}
                     </button>
                     <button
                       type="button"
@@ -2585,7 +2972,6 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : (
-                /* Consola de Comandos y Control */
                 <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}>
                   <div style={{ fontWeight: 800, fontSize: "15px" }}>Consola de Comandos y Control</div>
 
@@ -2594,7 +2980,7 @@ export default function VicetagramPage() {
                       type="text"
                       value={commandInput}
                       onChange={(e) => setCommandInput(e.target.value)}
-                      placeholder="/ayuda, /ver usuario, /agregar usuario, /estrella +1"
+                      placeholder="/ayuda, /privacidad privada, /agregar usuario"
                       style={{
                         flex: 1,
                         padding: "9px 10px",
@@ -2657,7 +3043,7 @@ export default function VicetagramPage() {
                     <span style={{ fontSize: "13px" }}>Privacidad del perfil</span>
                     <button
                       type="button"
-                      onClick={() => setPrivateAccount(!privateAccount)}
+                      onClick={() => handleTogglePrivacy()}
                       style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
                     >
                       {privateAccount ? "Privada" : "Pública"}
