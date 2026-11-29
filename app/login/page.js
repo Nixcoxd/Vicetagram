@@ -16,6 +16,16 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  async function sendRecovery() {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: `${window.location.origin}/auth/callback?next=/reset-password` });
+      if (error) throw error;
+      setMessage("Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.");
+    } catch (err) { setError(err?.message || "No se pudo enviar el correo de recuperación."); }
+    finally { setBusy(false); }
+  }
+
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
@@ -94,6 +104,7 @@ export default function LoginPage() {
           {error && <p role="alert" style={{ color: "#fca5a5", fontSize: 13, margin: 0 }}>{error}</p>}
           {message && <p role="status" style={{ color: "#86efac", fontSize: 13, margin: 0 }}>{message}</p>}
           <button disabled={busy} type="submit" style={{ padding: 13, border: 0, borderRadius: 10, background: "linear-gradient(90deg,#7e22ce,#db2777)", color: "#fff", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>{busy ? "Procesando..." : mode === "login" ? "Entrar" : "Crear cuenta"}</button>
+          {mode === "login" && <button type="button" disabled={busy || !email.includes("@")} onClick={sendRecovery} style={{ border: 0, background: "transparent", color: "#f0abfc", padding: 8, cursor: "pointer" }}>¿Olvidaste tu contraseña?</button>}
         </form>
         <p style={{ color: "#a1a1aa", fontSize: 11, textAlign: "center", marginTop: 18 }}>Autenticación segura protegida por Supabase.</p>
       </section>
