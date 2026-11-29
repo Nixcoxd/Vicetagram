@@ -8,6 +8,7 @@ import {
   saveRecentSearchItem,
 } from "../lib/vicetagram-features";
 import OwnerBadge from "./OwnerBadge";
+import Icon from "./Icon";
 
 export default function VicetagramSearchView({
   users = [],
@@ -97,6 +98,10 @@ export default function VicetagramSearchView({
         border: "1px solid #e2e8f0",
         borderRadius: "16px",
         padding: "14px",
+        width: "100%",
+        minWidth: 0,
+        maxWidth: "100%",
+        overflow: "hidden",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>
@@ -111,9 +116,7 @@ export default function VicetagramSearchView({
             padding: "8px 12px",
           }}
         >
-          <span aria-hidden="true" style={{ color: "#475569", fontSize: "15px" }}>
-            🔍
-          </span>
+          <Icon name="search" size={18} strokeWidth={2} />
           <input
             type="text"
             value={query}
@@ -274,7 +277,7 @@ export default function VicetagramSearchView({
                           flexShrink: 0,
                         }}
                       >
-                        {item.type === "user" ? getInitials(item.username) : "🔍"}
+                        {item.type === "user" ? getInitials(item.username) : <Icon name="search" size={18} />}
                       </div>
                     )}
 
@@ -346,7 +349,7 @@ export default function VicetagramSearchView({
                   flexShrink: 0,
                 }}
               >
-                🔍
+                <Icon name="search" size={17} />
               </span>
               <span style={{ fontWeight: 600, fontSize: "14px" }}>{sug}</span>
             </button>
