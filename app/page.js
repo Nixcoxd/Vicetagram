@@ -9,9 +9,17 @@ const LOGIN_BG_SRC = "/login-bg.jpg";
 
 async function sbFetch(path, options = {}) {
   const url = `${SUPABASE_URL}${path}`;
+  // Usa el JWT de la sesión iniciada para las consultas PostgREST.
+  // En SSR/no autenticado se mantiene la clave pública como identidad anónima.
+  let accessToken = "";
+  if (typeof window !== "undefined") {
+    try {
+      accessToken = window.sessionStorage.getItem("vicetagram_access_token") || "";
+    } catch {}
+  }
   const headers = {
     apikey: SUPABASE_ANON_KEY,
-    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    Authorization: `Bearer ${accessToken || SUPABASE_ANON_KEY}`,
     ...(options.isUpload ? {} : { "Content-Type": "application/json" }),
     ...(options.headers || {}),
   };
@@ -1890,6 +1898,12 @@ export default function VicetagramPage() {
           password,
         }),
       });
+      if (typeof window !== "undefined" && sessionData?.access_token) {
+        window.sessionStorage.setItem("vicetagram_access_token", sessionData.access_token);
+        if (sessionData.refresh_token) {
+          window.sessionStorage.setItem("vicetagram_refresh_token", sessionData.refresh_token);
+        }
+      }
       const userMeta = sessionData?.user?.user_metadata || {};
       resolvedId = userMeta.player_id || "";
       resolvedDisplay = userMeta.display_name || resolvedId; 
@@ -6485,6 +6499,10 @@ export default function VicetagramPage() {
                       type="button"
                       onClick={() => {
                         setCurrentUser(null);
+                        try {
+                          window.sessionStorage.removeItem("vicetagram_access_token");
+                          window.sessionStorage.removeItem("vicetagram_refresh_token");
+                        } catch {}
                         setActiveChatHandle(null);
                         setInspectedUser(null);
                         setScreen("auth");
