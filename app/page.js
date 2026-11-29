@@ -55,9 +55,36 @@ function isInGameScreenshot(file) {
   return true;
 }
 
-function formatStars(stars) {
-  const count = Math.max(0, Math.min(6, Number(stars) || 0));
-  return "★".repeat(count) + "☆".repeat(6 - count);
+function StarRatingIcon({ filled = false, size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <polygon
+        points="12,2.4 14.9,8.4 21.5,9.3 16.7,14 17.9,20.6 12,17.4 6.1,20.6 7.3,14 2.5,9.3 9.1,8.4"
+        fill={filled ? "#F59E0B" : "#FFFFFF"}
+        stroke="#111827"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function GoldStarRow({ count = 0, max = 5, size = 18 }) {
+  const total = Math.max(1, max);
+  const active = Math.max(0, Math.min(total, Number(count) || 0));
+  return (
+    <div style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
+      {Array.from({ length: total }).map((_, idx) => (
+        <StarRatingIcon key={idx} filled={idx < active} size={size} />
+      ))}
+    </div>
+  );
 }
 
 function VicetagramLogo({ size = 34, showWordmark = true }) {
@@ -125,12 +152,22 @@ export default function VicetagramPage() {
   const [pendingUser, setPendingUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
 
-  // Moderación y configuraciones estilo GTA VI
+  // Estrellas de moderación (0-5 estrellas; 6 estrellas = baneo)
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
-  const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
+
+  // Configuraciones completas estilo Instagram + GTA VI
+  const [settingsSearch, setSettingsSearch] = useState("");
   const [privateAccount, setPrivateAccount] = useState(false);
+  const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
   const [twoFactorActive, setTwoFactorActive] = useState(true);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [limitInteractions, setLimitInteractions] = useState(false);
+  const [highQualityMedia, setHighQualityMedia] = useState(true);
+  const [savedPostIds, setSavedPostIds] = useState([]);
+  const [favoritePlayers, setFavoritePlayers] = useState([]);
+  const [mutedPlayers, setMutedPlayers] = useState([]);
+  const [blockedPlayers, setBlockedPlayers] = useState([]);
 
   // Feed, historias, comentarios, amigos y DMs
   const [posts, setPosts] = useState([]);
@@ -464,9 +501,16 @@ export default function VicetagramPage() {
     }
   }
 
+  function toggleSavePost(postId) {
+    if (!postId) return;
+    setSavedPostIds((prev) =>
+      prev.includes(postId) ? prev.filter((id) => id !== postId) : [...prev, postId]
+    );
+  }
+
   async function handleAddComment(e, postId) {
     e.preventDefault();
-    if (isBanned) return;
+    if (isBanned || limitInteractions) return;
     const text = (commentInputs[postId] || "").trim();
     if (!text) return;
 
@@ -521,7 +565,7 @@ export default function VicetagramPage() {
 
   async function handleSendDirectMessage(e) {
     e.preventDefault();
-    if (isBanned) return;
+    if (isBanned || limitInteractions) return;
     const receiver = dmReceiver.trim();
     const message = dmText.trim();
     if (!receiver || !message) return;
@@ -556,6 +600,68 @@ export default function VicetagramPage() {
       )
     : posts;
 
+  const settingsSections = [
+    {
+      section: "Tu cuenta",
+      items: [
+        { label: "Centro de cuentas · Seguridad y 2FA", value: twoFactorActive ? "Activo" : "Off", action: () => setTwoFactorActive(!twoFactorActive) },
+        { label: "Tipo de cuenta", value: accountType, action: () => setAccountType(accountType === "cuenta básica" ? "creador de capturas" : "cuenta básica") },
+      ],
+    },
+    {
+      section: "Cómo usas Vicetagram",
+      items: [
+        { label: "Guardado", value: `${savedPostIds.length}`, action: () => setNavTab("profile") },
+        { label: "Archivo de capturas", value: `${posts.length}`, action: () => setNavTab("profile") },
+        { label: "Tu actividad", value: `${Object.values(commentsByPost).flat().length} com.`, action: () => setNavTab("home") },
+        { label: "Notificaciones", value: notificationsEnabled ? "Activadas" : "Desact.", action: () => setNotificationsEnabled(!notificationsEnabled) },
+        { label: "Administración del tiempo", value: "Sesión Vice", action: () => setInfoMsg("Control de sesión de juego activo.") },
+      ],
+    },
+    {
+      section: "Quién puede ver tu contenido",
+      items: [
+        { label: "Privacidad del perfil", value: privateAccount ? "Privada" : "Pública", action: () => setPrivateAccount(!privateAccount) },
+        { label: "Mejores amigos", value: `${favoritePlayers.length}`, action: () => setFavoritePlayers(favoritePlayers.length ? [] : ["LuciaVice"]) },
+        { label: "Bloqueados", value: `${blockedPlayers.length}`, action: () => setBlockedPlayers(blockedPlayers.length ? [] : ["Troll01"]) },
+      ],
+    },
+    {
+      section: "Cómo los demás pueden interactuar contigo",
+      items: [
+        { label: "Mensajes y respuestas a historias", value: "Permitidos", action: () => { setNavTab("profile"); setProfileSubTab("dm"); } },
+        { label: "Etiquetas y menciones", value: "@jugadores", action: () => setInfoMsg("Menciones por ID de jugador habilitadas.") },
+        { label: "Comentarios", value: "Activos", action: () => setNavTab("home") },
+        { label: "Limitar interacciones", value: limitInteractions ? "Activado" : "Desactivar", action: () => setLimitInteractions(!limitInteractions) },
+      ],
+    },
+    {
+      section: "Qué ves",
+      items: [
+        { label: "Favoritos", value: `${favoritePlayers.length}`, action: () => setNavTab("home") },
+        { label: "Silenciados", value: `${mutedPlayers.length}`, action: () => setMutedPlayers(mutedPlayers.length ? [] : ["CrewBot"]) },
+        { label: "Preferencias de contenido", value: "Capturas GTA VI", action: () => setNavTab("search") },
+      ],
+    },
+    {
+      section: "Tu app y contenido multimedia",
+      items: [
+        { label: "Filtro anti-IA en capturas del juego", value: aiFilterEnabled ? "ON" : "OFF", action: () => setAiFilterEnabled(!aiFilterEnabled) },
+        { label: "Calidad del contenido multimedia", value: highQualityMedia ? "Alta" : "Estándar", action: () => setHighQualityMedia(!highQualityMedia) },
+        { label: "Permisos del dispositivo", value: "Storage captures", action: () => setNavTab("create") },
+      ],
+    },
+    {
+      section: "Tus estadísticas y estado del perfil",
+      items: [
+        { label: "Estado del perfil (estrellas)", value: `${warningStars}/5 ★`, action: handleAddWarningStar },
+        { label: "Sumar +1 estrella de advertencia", value: "+1 ★", action: handleAddWarningStar },
+      ],
+    },
+  ];
+
+  const q = settingsSearch.trim().toLowerCase();
+
   return (
     <main
       style={{
@@ -582,7 +688,7 @@ export default function VicetagramPage() {
           flexDirection: "column",
         }}
       >
-        {/* Encabezado superior estilo Instagram + acento GTA VI */}
+        {/* Encabezado superior */}
         <div
           style={{
             padding: "12px 16px",
@@ -657,7 +763,9 @@ export default function VicetagramPage() {
             <div style={{ fontSize: "20px", fontWeight: 900, color: "#991B1B" }}>
               6 ESTRELLAS — CUENTA BANEADA
             </div>
-            <div style={{ fontSize: "15px", color: "#DC2626", fontWeight: 800 }}>{formatStars(6)}</div>
+            <div style={{ display: "flex", justifyContent: "center" }}>
+              <GoldStarRow count={5} max={5} size={22} />
+            </div>
             <p style={{ margin: 0, fontSize: "13px", color: "#4B5563" }}>
               El perfil <strong>{activePlayerName}</strong> alcanzó 6 estrellas y el acceso está bloqueado.
             </p>
@@ -682,7 +790,7 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* Pantalla de Login / Registro al estilo Instagram */}
+        {/* Pantalla de Login / Registro */}
         {screen === "auth" && (
           <div style={{ padding: "20px 22px 24px", display: "grid", gap: "14px" }}>
             <div style={{ textAlign: "center", marginBottom: "2px" }}>
@@ -940,13 +1048,13 @@ export default function VicetagramPage() {
           </form>
         )}
 
-        {/* Aplicación principal estilo Instagram + paleta GTA VI */}
+        {/* Aplicación principal */}
         {screen === "app" && (
           <>
             <div style={{ padding: "14px 16px 90px", display: "grid", gap: "14px", flex: 1 }}>
-              {/* Historias estilo Instagram */}
               {navTab === "home" && (
                 <>
+                  {/* Historias */}
                   <div
                     style={{
                       display: "flex",
@@ -1040,7 +1148,7 @@ export default function VicetagramPage() {
                     ))}
                   </div>
 
-                  {/* Feed de publicaciones */}
+                  {/* Feed */}
                   {filteredPosts.length === 0 ? (
                     <div
                       style={{
@@ -1052,11 +1160,12 @@ export default function VicetagramPage() {
                         fontSize: "13px",
                       }}
                     >
-                      Aún no hay capturas publicadas. Pulsa <strong>+</strong> para subir una captura real del juego.
+                      Aún no hay capturas publicadas. Pulsa <strong>+ Subir</strong> para subir una captura real del juego.
                     </div>
                   ) : (
                     filteredPosts.map((post, idx) => {
                       const comments = commentsByPost[post.id] || [];
+                      const isSaved = savedPostIds.includes(post.id);
                       return (
                         <article
                           key={post.id || idx}
@@ -1076,9 +1185,20 @@ export default function VicetagramPage() {
                             }}
                           >
                             <strong style={{ fontSize: "13px", color: "#111827" }}>{post.player_id}</strong>
-                            <span style={{ fontSize: "11px", color: "#9333EA", fontWeight: 700 }}>
-                              {post.ai_filter_applied ? "IA ACTIVA" : "CAPTURA REAL"}
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleSavePost(post.id)}
+                              style={{
+                                border: "none",
+                                background: "transparent",
+                                color: isSaved ? "#7E22CE" : "#6B7280",
+                                fontWeight: 700,
+                                fontSize: "11px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {isSaved ? "Guardado" : "Guardar"}
+                            </button>
                           </div>
 
                           {post.image_url && (
@@ -1138,7 +1258,6 @@ export default function VicetagramPage() {
                 </>
               )}
 
-              {/* Pestaña Buscar */}
               {navTab === "search" && (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <input
@@ -1172,7 +1291,6 @@ export default function VicetagramPage() {
                 </div>
               )}
 
-              {/* Pestaña Crear / Subir captura */}
               {navTab === "create" && (
                 <form
                   onSubmit={handlePublishCapture}
@@ -1226,7 +1344,6 @@ export default function VicetagramPage() {
                 </form>
               )}
 
-              {/* Pestaña Actividad / Amigos */}
               {navTab === "activity" && (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <form onSubmit={handleSendFriendRequest} style={{ display: "flex", gap: "8px" }}>
@@ -1266,7 +1383,6 @@ export default function VicetagramPage() {
                 </div>
               )}
 
-              {/* Pestaña Perfil estilo Instagram */}
               {navTab === "profile" && (
                 <div style={{ display: "grid", gap: "14px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
@@ -1307,11 +1423,11 @@ export default function VicetagramPage() {
                   </div>
 
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: "14px" }}>{activePlayerName}</div>
-                    <div style={{ fontSize: "12px", color: "#6B7280" }}>{accountType}</div>
-                    <div style={{ fontSize: "12px", color: "#9333EA", fontWeight: 700, marginTop: "2px" }}>
-                      Estado: {formatStars(warningStars)}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                      <div style={{ fontWeight: 800, fontSize: "14px" }}>{activePlayerName}</div>
+                      <GoldStarRow count={warningStars} max={5} size={17} />
                     </div>
+                    <div style={{ fontSize: "12px", color: "#6B7280" }}>{accountType}</div>
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
@@ -1405,13 +1521,12 @@ export default function VicetagramPage() {
                 </div>
               )}
 
-              {/* Pestaña Configuraciones al estilo GTA VI */}
+              {/* Configuración y actividad completa */}
               {navTab === "settings" && (
                 <div
                   style={{
-                    borderRadius: "12px",
-                    overflow: "hidden",
-                    background: "linear-gradient(180deg, #3D1E4F 0%, #7A3272 100%)",
+                    borderRadius: "14px",
+                    background: "linear-gradient(180deg, #351847 0%, #6D2E75 55%, #8E3B7E 100%)",
                     color: "#FFFFFF",
                     padding: "14px",
                     display: "grid",
@@ -1421,142 +1536,139 @@ export default function VicetagramPage() {
                   <div
                     style={{
                       fontFamily: "'Arial Narrow', 'Impact', sans-serif",
-                      fontSize: "18px",
+                      fontSize: "17px",
                       fontWeight: 900,
-                      letterSpacing: "0.08em",
+                      letterSpacing: "0.06em",
                       textTransform: "uppercase",
-                      borderBottom: "1px solid rgba(255,255,255,0.25)",
-                      paddingBottom: "8px",
+                      textAlign: "center",
                     }}
                   >
-                    SETTINGS · VICETAGRAM
+                    Configuración y actividad
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
-                    <span>Tipo de cuenta</span>
-                    <select
-                      value={accountType}
-                      onChange={(e) => setAccountType(e.target.value)}
+                  <input
+                    type="text"
+                    value={settingsSearch}
+                    onChange={(e) => setSettingsSearch(e.target.value)}
+                    placeholder="Buscar en configuración..."
+                    style={{
+                      width: "100%",
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      border: "none",
+                      backgroundColor: "rgba(255,255,255,0.16)",
+                      color: "#FFFFFF",
+                      fontSize: "12px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+
+                  <div
+                    style={{
+                      backgroundColor: "rgba(255,255,255,0.1)",
+                      borderRadius: "10px",
+                      padding: "10px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: "12px", fontWeight: 700 }}>Estrellas de reputación</div>
+                      <div style={{ fontSize: "11px", opacity: 0.85 }}>6 estrellas = baneo</div>
+                    </div>
+                    <GoldStarRow count={warningStars} max={5} size={16} />
+                  </div>
+
+                  {settingsSections.map((grp) => {
+                    const visibleItems = q
+                      ? grp.items.filter(
+                          (it) =>
+                            it.label.toLowerCase().includes(q) ||
+                            it.value.toLowerCase().includes(q) ||
+                            grp.section.toLowerCase().includes(q)
+                        )
+                      : grp.items;
+                    if (visibleItems.length === 0) return null;
+
+                    return (
+                      <div key={grp.section} style={{ display: "grid", gap: "6px" }}>
+                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#F9A8D4" }}>
+                          {grp.section}
+                        </div>
+                        {visibleItems.map((it) => (
+                          <button
+                            key={it.label}
+                            type="button"
+                            onClick={it.action}
+                            style={{
+                              width: "100%",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              padding: "8px 10px",
+                              borderRadius: "8px",
+                              border: "1px solid rgba(255,255,255,0.16)",
+                              backgroundColor: "rgba(0,0,0,0.18)",
+                              color: "#FFFFFF",
+                              fontSize: "12px",
+                              cursor: "pointer",
+                              textAlign: "left",
+                            }}
+                          >
+                            <span>{it.label}</span>
+                            <strong style={{ color: "#FDE047", fontSize: "11px" }}>{it.value} ›</strong>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })}
+
+                  <div style={{ borderTop: "1px solid rgba(255,255,255,0.2)", paddingTop: "10px", display: "grid", gap: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthTab("register");
+                        setScreen("auth");
+                      }}
                       style={{
-                        padding: "5px 8px",
-                        borderRadius: "6px",
+                        padding: "9px",
+                        borderRadius: "8px",
                         border: "none",
-                        backgroundColor: "#FFFFFF",
-                        color: "#3D1E4F",
+                        backgroundColor: "rgba(255,255,255,0.18)",
+                        color: "#F9A8D4",
                         fontWeight: 700,
                         fontSize: "12px",
+                        cursor: "pointer",
                       }}
                     >
-                      <option value="cuenta básica">cuenta básica</option>
-                      <option value="creador de capturas">creador de capturas</option>
-                    </select>
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
-                    <span>Filtro IA en capturas de juego</span>
+                      Agregar perfil
+                    </button>
                     <button
                       type="button"
-                      onClick={() => setAiFilterEnabled(!aiFilterEnabled)}
+                      onClick={() => {
+                        setCurrentUser(null);
+                        setScreen("auth");
+                      }}
                       style={{
-                        padding: "5px 12px",
-                        borderRadius: "999px",
+                        padding: "9px",
+                        borderRadius: "8px",
                         border: "none",
-                        backgroundColor: aiFilterEnabled ? "#F472B6" : "#4B5563",
+                        backgroundColor: "rgba(153,27,27,0.75)",
                         color: "#FFFFFF",
                         fontWeight: 800,
-                        fontSize: "11px",
+                        fontSize: "12px",
                         cursor: "pointer",
                       }}
                     >
-                      {aiFilterEnabled ? "ON" : "OFF"}
+                      Cerrar sesión
                     </button>
                   </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
-                    <span>Verificación 2FA</span>
-                    <button
-                      type="button"
-                      onClick={() => setTwoFactorActive(!twoFactorActive)}
-                      style={{
-                        padding: "5px 12px",
-                        borderRadius: "999px",
-                        border: "none",
-                        backgroundColor: twoFactorActive ? "#F472B6" : "#4B5563",
-                        color: "#FFFFFF",
-                        fontWeight: 800,
-                        fontSize: "11px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {twoFactorActive ? "ON" : "OFF"}
-                    </button>
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
-                    <span>Cuenta privada</span>
-                    <button
-                      type="button"
-                      onClick={() => setPrivateAccount(!privateAccount)}
-                      style={{
-                        padding: "5px 12px",
-                        borderRadius: "999px",
-                        border: "none",
-                        backgroundColor: privateAccount ? "#F472B6" : "#4B5563",
-                        color: "#FFFFFF",
-                        fontWeight: 800,
-                        fontSize: "11px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {privateAccount ? "ON" : "OFF"}
-                    </button>
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
-                    <span>Advertencias ({warningStars}/5 ★)</span>
-                    <button
-                      type="button"
-                      onClick={handleAddWarningStar}
-                      style={{
-                        padding: "5px 10px",
-                        borderRadius: "6px",
-                        border: "none",
-                        backgroundColor: "#FDE047",
-                        color: "#3D1E4F",
-                        fontWeight: 900,
-                        fontSize: "11px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      +1 ★
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrentUser(null);
-                      setScreen("auth");
-                    }}
-                    style={{
-                      marginTop: "4px",
-                      padding: "10px",
-                      borderRadius: "8px",
-                      border: "1px solid rgba(255,255,255,0.4)",
-                      backgroundColor: "rgba(0,0,0,0.25)",
-                      color: "#FFFFFF",
-                      fontWeight: 800,
-                      fontSize: "12px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Cerrar sesión
-                  </button>
                 </div>
               )}
             </div>
 
-            {/* Barra inferior estilo Instagram */}
+            {/* Barra inferior */}
             <nav
               style={{
                 position: "sticky",
