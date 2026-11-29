@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 import Icon from "./Icon";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const LOGIN_BG_SRC = "/login-bg.jpg";
 
