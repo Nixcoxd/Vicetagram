@@ -1643,10 +1643,6 @@ export default function VicetagramPage() {
       setEmail(cleanEmail);
       setPassword(newPassword);
 
-      const credsMap = readLocalJson("vicetagram_auth_creds", {});
-      credsMap[cleanEmail] = newPassword;
-      writeLocalJson("vicetagram_auth_creds", credsMap);
-
       setRecoverCodeInput("");
       setNewPassword("");
       setConfirmPassword("");
@@ -1831,6 +1827,15 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
+      // La unicidad también está protegida por el índice de Supabase; esta consulta
+      // ofrece un mensaje claro antes de intentar crear la identidad Auth.
+      const existingProfiles = await sbFetch(
+        `/rest/v1/profiles?email=ilike.${encodeURIComponent(cleanEmail)}&select=player_id&limit=1`
+      );
+      if (Array.isArray(existingProfiles) && existingProfiles.length > 0) {
+        throw new Error("Este correo ya está asociado a una cuenta. Inicia sesión o recupera tu contraseña.");
+      }
+
       const authResult = await sbFetch("/auth/v1/signup", {
         method: "POST",
         body: JSON.stringify({
@@ -1843,10 +1848,6 @@ export default function VicetagramPage() {
           },
         }),
       });
-
-      const credsMap = readLocalJson("vicetagram_auth_creds", {});
-      credsMap[cleanEmail] = password;
-      writeLocalJson("vicetagram_auth_creds", credsMap);
 
       const otpCode = String(Math.floor(100000 + Math.random() * 900000));
       setGeneratedCode(otpCode);
@@ -1879,43 +1880,46 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      let resolvedId = playerId.trim() || cleanEmail.split("@")[0];
-      let resolvedDisplay = displayName.trim() || resolvedId;
+      let resolvedId = "";
+      let resolvedDisplay = "";
       let resolvedType = accountType;
+      const sessionData = await sbFetch("/auth/v1/token?grant_type=password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: cleanEmail,
+          password,
+        }),
+      });
+      const userMeta = sessionData?.user?.user_metadata || {};
+      resolvedId = userMeta.player_id || "";
+      resolvedDisplay = userMeta.display_name || resolvedId; 
+      resolvedType = userMeta.account_type || resolvedType;
 
-      try {
-        const sessionData = await sbFetch("/auth/v1/token?grant_type=password", {
-          method: "POST",
-          body: JSON.stringify({
-            email: cleanEmail,
-            password,
-          }),
-        });
-        const userMeta = sessionData?.user?.user_metadata || {};
-        resolvedId = userMeta.player_id || resolvedId;
-        resolvedDisplay = userMeta.display_name || resolvedId;
-        resolvedType = userMeta.account_type || resolvedType;
-      } catch (authErr) {
-        const credsMap = readLocalJson("vicetagram_auth_creds", {});
-        const localMap = readLocalJson("vicetagram_profiles_map", {});
-        const matchedProfile = Object.values(localMap).find(
-          (p) => (p.email || "").toLowerCase() === cleanEmail
+      // El perfil de la base de datos es la fuente de verdad para el player_id.
+      // El índice único normalizado garantiza como máximo un perfil por correo.
+      const matchingProfiles = await sbFetch(
+        `/rest/v1/profiles?email=ilike.${encodeURIComponent(cleanEmail)}&select=player_id,display_name,account_type&limit=2`
+      );
+      if (!Array.isArray(matchingProfiles) || matchingProfiles.length !== 1) {
+        throw new Error(
+          matchingProfiles?.length > 1
+            ? "Hay más de un perfil para este correo. Contacta al administrador."
+            : "La autenticación fue correcta, pero no existe un perfil asociado a este correo."
         );
-        if (credsMap[cleanEmail] === password && matchedProfile) {
-          resolvedId = matchedProfile.player_id;
-          resolvedDisplay = matchedProfile.display_name || resolvedId;
-          resolvedType = matchedProfile.account_type || resolvedType;
-        } else {
-          throw authErr;
-        }
       }
+      const profile = matchingProfiles[0];
+      resolvedId = profile.player_id;
+      resolvedDisplay = profile.display_name || resolvedId;
+      resolvedType = profile.account_type || resolvedType;
 
       const loggedUser = {
-        id: null,
+        id: sessionData.user?.id || null,
         player_id: resolvedId,
         display_name: resolvedDisplay,
         email: cleanEmail,
         account_type: resolvedType,
+        access_token: sessionData.access_token || null,
+        refresh_token: sessionData.refresh_token || null,
       };
 
       setPlayerId(resolvedId);
@@ -1962,21 +1966,22 @@ export default function VicetagramPage() {
 
         mergeProfileCache(pendingUser.player_id, cleanProfile);
 
-        try {
-          await sbFetch("/rest/v1/profiles", {
-            method: "POST",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({
-              player_id: cleanProfile.player_id,
-              display_name: cleanProfile.display_name,
-              email: cleanProfile.email,
-              account_type: cleanProfile.account_type,
-              warning_stars: 0,
-              is_banned: false,
-              is_private: false,
-            }),
-          });
-        } catch {}
+        const createdProfiles = await sbFetch("/rest/v1/profiles", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            player_id: cleanProfile.player_id,
+            display_name: cleanProfile.display_name,
+            email: cleanProfile.email,
+            account_type: cleanProfile.account_type,
+            warning_stars: 0,
+            is_banned: false,
+            is_private: false,
+          }),
+        });
+        if (!Array.isArray(createdProfiles) || createdProfiles.length !== 1) {
+          throw new Error("No se pudo confirmar la creación del perfil.");
+        }
 
         setPlayerId(cleanProfile.player_id);
         setDisplayName(cleanProfile.display_name);
