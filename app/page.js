@@ -639,12 +639,19 @@ export default function VicetagramPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleFirstGesture = () => {
+    // No crear AudioContext al cargar la página: algunos navegadores lo bloquean
+    // antes de una interacción explícita y muestran una advertencia de autoplay.
+    const handleAudioGesture = () => {
       unlockAudioContext();
-      window.removeEventListener("pointerdown", handleFirstGesture);
+      window.removeEventListener("click", handleAudioGesture);
+      window.removeEventListener("keydown", handleAudioGesture);
     };
-    window.addEventListener("pointerdown", handleFirstGesture, { once: true });
-    return () => window.removeEventListener("pointerdown", handleFirstGesture);
+    window.addEventListener("click", handleAudioGesture, { once: true });
+    window.addEventListener("keydown", handleAudioGesture, { once: true });
+    return () => {
+      window.removeEventListener("click", handleAudioGesture);
+      window.removeEventListener("keydown", handleAudioGesture);
+    };
   }, []);
 
   function pushNotification(
@@ -3108,7 +3115,7 @@ export default function VicetagramPage() {
                 position: "absolute",
                 inset: 0,
                 background:
-                  "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.62) 55%, rgba(0,0,0,0.78) 100%)",
+                  "linear-gradient(180deg, rgba(18,8,28,0.12) 0%, rgba(18,8,28,0.22) 55%, rgba(18,8,28,0.36) 100%)",
                 zIndex: 1,
               }}
             />
