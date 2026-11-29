@@ -505,6 +505,7 @@ export default function VicetagramPage() {
   const typingExpiryTimerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const directMessageSyncInFlightRef = useRef(false);
+  const mediaSignedUrlCacheRef = useRef({});
 
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -755,18 +756,27 @@ export default function VicetagramPage() {
         if (!grouped[peer]) grouped[peer] = [];
         let mediaUrl = null;
         if (row.media_path) {
-          try {
-            const signed = await sbFetch(
-              `/storage/v1/object/sign/dm-media/${row.media_path.split("/").map(encodeURIComponent).join("/")}`,
-              { method: "POST", body: JSON.stringify({ expiresIn: 900 }) }
-            );
-            if (signed?.signedURL) {
-              mediaUrl = signed.signedURL.startsWith("http")
-                ? signed.signedURL
-                : `${SUPABASE_URL}/storage/v1${signed.signedURL}`;
+          const cachedMedia = mediaSignedUrlCacheRef.current[row.media_path];
+          if (cachedMedia && cachedMedia.expiresAt > Date.now() + 30000) {
+            mediaUrl = cachedMedia.url;
+          } else {
+            try {
+              const signed = await sbFetch(
+                `/storage/v1/object/sign/dm-media/${row.media_path.split("/").map(encodeURIComponent).join("/")}`,
+                { method: "POST", body: JSON.stringify({ expiresIn: 900 }) }
+              );
+              if (signed?.signedURL) {
+                mediaUrl = signed.signedURL.startsWith("http")
+                  ? signed.signedURL
+                  : `${SUPABASE_URL}/storage/v1${signed.signedURL}`;
+                mediaSignedUrlCacheRef.current[row.media_path] = {
+                  url: mediaUrl,
+                  expiresAt: Date.now() + 14 * 60 * 1000,
+                };
+              }
+            } catch (mediaError) {
+              console.warn("No se pudo generar URL temporal del archivo:", mediaError?.message || mediaError);
             }
-          } catch (mediaError) {
-            console.warn("No se pudo generar URL temporal del archivo:", mediaError?.message || mediaError);
           }
         }
         grouped[peer].push({
