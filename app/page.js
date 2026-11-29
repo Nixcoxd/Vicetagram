@@ -2,12 +2,15 @@
 
 import React, { useState, useEffect, useRef } from "react";
 
-const SUPABASE_URL = "https://tmqnjnkgefzgrmlxkplg.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_sto_ysq5vDcZTQ9AP9tt7Q_UQd6Yu0C";
+const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/^[\'"]|[\'"]$/g, "");
+const SUPABASE_ANON_KEY = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim().replace(/^[\'"]|[\'"]$/g, "");
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const LOGIN_BG_SRC = "/login-bg.jpg";
 
 async function sbFetch(path, options = {}) {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL o una clave pública de Supabase en Vercel.");
+  }
   const url = `${SUPABASE_URL}${path}`;
   // Usa el JWT de la sesión iniciada para las consultas PostgREST.
   // En SSR/no autenticado se mantiene la clave pública como identidad anónima.
