@@ -1915,10 +1915,19 @@ export default function VicetagramPage() {
       resolvedDisplay = userMeta.display_name || resolvedId; 
       resolvedType = userMeta.account_type || resolvedType;
 
-      // El perfil de la base de datos es la fuente de verdad para el player_id.
-      // El índice único normalizado garantiza como máximo un perfil por correo.
+      // Vincula el perfil al UUID inmutable de auth.uid() usando el correo
+      // verificado del JWT. La función RPC valida el correo directamente en auth.users.
+      const claimedProfile = await sbFetch("/rest/v1/rpc/claim_my_vicetagram_profile", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      if (!claimedProfile?.player_id) {
+        throw new Error("No se pudo vincular de forma segura tu perfil. Verifica que la migración de mensajería esté aplicada.");
+      }
+
+      // El handle devuelto por la función segura es la identidad del perfil.
       const matchingProfiles = await sbFetch(
-        `/rest/v1/profiles?email=ilike.${encodeURIComponent(cleanEmail)}&select=player_id,display_name,account_type&limit=2`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(claimedProfile.player_id)}&select=player_id,display_name,account_type&limit=2`
       );
       if (!Array.isArray(matchingProfiles) || matchingProfiles.length !== 1) {
         throw new Error(
