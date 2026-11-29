@@ -51,13 +51,11 @@ function validatePassword(pwd) {
   };
 }
 
-function isInGameScreenshot(file) {
+function isSupportedCaptureImage(file) {
   if (!file) return false;
-  const validTypes = ["image/png", "image/jpeg", "image/webp"];
-  if (!validTypes.includes(file.type)) return false;
-  const name = (file.name || "").toLowerCase();
-  const forbidden = ["selfie", "photo", "camara", "camera", "img_", "dsc_", "whatsapp"];
-  return !forbidden.some((token) => name.includes(token));
+  // File names are user-controlled and cannot prove whether an image came from a game.
+  // Validate the actual MIME type instead of rejecting legitimate screenshots by name.
+  return ["image/png", "image/jpeg", "image/webp"].includes(file.type);
 }
 
 async function applyVisualAiFilterToFile(file) {
@@ -2031,14 +2029,14 @@ export default function VicetagramPage() {
       return;
     }
 
-    if (aiFilterEnabled && !isInGameScreenshot(file)) {
+    if (aiFilterEnabled && !isSupportedCaptureImage(file)) {
       setSelectedFile(null);
-      setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
+      setErrorMsg("Formato no compatible: sube una imagen PNG, JPG o WEBP.");
       return;
     }
 
     setSelectedFile(file);
-    setInfoMsg(`Captura validada: ${file.name}`);
+    setInfoMsg(`Imagen lista para publicar: ${file.name}`);
   }
 
   async function handlePublishCapture(e) {
