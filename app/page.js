@@ -495,6 +495,14 @@ export default function VicetagramPage() {
   const [chatInput, setChatInput] = useState("");
   const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [chatMediaBusy, setChatMediaBusy] = useState(false);
+  const [chatPeerTyping, setChatPeerTyping] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const chatPhotoInputRef = useRef(null);
+  const voiceRecorderRef = useRef(null);
+  const voiceChunksRef = useRef([]);
+  const typingTimerRef = useRef(null);
+  const typingExpiryTimerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const directMessageSyncInFlightRef = useRef(false);
 
