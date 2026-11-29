@@ -1601,14 +1601,20 @@ export default function VicetagramPage() {
 
   async function handleFollowOrAddUser(targetHandle) {
     if (!targetHandle || targetHandle === activeHandle) return;
-    const alreadyFollowing = friendRequests.some(
-      (r) => r.from_player === activeHandle && r.to_player === targetHandle && r.status === "accepted"
+    const existing = friendRequests.find(
+      (r) => r.from_player === activeHandle && r.to_player === targetHandle && ["accepted", "pending"].includes(r.status)
     );
-    if (alreadyFollowing) {
+    if (existing?.status === "accepted") {
       setInfoMsg(`Ya sigues a @${targetHandle}.`);
       return;
     }
+    if (existing?.status === "pending") {
+      setInfoMsg(`Tu solicitud para @${targetHandle} está pendiente.`);
+      return;
+    }
 
+    const targetProfile = directoryProfiles.find((p) => p.player_id === targetHandle);
+    const requestStatus = targetProfile?.is_private ? "pending" : "accepted";
     setErrorMsg("");
     setInfoMsg("");
     try {
@@ -1622,16 +1628,41 @@ export default function VicetagramPage() {
           to_player: targetHandle,
           sender_username: activeHandle,
           receiver_username: targetHandle,
-          status: "accepted",
+          status: requestStatus,
         }),
       });
       if (!Array.isArray(rows) || rows.length !== 1) {
-        throw new Error("La base de datos no confirmó que ahora sigues a esta cuenta.");
+        throw new Error("La base de datos no confirmó la solicitud.");
       }
       await refreshAllData();
-      setInfoMsg(`Ahora sigues a @${targetHandle}.`);
+      setInfoMsg(requestStatus === "pending"
+        ? `Solicitud enviada a @${targetHandle}. Podrás ver sus publicaciones cuando la acepte.`
+        : `Ahora sigues a @${targetHandle}.`);
     } catch (err) {
       setErrorMsg(`No se pudo seguir a @${targetHandle}: ${err?.message || "Error de base de datos"}`);
+    }
+  }
+
+  async function handleFriendRequestDecision(requestId, nextStatus) {
+    if (!requestId || !["accepted", "rejected"].includes(nextStatus)) return;
+    setErrorMsg("");
+    setInfoMsg("");
+    try {
+      const rows = await sbFetch(
+        `/rest/v1/friend_requests?id=eq.${encodeURIComponent(requestId)}&recipient_id=eq.${encodeURIComponent(activeHandle)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+      if (!Array.isArray(rows) || rows.length !== 1) {
+        throw new Error("La base de datos no confirmó el cambio de la solicitud.");
+      }
+      await refreshAllData();
+      setInfoMsg(nextStatus === "accepted" ? "Solicitud aceptada." : "Solicitud rechazada.");
+    } catch (err) {
+      setErrorMsg(`No se pudo actualizar la solicitud: ${err?.message || "Error de base de datos"}`);
     }
   }
 
@@ -5536,6 +5567,30 @@ export default function VicetagramPage() {
                       Actualizar
                     </button>
                   </div>
+
+                  {friendRequests.filter((r) => r.to_player === activeHandle && r.status === "pending").length > 0 && (
+                    <section style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: "14px", border: `1px solid ${theme.border}`, backgroundColor: theme.card }}>
+                      <div style={{ fontSize: "13px", fontWeight: 800 }}>Solicitudes de seguimiento</div>
+                      {friendRequests.filter((r) => r.to_player === activeHandle && r.status === "pending").map((request) => {
+                        const requester = directoryProfiles.find((p) => p.player_id === request.from_player);
+                        return (
+                          <div key={request.id || request.from_player} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+                              <AvatarImage src={requester?.avatar_url} label={requester?.display_name || request.from_player} size={34} />
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: "12px", fontWeight: 700 }}>{requester?.display_name || request.from_player}</div>
+                                <div style={{ fontSize: "11px", color: theme.muted }}>@{request.from_player}</div>
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: "5px", flexShrink: 0 }}>
+                              <button type="button" onClick={() => handleFriendRequestDecision(request.id, "accepted")} style={{ padding: "7px 9px", border: 0, borderRadius: "8px", background: "#4F46E5", color: "#FFF", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>Aceptar</button>
+                              <button type="button" onClick={() => handleFriendRequestDecision(request.id, "rejected")} style={{ padding: "7px 9px", border: `1px solid ${theme.border}`, borderRadius: "8px", background: theme.elevated, color: theme.text, fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>Rechazar</button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </section>
+                  )}
 
                   <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>
                     Cuentas registradas ({filteredDirectory.length})
