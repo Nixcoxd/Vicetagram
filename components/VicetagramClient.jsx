@@ -2281,6 +2281,7 @@ export default function VicetagramPage() {
 
   return (
     <main
+      className="vicetagram-root"
       style={{
         minHeight: "100vh",
         backgroundColor: theme.bgOuter,
@@ -2292,6 +2293,7 @@ export default function VicetagramPage() {
       }}
     >
       <div
+        className="vicetagram-shell"
         style={{
           width: "100%",
           maxWidth: "430px",
