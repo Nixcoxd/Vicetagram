@@ -6349,3 +6349,7 @@ export default function VicetagramPage() {
     </main>
   );
 }
+import VicetagramStoriesStrip from "../components/VicetagramStoriesStrip";
+import VicetagramSearchView from "../components/VicetagramSearchView";
+import MetaAiModalOrView from "../components/MetaAiModalOrView";
+import OwnerBadge from "../components/OwnerBadge";
