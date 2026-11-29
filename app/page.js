@@ -496,6 +496,7 @@ export default function VicetagramPage() {
   const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
   const messagesEndRef = useRef(null);
+  const directMessageSyncInFlightRef = useRef(false);
 
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -698,7 +699,8 @@ export default function VicetagramPage() {
   }
 
   async function syncDirectMessages(forHandle = activeHandle) {
-    if (!forHandle) return;
+    if (!forHandle || directMessageSyncInFlightRef.current) return;
+    directMessageSyncInFlightRef.current = true;
     try {
       const encoded = encodeURIComponent(forHandle);
       const rows = await sbFetch(
@@ -762,7 +764,11 @@ export default function VicetagramPage() {
         writeLocalJson(`vicetagram_chats_${forHandle}`, merged);
         return merged;
       });
-    } catch {}
+    } catch (err) {
+      setErrorMsg(`No se pudieron sincronizar los mensajes: ${err?.message || "error de conexión"}.`);
+    } finally {
+      directMessageSyncInFlightRef.current = false;
+    }
   }
 
   async function syncStoriesAndComments() {
