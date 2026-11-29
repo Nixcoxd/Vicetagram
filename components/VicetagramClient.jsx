@@ -982,7 +982,13 @@ export default function VicetagramPage() {
 
     try {
       const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
-      if (Array.isArray(reqRows)) setFriendRequests(reqRows);
+      if (Array.isArray(reqRows)) {
+        setFriendRequests(reqRows.map((row) => ({
+          ...row,
+          from_player: row.sender_id || row.from_player || row.sender_username || "",
+          to_player: row.recipient_id || row.to_player || row.receiver_username || "",
+        })).filter((row) => row.from_player && row.to_player));
+      }
     } catch {}
 
     await syncStoriesAndComments();
@@ -1596,36 +1602,37 @@ export default function VicetagramPage() {
   async function handleFollowOrAddUser(targetHandle) {
     if (!targetHandle || targetHandle === activeHandle) return;
     const alreadyFollowing = friendRequests.some(
-      (r) => r.from_player === activeHandle && r.to_player === targetHandle
+      (r) => r.from_player === activeHandle && r.to_player === targetHandle && r.status === "accepted"
     );
-
     if (alreadyFollowing) {
       setInfoMsg(`Ya sigues a @${targetHandle}.`);
       return;
     }
 
-    const newRel = {
-      id: Date.now(),
-      from_player: activeHandle,
-      to_player: targetHandle,
-      status: "accepted",
-    };
-
-    setFriendRequests((prev) => [newRel, ...prev]);
-    setInfoMsg(`Ahora sigues a @${targetHandle}.`);
-
+    setErrorMsg("");
+    setInfoMsg("");
     try {
-      await sbFetch("/rest/v1/friend_requests", {
+      const rows = await sbFetch("/rest/v1/friend_requests", {
         method: "POST",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: targetHandle,
           from_player: activeHandle,
           to_player: targetHandle,
+          sender_username: activeHandle,
+          receiver_username: targetHandle,
           status: "accepted",
         }),
       });
+      if (!Array.isArray(rows) || rows.length !== 1) {
+        throw new Error("La base de datos no confirmó que ahora sigues a esta cuenta.");
+      }
       await refreshAllData();
-    } catch {}
+      setInfoMsg(`Ahora sigues a @${targetHandle}.`);
+    } catch (err) {
+      setErrorMsg(`No se pudo seguir a @${targetHandle}: ${err?.message || "Error de base de datos"}`);
+    }
   }
 
   async function handleRequestPasswordRecovery(e) {
