@@ -15,6 +15,22 @@ Evolucionar Vicetagram hasta ofrecer una experiencia social móvil completa, fam
 9. Preferir componentes reutilizables y separar UI, lógica, acceso a datos y validación. Evitar componentes monolíticos.
 10. Cada cambio debe compilar y tener pruebas razonables. No afirmar que una función está lista sin comprobarla.
 
+## Alcance de paridad funcional solicitado
+El objetivo del propietario es que Vicetagram tenga, en la práctica, el conjunto amplio de funciones que una persona espera de Instagram, adaptadas a una comunidad gamer centrada en GTA 6 Online. No reducir el producto a un feed básico ni interpretar "inspirado" como solo compartir fotos. Construir equivalentes funcionales propios para:
+- Feed principal, publicaciones de una o varias fotos/videos, carruseles, borradores, edición, archivo, eliminación, comentarios, likes, respuestas, menciones, hashtags, ubicación opcional, compartir, guardar, colecciones, reposts y reportes.
+- Historias con texto, fotos, clips, stickers interactivos, encuestas, preguntas, enlaces cuando estén permitidos, música/audio cuando exista licencia e integración disponible, reacciones, respuestas, vistas, mejores amigos, archivo y destacadas.
+- Reels/video corto: creación y edición básica, portada, recorte, audio autorizado, subtítulos, borradores, feed vertical, likes, comentarios, compartir, guardar y métricas para el creador.
+- Mensajería: chats individuales y grupales, solicitudes, bandejas, texto, multimedia, voz, respuestas, reacciones, edición/eliminación, mensajes temporales si se implementan con reglas claras, compartir publicaciones, indicadores de envío/entrega/lectura, escribiendo, búsqueda, llamadas de voz/video si se habilita infraestructura real.
+- Perfiles públicos/privados, biografía, avatar, enlaces, publicaciones, seguidores/seguidos, insignias comunitarias, estadísticas y controles de privacidad.
+- Explorar/búsqueda, recomendaciones, hashtags, tendencias, cuentas sugeridas y contenido por categorías.
+- Notificaciones, actividad, menciones, etiquetas, controles de comentarios, bloqueo, restricción, silencio, reportes y moderación.
+- Notas/estados breves, transmisiones en vivo y canales/grupos de difusión solo si se puede construir y operar con infraestructura real, moderación y controles de seguridad; no mostrar accesos falsos.
+- Herramientas de creador: borradores, archivo, insights básicos, gestión de publicaciones y preferencias de audiencia.
+
+Adaptación gamer obligatoria: gamertag, plataforma (PlayStation/Xbox/PC), crew/clan, estilo de juego, rol/actividad, búsqueda de compañeros, publicaciones etiquetadas por GTA Online, clips de partidas, capturas, eventos comunitarios y reclutamiento de crews. No afirmar integración oficial con Rockstar/GTA 6 ni acceso a estadísticas del juego sin API o autorización verificable. Permitir contenido gamer general además de GTA 6 para que la comunidad pueda crecer.
+
+La paridad significa equivalencia de flujos y resultados, no copiar el código, marca, logotipo, assets, textos, diseños propietarios ni suplantar Instagram. Priorizar primero los recorridos esenciales y luego completar el catálogo sin sacrificar seguridad, rendimiento ni accesibilidad.
+
 ## Experiencia y módulos requeridos
 
 ### Navegación y diseño adaptable
