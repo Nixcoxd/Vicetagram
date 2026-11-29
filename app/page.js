@@ -2101,17 +2101,12 @@ export default function VicetagramPage() {
         }),
       });
 
-      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
-      setGeneratedCode(otpCode);
-      setPendingUser({
-        id: authResult?.user?.id || null,
-        player_id: cleanId,
-        display_name: cleanDisplay,
-        email: cleanEmail,
-        account_type: accountType,
-      });
-      setInfoMsg(`Código 2FA generado para ${cleanEmail}: ${otpCode}`);
-      setScreen("2fa");
+      setGeneratedCode("");
+      setCodeInput("");
+      setPendingUser(null);
+      setInfoMsg("Cuenta creada. Revisa tu correo y confirma la dirección. Después podrás iniciar sesión con tu contraseña.");
+      setAuthTab("login");
+      setScreen("auth");
     } catch (err) {
       setErrorMsg(`Error al registrar: ${err?.message || "TypeError: Failed to fetch"}`);
     } finally {
