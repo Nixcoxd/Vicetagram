@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
+import Icon from "./Icon";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -261,7 +262,13 @@ function VicetagramWordmark({ dark = true }) {
 }
 
 function PillNavIcon({ kind, active = false, badge = 0, avatarSrc = "", avatarLabel = "" }) {
-  const strokeColor = active ? "#FFFFFF" : "#D4D4D8";
+  const iconName = {
+    feed: "home",
+    reels: "play",
+    messages: "send",
+    search: "search",
+  }[kind];
+
   return (
     <span
       style={{
@@ -270,37 +277,13 @@ function PillNavIcon({ kind, active = false, badge = 0, avatarSrc = "", avatarLa
         alignItems: "center",
         justifyContent: "center",
         width: "44px",
-        height: "36px",
+        height: "44px",
         borderRadius: "999px",
         backgroundColor: active ? "rgba(113, 113, 122, 0.45)" : "transparent",
         transition: "background-color 0.15s ease",
       }}
     >
-      {kind === "feed" && (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill={active ? strokeColor : "none"} stroke={strokeColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 10.5L12 3l9 7.5" />
-          <path d="M5 9.5V20h5v-6h4v6h5V9.5" />
-        </svg>
-      )}
-      {kind === "reels" && (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="5" />
-          <polygon points="10,8.5 16,12 10,15.5" fill={active ? strokeColor : "none"} />
-        </svg>
-      )}
-      {kind === "messages" && (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M22 2L11 13" />
-          <polygon points="22 2 15 22 11 13 2 9 22 2" fill={active ? strokeColor : "none"} />
-        </svg>
-      )}
-      {kind === "search" && (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="11" cy="11" r="7" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
-      )}
-      {kind === "profile" && (
+      {kind === "profile" ? (
         <span
           style={{
             borderRadius: "999px",
@@ -311,27 +294,31 @@ function PillNavIcon({ kind, active = false, badge = 0, avatarSrc = "", avatarLa
         >
           <AvatarImage src={avatarSrc} label={avatarLabel} size={24} />
         </span>
+      ) : (
+        <Icon name={iconName} size={22} strokeWidth={2} />
       )}
       {badge > 0 && (
         <span
+          aria-label={`${badge} mensajes sin leer`}
           style={{
             position: "absolute",
-            top: "2px",
-            right: "4px",
-            minWidth: "15px",
-            height: "15px",
+            top: "0px",
+            right: "0px",
+            minWidth: "17px",
+            height: "17px",
             borderRadius: "999px",
             backgroundColor: "#EF4444",
             color: "#FFFFFF",
-            fontSize: "9px",
-            fontWeight: 900,
+            fontSize: "10px",
+            fontWeight: 800,
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            padding: "0 3px",
+            padding: "0 4px",
+            border: "2px solid #000000",
           }}
         >
-          {badge}
+          {badge > 99 ? "99+" : badge}
         </span>
       )}
     </span>
