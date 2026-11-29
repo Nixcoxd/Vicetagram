@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import VicetagramClient from "@/components/VicetagramClient";
+import { createClient } from "../lib/supabase/server";
+import VicetagramClient from "../components/VicetagramClient";
 
 export default async function HomePage() {
   const supabase = await createClient();
