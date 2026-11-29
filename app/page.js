@@ -55,15 +55,9 @@ function isInGameScreenshot(file) {
   return true;
 }
 
-function StarRatingIcon({ filled = false, size = 20 }) {
+function StarRatingIcon({ filled = false, size = 18 }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <polygon
         points="12,2.4 14.9,8.4 21.5,9.3 16.7,14 17.9,20.6 12,17.4 6.1,20.6 7.3,14 2.5,9.3 9.1,8.4"
         fill={filled ? "#F59E0B" : "#FFFFFF"}
@@ -75,7 +69,7 @@ function StarRatingIcon({ filled = false, size = 20 }) {
   );
 }
 
-function GoldStarRow({ count = 0, max = 5, size = 18 }) {
+function GoldStarRow({ count = 0, max = 5, size = 17 }) {
   const total = Math.max(1, max);
   const active = Math.max(0, Math.min(total, Number(count) || 0));
   return (
@@ -87,62 +81,59 @@ function GoldStarRow({ count = 0, max = 5, size = 18 }) {
   );
 }
 
-function VicetagramLogo({ size = 34, showWordmark = true }) {
+function VicetagramLogo({ size = 28, dark = true }) {
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 64 64"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-label="Logo Vicetagram"
-      >
+    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+      <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Vicetagram">
         <defs>
-          <linearGradient id="viceSunsetGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#3D1E4F" />
-            <stop offset="52%" stopColor="#943B7E" />
-            <stop offset="100%" stopColor="#E6649C" />
+          <linearGradient id="viceGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#4A235A" />
+            <stop offset="55%" stopColor="#A21CAF" />
+            <stop offset="100%" stopColor="#EC4899" />
           </linearGradient>
         </defs>
-        <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#viceSunsetGrad)" />
-        <rect x="13" y="13" width="38" height="38" rx="11" stroke="#FFFFFF" strokeWidth="3.5" />
-        <circle cx="32" cy="32" r="9.5" stroke="#FFFFFF" strokeWidth="3.5" />
-        <circle cx="44.5" cy="19.5" r="2.8" fill="#F9A8D4" />
-        <path
-          d="M20 48C23 41 27 38 32 38C37 38 41 41 44 48"
-          stroke="#FBCFE8"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
+        <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#viceGrad)" />
+        <rect x="14" y="14" width="36" height="36" rx="10" stroke="#FFFFFF" strokeWidth="3.5" />
+        <circle cx="32" cy="32" r="9" stroke="#FFFFFF" strokeWidth="3.5" />
+        <circle cx="44" cy="20" r="2.6" fill="#F9A8D4" />
       </svg>
-      {showWordmark && (
-        <span
-          style={{
-            fontFamily: "'Arial Narrow', 'Impact', 'Segoe UI', sans-serif",
-            fontWeight: 900,
-            fontSize: size * 0.78,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
-            background: "linear-gradient(90deg, #4A235A 0%, #9B3B82 55%, #E05A97 100%)",
-            WebkitBackgroundClip: "text",
-            WebkitTextFillColor: "transparent",
-          }}
-        >
-          VICETAGRAM
-        </span>
-      )}
+      <span
+        style={{
+          fontFamily: "'Arial Narrow', 'Impact', sans-serif",
+          fontWeight: 900,
+          fontSize: size * 0.72,
+          letterSpacing: "0.06em",
+          textTransform: "uppercase",
+          color: dark ? "#FFFFFF" : "#4A235A",
+        }}
+      >
+        VICETAGRAM
+      </span>
     </div>
   );
 }
 
 export default function VicetagramPage() {
+  const [darkMode, setDarkMode] = useState(true);
   const [screen, setScreen] = useState("auth"); // "auth" | "2fa" | "app" | "banned"
   const [authTab, setAuthTab] = useState("login"); // "login" | "register"
-  const [navTab, setNavTab] = useState("home"); // "home" | "search" | "create" | "activity" | "profile" | "settings"
-  const [profileSubTab, setProfileSubTab] = useState("grid"); // "grid" | "followers" | "dm"
 
-  const [playerId, setPlayerId] = useState("");
+  // Pestañas inferiores: "home" (Mensajes/Notas/Feed) | "reels" (Reels/Amigos) | "create" | "search" | "profile" | "settings"
+  const [navTab, setNavTab] = useState("profile");
+  const [activeChatPeer, setActiveChatPeer] = useState(null);
+  const [storyOpen, setStoryOpen] = useState(false);
+  const [storyReply, setStoryReply] = useState("");
+  const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
+
+  // Perfil editable
+  const [playerId, setPlayerId] = useState("nixco_bm");
+  const [displayName, setDisplayName] = useState("Nicolas Betancur");
+  const [bioText, setBioText] = useState("Capturas Vice · Perfil oficial");
+  const [musicTrack, setMusicTrack] = useState("The Catalyst · Linkin Park");
+  const [noteBubble, setNoteBubble] = useState("En línea · Vice");
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileGridTab, setProfileGridTab] = useState("posts"); // "posts" | "reels" | "repost" | "tagged"
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accountType, setAccountType] = useState("cuenta básica");
@@ -152,45 +143,58 @@ export default function VicetagramPage() {
   const [pendingUser, setPendingUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
 
-  // Estrellas de moderación (0-5 estrellas; 6 estrellas = baneo)
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
-
-  // Configuraciones completas estilo Instagram + GTA VI
-  const [settingsSearch, setSettingsSearch] = useState("");
   const [privateAccount, setPrivateAccount] = useState(false);
   const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
   const [twoFactorActive, setTwoFactorActive] = useState(true);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [limitInteractions, setLimitInteractions] = useState(false);
-  const [highQualityMedia, setHighQualityMedia] = useState(true);
-  const [savedPostIds, setSavedPostIds] = useState([]);
-  const [favoritePlayers, setFavoritePlayers] = useState([]);
-  const [mutedPlayers, setMutedPlayers] = useState([]);
-  const [blockedPlayers, setBlockedPlayers] = useState([]);
 
-  // Feed, historias, comentarios, amigos y DMs
   const [posts, setPosts] = useState([]);
   const [stories, setStories] = useState([]);
-  const [commentsByPost, setCommentsByPost] = useState({});
-  const [commentInputs, setCommentInputs] = useState({});
-  const [friendRequests, setFriendRequests] = useState([]);
   const [directMessages, setDirectMessages] = useState([]);
+  const [friendRequests, setFriendRequests] = useState([]);
 
   const [caption, setCaption] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [aiFilterApplied, setAiFilterApplied] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [chatInput, setChatInput] = useState("");
+  const [newChatPeer, setNewChatPeer] = useState("");
   const [friendTarget, setFriendTarget] = useState("");
-  const [dmReceiver, setDmReceiver] = useState("");
-  const [dmText, setDmText] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
 
+  const theme = darkMode
+    ? {
+        bgOuter: "#000000",
+        surface: "#000000",
+        card: "#121212",
+        elevated: "#1C1C1E",
+        border: "#262626",
+        text: "#F5F5F5",
+        muted: "#A8A8A8",
+        inputBg: "#1C1C1E",
+        accentPurple: "#7E22CE",
+        accentBubble: "#6D28D9",
+      }
+    : {
+        bgOuter: "#F3E8FF",
+        surface: "#FFFFFF",
+        card: "#FAFAFA",
+        elevated: "#F3F4F6",
+        border: "#E5E7EB",
+        text: "#111827",
+        muted: "#6B7280",
+        inputBg: "#F3F4F6",
+        accentPurple: "#7E22CE",
+        accentBubble: "#7E22CE",
+      };
+
   const pwdChecks = validatePassword(password);
   const passwordValid = pwdChecks.minLength && pwdChecks.hasUpper && pwdChecks.hasNumber;
+  const activeHandle = currentUser?.player_id || playerId || "nixco_bm";
 
   async function syncProfileStatus(userObj) {
     if (!userObj?.player_id) return false;
@@ -226,24 +230,7 @@ export default function VicetagramPage() {
     } catch {}
 
     try {
-      const commentRows = await sbFetch("/rest/v1/comments?select=*&order=created_at.asc");
-      if (Array.isArray(commentRows)) {
-        const grouped = {};
-        for (const c of commentRows) {
-          if (!grouped[c.post_id]) grouped[c.post_id] = [];
-          grouped[c.post_id].push(c);
-        }
-        setCommentsByPost(grouped);
-      }
-    } catch {}
-
-    try {
-      const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
-      if (Array.isArray(reqRows)) setFriendRequests(reqRows);
-    } catch {}
-
-    try {
-      const dmRows = await sbFetch("/rest/v1/direct_messages?select=*&order=created_at.desc");
+      const dmRows = await sbFetch("/rest/v1/direct_messages?select=*&order=created_at.asc");
       if (Array.isArray(dmRows)) {
         setDirectMessages(
           activePlayer
@@ -252,13 +239,18 @@ export default function VicetagramPage() {
         );
       }
     } catch {}
+
+    try {
+      const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
+      if (Array.isArray(reqRows)) setFriendRequests(reqRows);
+    } catch {}
   }
 
   useEffect(() => {
     if (screen === "app") {
-      loadAllData(currentUser?.player_id || "NixcoxD");
+      loadAllData(activeHandle);
     }
-  }, [screen, currentUser]);
+  }, [screen, activeHandle]);
 
   async function handleRegisterSubmit(e) {
     e.preventDefault();
@@ -269,7 +261,7 @@ export default function VicetagramPage() {
     const cleanId = playerId.trim();
 
     if (!cleanId) {
-      setErrorMsg("Ingresa tu ID de jugador para tu perfil.");
+      setErrorMsg("Ingresa tu usuario para tu perfil.");
       return;
     }
     if (!cleanEmail || !cleanEmail.includes("@")) {
@@ -336,7 +328,7 @@ export default function VicetagramPage() {
       const userMeta = sessionData?.user?.user_metadata || {};
       const loggedUser = {
         id: sessionData?.user?.id || null,
-        player_id: userMeta.player_id || cleanEmail.split("@")[0] || "NixcoxD",
+        player_id: userMeta.player_id || cleanEmail.split("@")[0] || playerId || "nixco_bm",
         email: cleanEmail,
         account_type: userMeta.account_type || accountType,
       };
@@ -345,7 +337,7 @@ export default function VicetagramPage() {
       const banned = await syncProfileStatus(loggedUser);
       if (!banned) {
         setScreen("app");
-        setNavTab("home");
+        setNavTab("profile");
       }
     } catch (err) {
       setErrorMsg(`Error al iniciar sesión: ${err?.message || "TypeError: Failed to fetch"}`);
@@ -360,7 +352,7 @@ export default function VicetagramPage() {
     setInfoMsg("");
 
     if (codeInput.trim() !== generatedCode) {
-      setErrorMsg("El código 2FA no coincide. Revísalo e inténtalo de nuevo.");
+      setErrorMsg("El código 2FA no coincide.");
       return;
     }
 
@@ -387,7 +379,7 @@ export default function VicetagramPage() {
         setPendingUser(null);
         setCodeInput("");
         setScreen("app");
-        setNavTab("home");
+        setNavTab("profile");
       }
     } finally {
       setLoading(false);
@@ -401,9 +393,8 @@ export default function VicetagramPage() {
     setWarningStars(nextStars);
     setIsBanned(nextBanned);
 
-    const activePlayer = currentUser?.player_id || "NixcoxD";
     try {
-      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activePlayer)}`, {
+      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
         method: "PATCH",
         body: JSON.stringify({
           warning_stars: nextStars,
@@ -416,7 +407,7 @@ export default function VicetagramPage() {
       setErrorMsg("6 estrellas alcanzadas: cuenta baneada.");
       setScreen("banned");
     } else {
-      setInfoMsg(`Advertencia registrada: ${nextStars}/5 estrellas (6 estrellas = baneo).`);
+      setInfoMsg(`Advertencia: ${nextStars}/5 estrellas (6 estrellas = baneo).`);
     }
   }
 
@@ -448,7 +439,7 @@ export default function VicetagramPage() {
     setInfoMsg("");
 
     if (!selectedFile) {
-      setErrorMsg("Selecciona primero una captura de pantalla del juego.");
+      setErrorMsg("Selecciona una captura de pantalla del juego.");
       return;
     }
 
@@ -462,26 +453,25 @@ export default function VicetagramPage() {
       });
 
       const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-      const author = currentUser?.player_id || "NixcoxD";
 
       try {
         await sbFetch("/rest/v1/posts", {
           method: "POST",
           headers: { Prefer: "return=representation" },
           body: JSON.stringify({
-            player_id: author,
-            caption: caption.trim() || "Captura de sesión en Vice",
+            player_id: activeHandle,
+            caption: caption.trim() || "Captura del juego",
             image_url: publicImageUrl,
             ai_filter_applied: aiFilterApplied,
           }),
         });
-        await loadAllData(author);
+        await loadAllData(activeHandle);
       } catch {
         setPosts((prev) => [
           {
             id: Date.now(),
-            player_id: author,
-            caption: caption.trim() || "Captura de sesión en Vice",
+            player_id: activeHandle,
+            caption: caption.trim() || "Captura del juego",
             image_url: publicImageUrl,
             ai_filter_applied: aiFilterApplied,
           },
@@ -492,8 +482,8 @@ export default function VicetagramPage() {
       setCaption("");
       setSelectedFile(null);
       setAiFilterApplied(false);
-      setInfoMsg("Captura publicada en tu perfil y en el feed.");
-      setNavTab("home");
+      setInfoMsg("Captura publicada.");
+      setNavTab("profile");
     } catch (err) {
       setErrorMsg(`Error al subir captura: ${err?.message || "TypeError: Failed to fetch"}`);
     } finally {
@@ -501,38 +491,34 @@ export default function VicetagramPage() {
     }
   }
 
-  function toggleSavePost(postId) {
-    if (!postId) return;
-    setSavedPostIds((prev) =>
-      prev.includes(postId) ? prev.filter((id) => id !== postId) : [...prev, postId]
-    );
-  }
-
-  async function handleAddComment(e, postId) {
+  async function handleSendChatMessage(e) {
     e.preventDefault();
-    if (isBanned || limitInteractions) return;
-    const text = (commentInputs[postId] || "").trim();
-    if (!text) return;
+    if (isBanned) return;
+    const text = chatInput.trim();
+    const peer = activeChatPeer || newChatPeer.trim();
+    if (!text || !peer) return;
 
-    const author = currentUser?.player_id || "NixcoxD";
+    if (!activeChatPeer) setActiveChatPeer(peer);
+
     try {
-      await sbFetch("/rest/v1/comments", {
+      await sbFetch("/rest/v1/direct_messages", {
         method: "POST",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({
-          post_id: postId,
-          player_id: author,
-          body: text,
+          sender_id: activeHandle,
+          receiver_id: peer,
+          message: text,
         }),
       });
-      await loadAllData(author);
+      await loadAllData(activeHandle);
     } catch {
-      setCommentsByPost((prev) => ({
+      setDirectMessages((prev) => [
+        { id: Date.now(), sender_id: activeHandle, receiver_id: peer, message: text },
         ...prev,
-        [postId]: [...(prev[postId] || []), { id: Date.now(), post_id: postId, player_id: author, body: text }],
-      }));
+      ]);
     }
-    setCommentInputs((prev) => ({ ...prev, [postId]: "" }));
+    setChatInput("");
+    setNewChatPeer("");
   }
 
   async function handleSendFriendRequest(e) {
@@ -541,21 +527,20 @@ export default function VicetagramPage() {
     const target = friendTarget.trim();
     if (!target) return;
 
-    const sender = currentUser?.player_id || "NixcoxD";
     try {
       await sbFetch("/rest/v1/friend_requests", {
         method: "POST",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({
-          from_player: sender,
+          from_player: activeHandle,
           to_player: target,
           status: "pending",
         }),
       });
-      await loadAllData(sender);
+      await loadAllData(activeHandle);
     } catch {
       setFriendRequests((prev) => [
-        { id: Date.now(), from_player: sender, to_player: target, status: "pending" },
+        { id: Date.now(), from_player: activeHandle, to_player: target, status: "pending" },
         ...prev,
       ]);
     }
@@ -563,175 +548,113 @@ export default function VicetagramPage() {
     setInfoMsg(`Solicitud enviada a ${target}.`);
   }
 
-  async function handleSendDirectMessage(e) {
-    e.preventDefault();
-    if (isBanned || limitInteractions) return;
-    const receiver = dmReceiver.trim();
-    const message = dmText.trim();
-    if (!receiver || !message) return;
-
-    const sender = currentUser?.player_id || "NixcoxD";
-    try {
-      await sbFetch("/rest/v1/direct_messages", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          sender_id: sender,
-          receiver_id: receiver,
-          message,
-        }),
-      });
-      await loadAllData(sender);
-    } catch {
-      setDirectMessages((prev) => [
-        { id: Date.now(), sender_id: sender, receiver_id: receiver, message },
-        ...prev,
-      ]);
-    }
-    setDmText("");
+  // Agrupar conversaciones para la bandeja de Mensajes
+  const peersSet = new Set();
+  const latestMsgByPeer = {};
+  for (const dm of directMessages) {
+    const peer = dm.sender_id === activeHandle ? dm.receiver_id : dm.sender_id;
+    if (!peer) continue;
+    peersSet.add(peer);
+    latestMsgByPeer[peer] = dm.message;
   }
+  const conversationPeers = Array.from(peersSet);
+  const visibleConversations = searchQuery.trim()
+    ? conversationPeers.filter((p) => p.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    : conversationPeers;
 
-  const activePlayerName = currentUser?.player_id || playerId || "NixcoxD";
-  const filteredPosts = searchQuery.trim()
-    ? posts.filter(
-        (p) =>
-          (p.player_id || "").toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-          (p.caption || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
+  const activeThreadMessages = activeChatPeer
+    ? directMessages.filter(
+        (m) =>
+          (m.sender_id === activeHandle && m.receiver_id === activeChatPeer) ||
+          (m.sender_id === activeChatPeer && m.receiver_id === activeHandle)
       )
-    : posts;
-
-  const settingsSections = [
-    {
-      section: "Tu cuenta",
-      items: [
-        { label: "Centro de cuentas · Seguridad y 2FA", value: twoFactorActive ? "Activo" : "Off", action: () => setTwoFactorActive(!twoFactorActive) },
-        { label: "Tipo de cuenta", value: accountType, action: () => setAccountType(accountType === "cuenta básica" ? "creador de capturas" : "cuenta básica") },
-      ],
-    },
-    {
-      section: "Cómo usas Vicetagram",
-      items: [
-        { label: "Guardado", value: `${savedPostIds.length}`, action: () => setNavTab("profile") },
-        { label: "Archivo de capturas", value: `${posts.length}`, action: () => setNavTab("profile") },
-        { label: "Tu actividad", value: `${Object.values(commentsByPost).flat().length} com.`, action: () => setNavTab("home") },
-        { label: "Notificaciones", value: notificationsEnabled ? "Activadas" : "Desact.", action: () => setNotificationsEnabled(!notificationsEnabled) },
-        { label: "Administración del tiempo", value: "Sesión Vice", action: () => setInfoMsg("Control de sesión de juego activo.") },
-      ],
-    },
-    {
-      section: "Quién puede ver tu contenido",
-      items: [
-        { label: "Privacidad del perfil", value: privateAccount ? "Privada" : "Pública", action: () => setPrivateAccount(!privateAccount) },
-        { label: "Mejores amigos", value: `${favoritePlayers.length}`, action: () => setFavoritePlayers(favoritePlayers.length ? [] : ["LuciaVice"]) },
-        { label: "Bloqueados", value: `${blockedPlayers.length}`, action: () => setBlockedPlayers(blockedPlayers.length ? [] : ["Troll01"]) },
-      ],
-    },
-    {
-      section: "Cómo los demás pueden interactuar contigo",
-      items: [
-        { label: "Mensajes y respuestas a historias", value: "Permitidos", action: () => { setNavTab("profile"); setProfileSubTab("dm"); } },
-        { label: "Etiquetas y menciones", value: "@jugadores", action: () => setInfoMsg("Menciones por ID de jugador habilitadas.") },
-        { label: "Comentarios", value: "Activos", action: () => setNavTab("home") },
-        { label: "Limitar interacciones", value: limitInteractions ? "Activado" : "Desactivar", action: () => setLimitInteractions(!limitInteractions) },
-      ],
-    },
-    {
-      section: "Qué ves",
-      items: [
-        { label: "Favoritos", value: `${favoritePlayers.length}`, action: () => setNavTab("home") },
-        { label: "Silenciados", value: `${mutedPlayers.length}`, action: () => setMutedPlayers(mutedPlayers.length ? [] : ["CrewBot"]) },
-        { label: "Preferencias de contenido", value: "Capturas GTA VI", action: () => setNavTab("search") },
-      ],
-    },
-    {
-      section: "Tu app y contenido multimedia",
-      items: [
-        { label: "Filtro anti-IA en capturas del juego", value: aiFilterEnabled ? "ON" : "OFF", action: () => setAiFilterEnabled(!aiFilterEnabled) },
-        { label: "Calidad del contenido multimedia", value: highQualityMedia ? "Alta" : "Estándar", action: () => setHighQualityMedia(!highQualityMedia) },
-        { label: "Permisos del dispositivo", value: "Storage captures", action: () => setNavTab("create") },
-      ],
-    },
-    {
-      section: "Tus estadísticas y estado del perfil",
-      items: [
-        { label: "Estado del perfil (estrellas)", value: `${warningStars}/5 ★`, action: handleAddWarningStar },
-        { label: "Sumar +1 estrella de advertencia", value: "+1 ★", action: handleAddWarningStar },
-      ],
-    },
-  ];
-
-  const q = settingsSearch.trim().toLowerCase();
+    : [];
 
   return (
     <main
       style={{
         minHeight: "100vh",
-        background:
-          "linear-gradient(180deg, #351847 0%, #6D2E75 38%, #C75291 74%, #F3F4F6 74%, #F3F4F6 100%)",
-        color: "#111827",
-        fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
+        backgroundColor: theme.bgOuter,
+        color: theme.text,
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
         display: "flex",
         justifyContent: "center",
-        padding: "20px 12px",
+        padding: "14px 8px",
       }}
     >
       <div
         style={{
           width: "100%",
           maxWidth: "430px",
-          backgroundColor: "#FFFFFF",
-          borderRadius: "20px",
+          minHeight: "760px",
+          backgroundColor: theme.surface,
+          borderRadius: "24px",
+          border: `1px solid ${theme.border}`,
           overflow: "hidden",
-          border: "1px solid #E5E7EB",
-          boxShadow: "0 16px 40px rgba(36, 14, 49, 0.22)",
           display: "flex",
           flexDirection: "column",
+          position: "relative",
         }}
       >
-        {/* Encabezado superior */}
+        {/* Barra superior de marca + interruptor Claro/Oscuro */}
         <div
           style={{
-            padding: "12px 16px",
-            borderBottom: "1px solid #EFEFEF",
+            padding: "10px 14px",
+            borderBottom: `1px solid ${theme.border}`,
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            backgroundColor: "#FFFFFF",
           }}
         >
-          <VicetagramLogo size={30} showWordmark={true} />
-          {screen === "app" && (
+          <VicetagramLogo size={26} dark={darkMode} />
+          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
             <button
               type="button"
-              onClick={() => setNavTab(navTab === "settings" ? "profile" : "settings")}
+              onClick={() => setDarkMode(!darkMode)}
               style={{
-                padding: "6px 10px",
-                borderRadius: "8px",
-                border: "1px solid #D8B4FE",
-                backgroundColor: navTab === "settings" ? "#6D2E75" : "#FAF5FF",
-                color: navTab === "settings" ? "#FFFFFF" : "#581C87",
+                padding: "5px 9px",
+                borderRadius: "999px",
+                border: `1px solid ${theme.border}`,
+                backgroundColor: theme.elevated,
+                color: theme.text,
                 fontSize: "11px",
-                fontWeight: 800,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
+                fontWeight: 700,
                 cursor: "pointer",
               }}
             >
-              {navTab === "settings" ? "Volver" : "Config"}
+              {darkMode ? "Modo Claro" : "Modo Oscuro"}
             </button>
-          )}
+            {screen === "app" && (
+              <button
+                type="button"
+                onClick={() => setNavTab(navTab === "settings" ? "profile" : "settings")}
+                style={{
+                  padding: "5px 9px",
+                  borderRadius: "8px",
+                  border: `1px solid ${theme.border}`,
+                  backgroundColor: theme.elevated,
+                  color: theme.text,
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {navTab === "settings" ? "Cerrar" : "Ajustes"}
+              </button>
+            )}
+          </div>
         </div>
 
         {errorMsg && (
           <div
             role="alert"
             style={{
-              margin: "12px 16px 0",
-              backgroundColor: "#FEF2F2",
-              border: "1px solid #FCA5A5",
-              color: "#B91C1C",
-              padding: "9px 12px",
-              borderRadius: "8px",
+              margin: "10px 14px 0",
+              backgroundColor: "rgba(185, 28, 28, 0.16)",
+              border: "1px solid #EF4444",
+              color: darkMode ? "#FCA5A5" : "#991B1B",
+              padding: "8px 10px",
+              borderRadius: "10px",
               fontSize: "12px",
               fontWeight: 600,
             }}
@@ -743,12 +666,12 @@ export default function VicetagramPage() {
         {infoMsg && (
           <div
             style={{
-              margin: "12px 16px 0",
-              backgroundColor: "#FAF5FF",
-              border: "1px solid #D8B4FE",
-              color: "#6B21A8",
-              padding: "9px 12px",
-              borderRadius: "8px",
+              margin: "10px 14px 0",
+              backgroundColor: "rgba(126, 34, 206, 0.16)",
+              border: "1px solid #A855F7",
+              color: darkMode ? "#E9D5FF" : "#581C87",
+              padding: "8px 10px",
+              borderRadius: "10px",
               fontSize: "12px",
               fontWeight: 600,
             }}
@@ -759,15 +682,15 @@ export default function VicetagramPage() {
 
         {/* Pantalla de Baneo (6 Estrellas) */}
         {screen === "banned" && (
-          <div style={{ padding: "24px 18px", textAlign: "center", display: "grid", gap: "12px" }}>
-            <div style={{ fontSize: "20px", fontWeight: 900, color: "#991B1B" }}>
+          <div style={{ padding: "28px 18px", textAlign: "center", display: "grid", gap: "12px" }}>
+            <div style={{ fontSize: "18px", fontWeight: 900, color: "#EF4444" }}>
               6 ESTRELLAS — CUENTA BANEADA
             </div>
             <div style={{ display: "flex", justifyContent: "center" }}>
               <GoldStarRow count={5} max={5} size={22} />
             </div>
-            <p style={{ margin: 0, fontSize: "13px", color: "#4B5563" }}>
-              El perfil <strong>{activePlayerName}</strong> alcanzó 6 estrellas y el acceso está bloqueado.
+            <p style={{ margin: 0, fontSize: "13px", color: theme.muted }}>
+              El perfil <strong>{activeHandle}</strong> alcanzó 6 estrellas y el acceso está bloqueado.
             </p>
             <button
               type="button"
@@ -776,10 +699,10 @@ export default function VicetagramPage() {
                 setScreen("auth");
               }}
               style={{
-                padding: "11px",
-                borderRadius: "8px",
+                padding: "10px",
+                borderRadius: "10px",
                 border: "none",
-                backgroundColor: "#991B1B",
+                backgroundColor: "#DC2626",
                 color: "#FFFFFF",
                 fontWeight: 700,
                 cursor: "pointer",
@@ -792,31 +715,8 @@ export default function VicetagramPage() {
 
         {/* Pantalla de Login / Registro */}
         {screen === "auth" && (
-          <div style={{ padding: "20px 22px 24px", display: "grid", gap: "14px" }}>
-            <div style={{ textAlign: "center", marginBottom: "2px" }}>
-              <div style={{ display: "flex", justifyContent: "center", marginBottom: "6px" }}>
-                <VicetagramLogo size={46} showWordmark={true} />
-              </div>
-              <div
-                style={{
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "#7E22CE",
-                }}
-              >
-                Vice City Captures · Anti-IA · 2FA
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                borderBottom: "1px solid #E5E7EB",
-              }}
-            >
+          <div style={{ padding: "22px 18px", display: "grid", gap: "14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", borderBottom: `1px solid ${theme.border}` }}>
               <button
                 type="button"
                 onClick={() => {
@@ -826,9 +726,9 @@ export default function VicetagramPage() {
                 style={{
                   padding: "10px",
                   border: "none",
-                  borderBottom: authTab === "login" ? "2px solid #7E22CE" : "2px solid transparent",
-                  backgroundColor: "transparent",
-                  color: authTab === "login" ? "#111827" : "#9CA3AF",
+                  borderBottom: authTab === "login" ? "2px solid #A855F7" : "2px solid transparent",
+                  background: "transparent",
+                  color: authTab === "login" ? theme.text : theme.muted,
                   fontWeight: 800,
                   fontSize: "13px",
                   cursor: "pointer",
@@ -845,9 +745,9 @@ export default function VicetagramPage() {
                 style={{
                   padding: "10px",
                   border: "none",
-                  borderBottom: authTab === "register" ? "2px solid #7E22CE" : "2px solid transparent",
-                  backgroundColor: "transparent",
-                  color: authTab === "register" ? "#111827" : "#9CA3AF",
+                  borderBottom: authTab === "register" ? "2px solid #A855F7" : "2px solid transparent",
+                  background: "transparent",
+                  color: authTab === "register" ? theme.text : theme.muted,
                   fontWeight: 800,
                   fontSize: "13px",
                   cursor: "pointer",
@@ -867,10 +767,10 @@ export default function VicetagramPage() {
                   style={{
                     width: "100%",
                     padding: "11px 12px",
-                    borderRadius: "6px",
-                    border: "1px solid #DBDBDB",
-                    backgroundColor: "#FAFAFA",
-                    color: "#111827",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
                     fontSize: "13px",
                     boxSizing: "border-box",
                   }}
@@ -883,10 +783,10 @@ export default function VicetagramPage() {
                   style={{
                     width: "100%",
                     padding: "11px 12px",
-                    borderRadius: "6px",
-                    border: "1px solid #DBDBDB",
-                    backgroundColor: "#FAFAFA",
-                    color: "#111827",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
                     fontSize: "13px",
                     boxSizing: "border-box",
                   }}
@@ -895,9 +795,8 @@ export default function VicetagramPage() {
                   type="submit"
                   disabled={loading}
                   style={{
-                    marginTop: "4px",
                     padding: "11px",
-                    borderRadius: "8px",
+                    borderRadius: "10px",
                     border: "none",
                     background: "linear-gradient(90deg, #581C87 0%, #A21CAF 55%, #DB2777 100%)",
                     color: "#FFFFFF",
@@ -915,14 +814,14 @@ export default function VicetagramPage() {
                   type="text"
                   value={playerId}
                   onChange={(e) => setPlayerId(e.target.value)}
-                  placeholder="ID de jugador (ej. NixcoxD)"
+                  placeholder="Usuario (ej. nixco_bm)"
                   style={{
                     width: "100%",
                     padding: "11px 12px",
-                    borderRadius: "6px",
-                    border: "1px solid #DBDBDB",
-                    backgroundColor: "#FAFAFA",
-                    color: "#111827",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
                     fontSize: "13px",
                     boxSizing: "border-box",
                   }}
@@ -935,10 +834,10 @@ export default function VicetagramPage() {
                   style={{
                     width: "100%",
                     padding: "11px 12px",
-                    borderRadius: "6px",
-                    border: "1px solid #DBDBDB",
-                    backgroundColor: "#FAFAFA",
-                    color: "#111827",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
                     fontSize: "13px",
                     boxSizing: "border-box",
                   }}
@@ -951,24 +850,18 @@ export default function VicetagramPage() {
                   style={{
                     width: "100%",
                     padding: "11px 12px",
-                    borderRadius: "6px",
-                    border: "1px solid #DBDBDB",
-                    backgroundColor: "#FAFAFA",
-                    color: "#111827",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
                     fontSize: "13px",
                     boxSizing: "border-box",
                   }}
                 />
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px" }}>
-                  <span style={{ color: pwdChecks.minLength ? "#15803D" : "#6B7280", fontWeight: 700 }}>
-                    {pwdChecks.minLength ? "✓ 8+ letras" : "8+ letras"}
-                  </span>
-                  <span style={{ color: pwdChecks.hasUpper ? "#15803D" : "#6B7280", fontWeight: 700 }}>
-                    {pwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}
-                  </span>
-                  <span style={{ color: pwdChecks.hasNumber ? "#15803D" : "#6B7280", fontWeight: 700 }}>
-                    {pwdChecks.hasNumber ? "✓ 1 número" : "1 número"}
-                  </span>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: theme.muted }}>
+                  <span>{pwdChecks.minLength ? "✓ 8+ letras" : "8+ letras"}</span>
+                  <span>{pwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}</span>
+                  <span>{pwdChecks.hasNumber ? "✓ 1 número" : "1 número"}</span>
                 </div>
                 <select
                   value={accountType}
@@ -976,10 +869,10 @@ export default function VicetagramPage() {
                   style={{
                     width: "100%",
                     padding: "10px 12px",
-                    borderRadius: "6px",
-                    border: "1px solid #DBDBDB",
-                    backgroundColor: "#FAFAFA",
-                    color: "#111827",
+                    borderRadius: "10px",
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.inputBg,
+                    color: theme.text,
                     fontSize: "13px",
                   }}
                 >
@@ -990,9 +883,8 @@ export default function VicetagramPage() {
                   type="submit"
                   disabled={loading}
                   style={{
-                    marginTop: "2px",
                     padding: "11px",
-                    borderRadius: "8px",
+                    borderRadius: "10px",
                     border: "none",
                     background: "linear-gradient(90deg, #581C87 0%, #A21CAF 55%, #DB2777 100%)",
                     color: "#FFFFFF",
@@ -1010,8 +902,8 @@ export default function VicetagramPage() {
 
         {/* Pantalla 2FA */}
         {screen === "2fa" && (
-          <form onSubmit={handleVerify2fa} style={{ padding: "22px", display: "grid", gap: "12px" }}>
-            <div style={{ fontSize: "13px", color: "#374151" }}>
+          <form onSubmit={handleVerify2fa} style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
+            <div style={{ fontSize: "13px", color: theme.text }}>
               Ingresa el código de 6 dígitos para <strong>{pendingUser?.player_id}</strong>:
             </div>
             <input
@@ -1023,8 +915,10 @@ export default function VicetagramPage() {
               style={{
                 width: "100%",
                 padding: "11px 12px",
-                borderRadius: "8px",
-                border: "1px solid #D1D5DB",
+                borderRadius: "10px",
+                border: `1px solid ${theme.border}`,
+                backgroundColor: theme.inputBg,
+                color: theme.text,
                 fontSize: "16px",
                 letterSpacing: "4px",
                 boxSizing: "border-box",
@@ -1035,7 +929,7 @@ export default function VicetagramPage() {
               disabled={loading}
               style={{
                 padding: "11px",
-                borderRadius: "8px",
+                borderRadius: "10px",
                 border: "none",
                 background: "linear-gradient(90deg, #581C87 0%, #DB2777 100%)",
                 color: "#FFFFFF",
@@ -1048,267 +942,632 @@ export default function VicetagramPage() {
           </form>
         )}
 
+        {/* Visor de Historia modal (estilo "Tu historia" con campo inferior) */}
+        {screen === "app" && storyOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 30,
+              backgroundColor: "#09090B",
+              color: "#FFFFFF",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              padding: "14px",
+            }}
+          >
+            <div>
+              <div style={{ height: "2px", backgroundColor: "rgba(255,255,255,0.45)", borderRadius: "999px", marginBottom: "12px" }} />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <div
+                    style={{
+                      width: "34px",
+                      height: "34px",
+                      borderRadius: "999px",
+                      background: "linear-gradient(135deg, #581C87, #EC4899)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontWeight: 800,
+                      fontSize: "12px",
+                    }}
+                  >
+                    {activeHandle.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div style={{ fontSize: "13px", fontWeight: 700 }}>
+                    Tu historia <span style={{ color: "#A1A1AA", fontWeight: 400, marginLeft: "6px" }}>activa</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStoryOpen(false)}
+                  style={{ border: "none", background: "transparent", color: "#FFFFFF", fontSize: "20px", cursor: "pointer" }}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div style={{ textAlign: "center", padding: "24px 12px" }}>
+              {posts[0]?.image_url ? (
+                <img
+                  src={posts[0].image_url}
+                  alt="Historia"
+                  style={{ width: "100%", maxHeight: "420px", objectFit: "cover", borderRadius: "14px" }}
+                />
+              ) : (
+                <div
+                  style={{
+                    padding: "48px 16px",
+                    borderRadius: "14px",
+                    background: "linear-gradient(180deg, #3B1854 0%, #83276B 100%)",
+                    fontSize: "14px",
+                    fontWeight: 700,
+                  }}
+                >
+                  {noteBubble}
+                </div>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!storyReply.trim()) return;
+                setInfoMsg(`Respuesta enviada: ${storyReply.trim()}`);
+                setStoryReply("");
+              }}
+              style={{
+                backgroundColor: "#27272A",
+                borderRadius: "14px",
+                padding: "8px 12px",
+                display: "flex",
+                gap: "8px",
+              }}
+            >
+              <input
+                type="text"
+                value={storyReply}
+                onChange={(e) => setStoryReply(e.target.value)}
+                placeholder="Haz un comentario..."
+                style={{
+                  flex: 1,
+                  background: "transparent",
+                  border: "none",
+                  color: "#FFFFFF",
+                  fontSize: "13px",
+                  outline: "none",
+                }}
+              />
+              <button
+                type="submit"
+                style={{ border: "none", background: "transparent", color: "#F472B6", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+              >
+                Enviar
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Pantalla de aviso de restricción de capturas/grabaciones */}
+        {screen === "app" && captureGuardOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 35,
+              backgroundColor: "#000000",
+              color: "#FFFFFF",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              padding: "16px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <button
+                type="button"
+                onClick={() => setCaptureGuardOpen(false)}
+                style={{ border: "none", background: "transparent", color: "#FFFFFF", fontSize: "22px", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+              <div style={{ display: "flex", gap: "12px", fontSize: "14px" }}>
+                <span>❖</span>
+                <span>◎</span>
+              </div>
+            </div>
+
+            <div style={{ textAlign: "center", display: "grid", gap: "10px" }}>
+              <div style={{ fontSize: "38px" }}>📵</div>
+              <div style={{ fontSize: "16px", fontWeight: 700 }}>
+                No puedes hacer capturas de pantalla ni grabaciones
+              </div>
+            </div>
+
+            <div />
+          </div>
+        )}
+
         {/* Aplicación principal */}
         {screen === "app" && (
           <>
-            <div style={{ padding: "14px 16px 90px", display: "grid", gap: "14px", flex: 1 }}>
+            <div style={{ padding: "12px 14px 82px", display: "grid", gap: "14px", flex: 1 }}>
+              {/* Pestaña Inicio: Bandeja de Mensajes + Notas + Historias + Feed */}
               {navTab === "home" && (
                 <>
-                  {/* Historias */}
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: "12px",
-                      overflowX: "auto",
-                      paddingBottom: "8px",
-                      borderBottom: "1px solid #EFEFEF",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setNavTab("create")}
-                      style={{
-                        display: "grid",
-                        justifyItems: "center",
-                        gap: "4px",
-                        border: "none",
-                        background: "transparent",
-                        cursor: "pointer",
-                        minWidth: "62px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: "54px",
-                          height: "54px",
-                          borderRadius: "999px",
-                          padding: "2px",
-                          background: "linear-gradient(135deg, #4A235A, #C026D3, #F472B6)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <div
+                  {activeChatPeer ? (
+                    <div style={{ display: "grid", gap: "10px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: "8px", borderBottom: `1px solid ${theme.border}` }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <button
+                            type="button"
+                            onClick={() => setActiveChatPeer(null)}
+                            style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                          >
+                            ‹
+                          </button>
+                          <div>
+                            <div style={{ fontWeight: 800, fontSize: "14px" }}>{activeChatPeer}</div>
+                            <div style={{ fontSize: "11px", color: theme.muted }}>@{activeChatPeer}</div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCaptureGuardOpen(true)}
                           style={{
-                            width: "100%",
-                            height: "100%",
-                            borderRadius: "999px",
-                            backgroundColor: "#FFFFFF",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontWeight: 900,
-                            fontSize: "18px",
-                            color: "#7E22CE",
+                            border: `1px solid ${theme.border}`,
+                            backgroundColor: theme.elevated,
+                            color: theme.text,
+                            borderRadius: "8px",
+                            padding: "4px 8px",
+                            fontSize: "11px",
+                            cursor: "pointer",
                           }}
                         >
-                          +
-                        </div>
+                          Aviso
+                        </button>
                       </div>
-                      <span style={{ fontSize: "11px", color: "#374151", fontWeight: 600 }}>Tu captura</span>
-                    </button>
 
-                    {stories.map((st, i) => (
-                      <div
-                        key={st.id || i}
-                        style={{ display: "grid", justifyItems: "center", gap: "4px", minWidth: "62px" }}
-                      >
-                        <div
+                      <div style={{ display: "grid", gap: "8px", minHeight: "260px" }}>
+                        {activeThreadMessages.length === 0 ? (
+                          <div style={{ textAlign: "center", color: theme.muted, fontSize: "12px", padding: "24px 0" }}>
+                            Inicia la conversación con {activeChatPeer}.
+                          </div>
+                        ) : (
+                          activeThreadMessages.map((m, idx) => {
+                            const mine = m.sender_id === activeHandle;
+                            return (
+                              <div
+                                key={m.id || idx}
+                                style={{
+                                  justifySelf: mine ? "end" : "start",
+                                  maxWidth: "78%",
+                                  padding: "9px 13px",
+                                  borderRadius: "18px",
+                                  backgroundColor: mine ? theme.accentBubble : theme.elevated,
+                                  color: mine ? "#FFFFFF" : theme.text,
+                                  fontSize: "13px",
+                                }}
+                              >
+                                {m.message}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
+                        <input
+                          type="text"
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          placeholder="Mensaje..."
                           style={{
-                            width: "54px",
-                            height: "54px",
+                            flex: 1,
+                            padding: "10px 12px",
                             borderRadius: "999px",
-                            padding: "2px",
-                            background: "linear-gradient(135deg, #4A235A, #C026D3, #F472B6)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
+                            border: `1px solid ${theme.border}`,
+                            backgroundColor: theme.inputBg,
+                            color: theme.text,
+                            fontSize: "13px",
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          style={{
+                            padding: "10px 14px",
+                            borderRadius: "999px",
+                            border: "none",
+                            backgroundColor: theme.accentPurple,
+                            color: "#FFFFFF",
+                            fontWeight: 700,
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Enviar
+                        </button>
+                      </form>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Encabezado de Mensajes como la primera captura */}
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <div style={{ fontWeight: 800, fontSize: "17px" }}>{activeHandle} ⌄</div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const peer = prompt("Usuario para nuevo mensaje:");
+                            if (peer && peer.trim()) setActiveChatPeer(peer.trim());
+                          }}
+                          style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                        >
+                          ✎
+                        </button>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Q Buscar"
+                        style={{
+                          width: "100%",
+                          padding: "9px 12px",
+                          borderRadius: "12px",
+                          border: `1px solid ${theme.border}`,
+                          backgroundColor: theme.inputBg,
+                          color: theme.text,
+                          fontSize: "13px",
+                          boxSizing: "border-box",
+                        }}
+                      />
+
+                      {/* Fila de Notas / Instantáneas / Historias */}
+                      <div style={{ display: "flex", gap: "14px", overflowX: "auto", paddingBottom: "4px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setStoryOpen(true)}
+                          style={{
+                            display: "grid",
+                            justifyItems: "center",
+                            gap: "4px",
+                            border: "none",
+                            background: "transparent",
+                            color: theme.text,
+                            cursor: "pointer",
+                            minWidth: "74px",
                           }}
                         >
                           <div
                             style={{
-                              width: "100%",
-                              height: "100%",
+                              backgroundColor: theme.elevated,
+                              border: `1px solid ${theme.border}`,
+                              borderRadius: "10px",
+                              padding: "4px 6px",
+                              fontSize: "10px",
+                              color: theme.muted,
+                              maxWidth: "82px",
+                            }}
+                          >
+                            {noteBubble}
+                          </div>
+                          <div
+                            style={{
+                              width: "56px",
+                              height: "56px",
                               borderRadius: "999px",
-                              backgroundColor: "#FAF5FF",
-                              color: "#581C87",
-                              fontWeight: 800,
-                              fontSize: "12px",
+                              padding: "2px",
+                              background: "linear-gradient(135deg, #F59E0B, #EC4899, #8B5CF6)",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
                             }}
                           >
-                            {(st.player_id || "VP").slice(0, 2).toUpperCase()}
+                            <div
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                borderRadius: "999px",
+                                backgroundColor: theme.elevated,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontWeight: 800,
+                                fontSize: "13px",
+                              }}
+                            >
+                              {activeHandle.slice(0, 2).toUpperCase()}
+                            </div>
                           </div>
-                        </div>
-                        <span style={{ fontSize: "11px", color: "#374151" }}>{st.player_id}</span>
-                      </div>
-                    ))}
-                  </div>
+                          <span style={{ fontSize: "11px" }}>Crear</span>
+                        </button>
 
-                  {/* Feed */}
-                  {filteredPosts.length === 0 ? (
-                    <div
-                      style={{
-                        border: "1px solid #EFEFEF",
-                        borderRadius: "12px",
-                        padding: "24px 14px",
-                        textAlign: "center",
-                        color: "#6B7280",
-                        fontSize: "13px",
-                      }}
-                    >
-                      Aún no hay capturas publicadas. Pulsa <strong>+ Subir</strong> para subir una captura real del juego.
-                    </div>
-                  ) : (
-                    filteredPosts.map((post, idx) => {
-                      const comments = commentsByPost[post.id] || [];
-                      const isSaved = savedPostIds.includes(post.id);
-                      return (
-                        <article
-                          key={post.id || idx}
+                        <button
+                          type="button"
+                          onClick={() => setNavTab("activity")}
                           style={{
-                            border: "1px solid #EFEFEF",
-                            borderRadius: "12px",
-                            overflow: "hidden",
-                            backgroundColor: "#FFFFFF",
+                            display: "grid",
+                            justifyItems: "center",
+                            gap: "4px",
+                            border: "none",
+                            background: "transparent",
+                            color: theme.text,
+                            cursor: "pointer",
+                            minWidth: "74px",
                           }}
                         >
+                          <div style={{ height: "22px" }} />
                           <div
                             style={{
-                              padding: "10px 12px",
+                              width: "56px",
+                              height: "56px",
+                              borderRadius: "999px",
+                              backgroundColor: theme.elevated,
                               display: "flex",
-                              justifyContent: "space-between",
                               alignItems: "center",
+                              justifyContent: "center",
+                              fontWeight: 700,
+                              fontSize: "12px",
                             }}
                           >
-                            <strong style={{ fontSize: "13px", color: "#111827" }}>{post.player_id}</strong>
-                            <button
-                              type="button"
-                              onClick={() => toggleSavePost(post.id)}
+                            {friendRequests.length}
+                          </div>
+                          <span style={{ fontSize: "11px" }}>
+                            Notas <strong style={{ color: "#A855F7" }}>+{friendRequests.length}</strong>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setNavTab("create")}
+                          style={{
+                            display: "grid",
+                            justifyItems: "center",
+                            gap: "4px",
+                            border: "none",
+                            background: "transparent",
+                            color: theme.text,
+                            cursor: "pointer",
+                            minWidth: "74px",
+                          }}
+                        >
+                          <div style={{ height: "22px" }} />
+                          <div
+                            style={{
+                              width: "56px",
+                              height: "56px",
+                              borderRadius: "999px",
+                              backgroundColor: theme.elevated,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontWeight: 700,
+                              fontSize: "12px",
+                            }}
+                          >
+                            {posts.length}
+                          </div>
+                          <span style={{ fontSize: "11px" }}>
+                            Instantáneas <strong style={{ color: "#A855F7" }}>+{posts.length}</strong>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setStoryOpen(true)}
+                          style={{
+                            display: "grid",
+                            justifyItems: "center",
+                            gap: "4px",
+                            border: "none",
+                            background: "transparent",
+                            color: theme.text,
+                            cursor: "pointer",
+                            minWidth: "74px",
+                          }}
+                        >
+                          <div style={{ height: "22px" }} />
+                          <div
+                            style={{
+                              width: "56px",
+                              height: "56px",
+                              borderRadius: "999px",
+                              padding: "2px",
+                              background: "linear-gradient(135deg, #F59E0B, #EC4899, #8B5CF6)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            <div
                               style={{
+                                width: "100%",
+                                height: "100%",
+                                borderRadius: "999px",
+                                backgroundColor: theme.elevated,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontWeight: 700,
+                                fontSize: "12px",
+                              }}
+                            >
+                              {stories.length}
+                            </div>
+                          </div>
+                          <span style={{ fontSize: "11px" }}>
+                            Historias <strong style={{ color: "#A855F7" }}>+{stories.length}</strong>
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Sección Mensajes y Solicitudes */}
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <strong style={{ fontSize: "15px" }}>Mensajes</strong>
+                        <button
+                          type="button"
+                          onClick={() => setNavTab("activity")}
+                          style={{ border: "none", background: "transparent", color: "#A855F7", fontWeight: 700, fontSize: "13px", cursor: "pointer" }}
+                        >
+                          Solicitudes
+                        </button>
+                      </div>
+
+                      {visibleConversations.length === 0 ? (
+                        <div style={{ padding: "18px 12px", borderRadius: "12px", backgroundColor: theme.card, border: `1px solid ${theme.border}`, display: "grid", gap: "8px" }}>
+                          <div style={{ fontSize: "13px", color: theme.muted }}>Sin conversaciones aún. Inicia un chat:</div>
+                          <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
+                            <input
+                              type="text"
+                              value={newChatPeer}
+                              onChange={(e) => setNewChatPeer(e.target.value)}
+                              placeholder="Usuario destino..."
+                              style={{ flex: 1, padding: "8px 10px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
+                            />
+                            <input
+                              type="text"
+                              value={chatInput}
+                              onChange={(e) => setChatInput(e.target.value)}
+                              placeholder="Primer mensaje..."
+                              style={{ flex: 1, padding: "8px 10px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
+                            />
+                            <button type="submit" style={{ padding: "8px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}>
+                              Ir
+                            </button>
+                          </form>
+                        </div>
+                      ) : (
+                        <div style={{ display: "grid", gap: "8px" }}>
+                          {visibleConversations.map((peer) => (
+                            <button
+                              key={peer}
+                              type="button"
+                              onClick={() => setActiveChatPeer(peer)}
+                              style={{
+                                width: "100%",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "12px",
+                                padding: "8px",
+                                borderRadius: "12px",
                                 border: "none",
                                 background: "transparent",
-                                color: isSaved ? "#7E22CE" : "#6B7280",
-                                fontWeight: 700,
-                                fontSize: "11px",
+                                color: theme.text,
+                                textAlign: "left",
                                 cursor: "pointer",
                               }}
                             >
-                              {isSaved ? "Guardado" : "Guardar"}
-                            </button>
-                          </div>
-
-                          {post.image_url && (
-                            <img
-                              src={post.image_url}
-                              alt={post.caption || "Captura"}
-                              style={{ width: "100%", maxHeight: "340px", objectFit: "cover", display: "block" }}
-                            />
-                          )}
-
-                          <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
-                            <p style={{ margin: 0, fontSize: "13px", color: "#111827" }}>
-                              <strong>{post.player_id}</strong> {post.caption}
-                            </p>
-                            {comments.map((c, cIdx) => (
-                              <div key={c.id || cIdx} style={{ fontSize: "12px", color: "#374151" }}>
-                                <strong>{c.player_id}:</strong> {c.body}
-                              </div>
-                            ))}
-                            <form onSubmit={(e) => handleAddComment(e, post.id)} style={{ display: "flex", gap: "6px" }}>
-                              <input
-                                type="text"
-                                value={commentInputs[post.id] || ""}
-                                onChange={(e) =>
-                                  setCommentInputs((prev) => ({ ...prev, [post.id]: e.target.value }))
-                                }
-                                placeholder="Añadir un comentario..."
+                              <div
                                 style={{
-                                  flex: 1,
-                                  padding: "7px 10px",
-                                  borderRadius: "8px",
-                                  border: "1px solid #E5E7EB",
-                                  fontSize: "12px",
-                                }}
-                              />
-                              <button
-                                type="submit"
-                                style={{
-                                  padding: "7px 10px",
-                                  borderRadius: "8px",
-                                  border: "none",
-                                  backgroundColor: "#7E22CE",
+                                  width: "48px",
+                                  height: "48px",
+                                  borderRadius: "999px",
+                                  background: "linear-gradient(135deg, #581C87, #DB2777)",
                                   color: "#FFFFFF",
-                                  fontSize: "11px",
-                                  fontWeight: 700,
-                                  cursor: "pointer",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontWeight: 800,
+                                  fontSize: "14px",
+                                  flexShrink: 0,
                                 }}
                               >
-                                Enviar
-                              </button>
-                            </form>
-                          </div>
-                        </article>
-                      );
-                    })
+                                {peer.slice(0, 2).toUpperCase()}
+                              </div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontWeight: 700, fontSize: "14px" }}>{peer}</div>
+                                <div style={{ fontSize: "12px", color: theme.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                  {latestMsgByPeer[peer] || "Mensaje"}
+                                </div>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}
 
-              {navTab === "search" && (
+              {/* Pestaña Reels / Amigos */}
+              {navTab === "reels" && (
                 <div style={{ display: "grid", gap: "12px" }}>
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar jugador o captura..."
-                    style={{
-                      width: "100%",
-                      padding: "10px 12px",
-                      borderRadius: "10px",
-                      border: "1px solid #E5E7EB",
-                      backgroundColor: "#F9FAFB",
-                      fontSize: "13px",
-                      boxSizing: "border-box",
-                    }}
-                  />
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "3px" }}>
-                    {filteredPosts.map((p, idx) => (
-                      <div key={p.id || idx} style={{ aspectRatio: "1 / 1", backgroundColor: "#F3F4F6" }}>
-                        {p.image_url && (
-                          <img
-                            src={p.image_url}
-                            alt="Captura"
-                            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                          />
-                        )}
-                      </div>
-                    ))}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        onClick={() => setNavTab("create")}
+                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer" }}
+                      >
+                        +
+                      </button>
+                      <strong style={{ fontSize: "16px" }}>Reels</strong>
+                      <span style={{ fontSize: "15px", color: theme.muted }}>Amigos</span>
+                    </div>
                   </div>
+
+                  {posts.length === 0 ? (
+                    <div
+                      style={{
+                        minHeight: "360px",
+                        borderRadius: "16px",
+                        backgroundColor: theme.card,
+                        border: `1px solid ${theme.border}`,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: "10px",
+                        padding: "20px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <div style={{ fontSize: "14px", fontWeight: 700 }}>Sin clips o capturas aún</div>
+                      <button
+                        type="button"
+                        onClick={() => setNavTab("create")}
+                        style={{ padding: "8px 14px", borderRadius: "10px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                      >
+                        + Subir captura
+                      </button>
+                    </div>
+                  ) : (
+                    posts.map((p, idx) => (
+                      <div key={p.id || idx} style={{ borderRadius: "16px", overflow: "hidden", border: `1px solid ${theme.border}`, backgroundColor: theme.card }}>
+                        {p.image_url && <img src={p.image_url} alt="Reel" style={{ width: "100%", maxHeight: "380px", objectFit: "cover", display: "block" }} />}
+                        <div style={{ padding: "10px 12px" }}>
+                          <strong style={{ fontSize: "13px" }}>{p.player_id}</strong>{" "}
+                          <span style={{ fontSize: "13px", color: theme.muted }}>{p.caption}</span>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
 
+              {/* Pestaña Subir / Crear captura */}
               {navTab === "create" && (
                 <form
                   onSubmit={handlePublishCapture}
-                  style={{ display: "grid", gap: "12px", border: "1px solid #EFEFEF", borderRadius: "12px", padding: "14px" }}
+                  style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                 >
-                  <div style={{ fontSize: "14px", fontWeight: 800, color: "#581C87", textTransform: "uppercase" }}>
-                    Nueva captura del juego
-                  </div>
-                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px" }} />
+                  <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva captura del juego</div>
+                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
                   <input
                     type="text"
                     value={caption}
                     onChange={(e) => setCaption(e.target.value)}
-                    placeholder="Escribe una descripción..."
+                    placeholder="Descripción..."
                     style={{
                       padding: "10px 12px",
-                      borderRadius: "8px",
-                      border: "1px solid #D1D5DB",
+                      borderRadius: "10px",
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
                       fontSize: "13px",
                     }}
                   />
@@ -1320,7 +1579,7 @@ export default function VicetagramPage() {
                         disabled={!selectedFile}
                         onChange={(e) => setAiFilterApplied(e.target.checked)}
                       />
-                      Aplicar filtro visual IA (solo tras validar captura del juego)
+                      Aplicar filtro visual IA (solo en capturas del juego)
                     </label>
                   )}
                   <button
@@ -1328,12 +1587,10 @@ export default function VicetagramPage() {
                     disabled={loading || !selectedFile}
                     style={{
                       padding: "11px",
-                      borderRadius: "8px",
+                      borderRadius: "10px",
                       border: "none",
-                      background: selectedFile
-                        ? "linear-gradient(90deg, #581C87 0%, #DB2777 100%)"
-                        : "#D1D5DB",
-                      color: "#FFFFFF",
+                      background: selectedFile ? "linear-gradient(90deg, #581C87 0%, #DB2777 100%)" : theme.elevated,
+                      color: selectedFile ? "#FFFFFF" : theme.muted,
                       fontWeight: 800,
                       fontSize: "13px",
                       cursor: selectedFile && !loading ? "pointer" : "not-allowed",
@@ -1344,176 +1601,356 @@ export default function VicetagramPage() {
                 </form>
               )}
 
-              {navTab === "activity" && (
+              {/* Pestaña Buscar / Amigos */}
+              {navTab === "search" && (
                 <div style={{ display: "grid", gap: "12px" }}>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar..."
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "12px",
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+
                   <form onSubmit={handleSendFriendRequest} style={{ display: "flex", gap: "8px" }}>
                     <input
                       type="text"
                       value={friendTarget}
                       onChange={(e) => setFriendTarget(e.target.value)}
-                      placeholder="ID de jugador para solicitar..."
-                      style={{ flex: 1, padding: "9px 10px", borderRadius: "8px", border: "1px solid #D1D5DB", fontSize: "13px" }}
+                      placeholder="Agregar usuario..."
+                      style={{ flex: 1, padding: "9px 10px", borderRadius: "10px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                     />
-                    <button
-                      type="submit"
-                      style={{
-                        padding: "9px 12px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "#7E22CE",
-                        color: "#FFFFFF",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
+                    <button type="submit" style={{ padding: "9px 12px", borderRadius: "10px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}>
                       Agregar
                     </button>
                   </form>
 
-                  {friendRequests.length === 0 ? (
-                    <div style={{ fontSize: "13px", color: "#6B7280" }}>Sin solicitudes recientes.</div>
-                  ) : (
-                    friendRequests.map((fr, i) => (
-                      <div key={fr.id || i} style={{ border: "1px solid #EFEFEF", borderRadius: "8px", padding: "10px", fontSize: "13px" }}>
-                        <strong>{fr.from_player}</strong> → <strong>{fr.to_player}</strong> ({fr.status})
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px" }}>
+                    {posts.map((p, idx) => (
+                      <div key={p.id || idx} style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated }}>
+                        {p.image_url && <img src={p.image_url} alt="Captura" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                       </div>
-                    ))
-                  )}
+                    ))}
+                  </div>
                 </div>
               )}
 
+              {/* Pestaña Perfil (con el formato de la última captura) */}
               {navTab === "profile" && (
-                <div style={{ display: "grid", gap: "14px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                    <div
-                      style={{
-                        width: "70px",
-                        height: "70px",
-                        borderRadius: "999px",
-                        background: "linear-gradient(135deg, #3D1E4F, #943B7E, #E6649C)",
-                        color: "#FFFFFF",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontWeight: 900,
-                        fontSize: "20px",
-                        flexShrink: 0,
-                      }}
+                <div style={{ display: "grid", gap: "12px" }}>
+                  {/* Barra superior del perfil */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <button
+                      type="button"
+                      onClick={() => setNavTab("create")}
+                      style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer" }}
                     >
-                      {activePlayerName.slice(0, 2).toUpperCase()}
+                      +
+                    </button>
+                    <div style={{ fontWeight: 800, fontSize: "16px" }}>
+                      {privateAccount ? "🔒 " : ""}
+                      {activeHandle} ⌄
+                    </div>
+                    <div style={{ display: "flex", gap: "12px", alignItems: "center", fontSize: "16px" }}>
+                      <button
+                        type="button"
+                        onClick={() => setNavTab("home")}
+                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "15px", cursor: "pointer" }}
+                      >
+                        @
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNavTab("settings")}
+                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                      >
+                        ☰
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Avatar + contadores */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                    <div style={{ position: "relative", flexShrink: 0 }}>
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "-18px",
+                          left: "50%",
+                          transform: "translateX(-50%)",
+                          backgroundColor: theme.elevated,
+                          border: `1px solid ${theme.border}`,
+                          borderRadius: "10px",
+                          padding: "2px 7px",
+                          fontSize: "10px",
+                          color: theme.muted,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {noteBubble}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStoryOpen(true)}
+                        style={{
+                          width: "76px",
+                          height: "76px",
+                          borderRadius: "999px",
+                          padding: "2px",
+                          background: "linear-gradient(135deg, #581C87, #DB2777)",
+                          border: "none",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            borderRadius: "999px",
+                            backgroundColor: theme.elevated,
+                            color: theme.text,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontWeight: 900,
+                            fontSize: "20px",
+                          }}
+                        >
+                          {activeHandle.slice(0, 2).toUpperCase()}
+                        </div>
+                      </button>
                     </div>
 
                     <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center" }}>
                       <div>
                         <div style={{ fontWeight: 800, fontSize: "15px" }}>{posts.length}</div>
-                        <div style={{ fontSize: "11px", color: "#6B7280" }}>Capturas</div>
+                        <div style={{ fontSize: "11px", color: theme.muted }}>publicaciones</div>
                       </div>
                       <div>
                         <div style={{ fontWeight: 800, fontSize: "15px" }}>{friendRequests.length}</div>
-                        <div style={{ fontSize: "11px", color: "#6B7280" }}>Amigos</div>
+                        <div style={{ fontSize: "11px", color: theme.muted }}>seguidores</div>
                       </div>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px", color: warningStars >= 4 ? "#DC2626" : "#7E22CE" }}>
-                          {warningStars}/5
-                        </div>
-                        <div style={{ fontSize: "11px", color: "#6B7280" }}>Estrellas</div>
+                        <div style={{ fontWeight: 800, fontSize: "15px" }}>{conversationPeers.length}</div>
+                        <div style={{ fontSize: "11px", color: theme.muted }}>seguidos</div>
                       </div>
                     </div>
                   </div>
 
-                  <div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                      <div style={{ fontWeight: 800, fontSize: "14px" }}>{activePlayerName}</div>
-                      <GoldStarRow count={warningStars} max={5} size={17} />
+                  {/* Nombre, estrellas doradas con borde negro, bio y música */}
+                  <div style={{ display: "grid", gap: "4px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ fontWeight: 700, fontSize: "14px" }}>{displayName}</span>
+                      <GoldStarRow count={warningStars} max={5} size={16} />
                     </div>
-                    <div style={{ fontSize: "12px", color: "#6B7280" }}>{accountType}</div>
+                    <div style={{ fontSize: "13px", lineHeight: 1.35 }}>{bioText}</div>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
+                      <span
+                        style={{
+                          backgroundColor: theme.elevated,
+                          border: `1px solid ${theme.border}`,
+                          borderRadius: "10px",
+                          padding: "4px 9px",
+                          fontSize: "11px",
+                          fontWeight: 600,
+                        }}
+                      >
+                        ▷ {musicTrack}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfile(!editingProfile)}
+                        style={{
+                          backgroundColor: theme.elevated,
+                          border: `1px solid ${theme.border}`,
+                          borderRadius: "10px",
+                          padding: "4px 9px",
+                          fontSize: "11px",
+                          color: theme.muted,
+                          cursor: "pointer",
+                        }}
+                      >
+                        + Agregar
+                      </button>
+                    </div>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                  {editingProfile && (
+                    <div style={{ display: "grid", gap: "8px", padding: "10px", borderRadius: "12px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}>
+                      <input
+                        type="text"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Nombre"
+                        style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
+                      />
+                      <input
+                        type="text"
+                        value={bioText}
+                        onChange={(e) => setBioText(e.target.value)}
+                        placeholder="Biografía"
+                        style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
+                      />
+                      <input
+                        type="text"
+                        value={noteBubble}
+                        onChange={(e) => setNoteBubble(e.target.value)}
+                        placeholder="Estado / nota"
+                        style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfile(false)}
+                        style={{ padding: "8px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                      >
+                        Guardar perfil
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Botones Editar y Compartir perfil */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px", gap: "6px" }}>
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile(!editingProfile)}
+                      style={{
+                        padding: "8px",
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: theme.elevated,
+                        color: theme.text,
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInfoMsg(`Perfil @${activeHandle} listo para compartir.`)}
+                      style={{
+                        padding: "8px",
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: theme.elevated,
+                        color: theme.text,
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Compartir perfil
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNavTab("search")}
+                      style={{
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: theme.elevated,
+                        color: theme.text,
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      +👤
+                    </button>
+                  </div>
+
+                  {/* Historias destacadas */}
+                  <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
                     <button
                       type="button"
                       onClick={() => setNavTab("create")}
-                      style={{
-                        padding: "8px",
-                        borderRadius: "8px",
-                        border: "1px solid #D1D5DB",
-                        backgroundColor: "#FFFFFF",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
+                      style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer" }}
                     >
-                      Subir captura
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setProfileSubTab(profileSubTab === "dm" ? "grid" : "dm")}
-                      style={{
-                        padding: "8px",
-                        borderRadius: "8px",
-                        border: "1px solid #D8B4FE",
-                        backgroundColor: "#FAF5FF",
-                        color: "#581C87",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Mensajes directos
+                      <div
+                        style={{
+                          width: "58px",
+                          height: "58px",
+                          borderRadius: "999px",
+                          border: `1px solid ${theme.border}`,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: "24px",
+                        }}
+                      >
+                        +
+                      </div>
+                      <span style={{ fontSize: "11px" }}>Nueva</span>
                     </button>
                   </div>
 
-                  {profileSubTab === "dm" ? (
-                    <div style={{ display: "grid", gap: "10px" }}>
-                      <form onSubmit={handleSendDirectMessage} style={{ display: "grid", gap: "8px" }}>
-                        <input
-                          type="text"
-                          value={dmReceiver}
-                          onChange={(e) => setDmReceiver(e.target.value)}
-                          placeholder="Para ID de jugador..."
-                          style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #D1D5DB", fontSize: "12px" }}
-                        />
-                        <input
-                          type="text"
-                          value={dmText}
-                          onChange={(e) => setDmText(e.target.value)}
-                          placeholder="Escribe un mensaje directo..."
-                          style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #D1D5DB", fontSize: "12px" }}
-                        />
-                        <button
-                          type="submit"
-                          style={{
-                            padding: "9px",
-                            borderRadius: "8px",
-                            border: "none",
-                            backgroundColor: "#7E22CE",
-                            color: "#FFFFFF",
-                            fontWeight: 700,
-                            fontSize: "12px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Enviar mensaje
-                        </button>
-                      </form>
-                      {directMessages.map((dm, i) => (
-                        <div key={dm.id || i} style={{ border: "1px solid #EFEFEF", borderRadius: "8px", padding: "8px", fontSize: "12px" }}>
-                          <strong>{dm.sender_id} → {dm.receiver_id}:</strong> {dm.message}
-                        </div>
-                      ))}
+                  {/* Subpestañas del perfil */}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", borderBottom: `1px solid ${theme.border}`, textAlign: "center" }}>
+                    {[
+                      { id: "posts", icon: "⊞" },
+                      { id: "reels", icon: "▷" },
+                      { id: "repost", icon: "⇄" },
+                      { id: "tagged", icon: "⚇" },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setProfileGridTab(t.id)}
+                        style={{
+                          padding: "10px",
+                          border: "none",
+                          borderBottom: profileGridTab === t.id ? `2px solid ${theme.text}` : "2px solid transparent",
+                          background: "transparent",
+                          color: profileGridTab === t.id ? theme.text : theme.muted,
+                          fontSize: "15px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {t.icon}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Grilla o estado vacío "Crea tu primera publicación" */}
+                  {posts.length === 0 ? (
+                    <div style={{ padding: "26px 12px", textAlign: "center", display: "grid", gap: "8px", justifyItems: "center" }}>
+                      <div style={{ fontSize: "17px", fontWeight: 800 }}>Crea tu primera publicación</div>
+                      <div style={{ fontSize: "12px", color: theme.muted }}>Dale tu toque personal a este espacio.</div>
+                      <button
+                        type="button"
+                        onClick={() => setNavTab("create")}
+                        style={{
+                          marginTop: "6px",
+                          padding: "9px 22px",
+                          borderRadius: "10px",
+                          border: "none",
+                          backgroundColor: "#4F46E5",
+                          color: "#FFFFFF",
+                          fontWeight: 700,
+                          fontSize: "13px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Crear
+                      </button>
                     </div>
                   ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "3px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px" }}>
                       {posts.map((p, idx) => (
-                        <div key={p.id || idx} style={{ aspectRatio: "1 / 1", backgroundColor: "#F3F4F6" }}>
-                          {p.image_url && (
-                            <img
-                              src={p.image_url}
-                              alt="Captura"
-                              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                            />
-                          )}
+                        <div key={p.id || idx} style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated }}>
+                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                         </div>
                       ))}
                     </div>
@@ -1521,181 +1958,114 @@ export default function VicetagramPage() {
                 </div>
               )}
 
-              {/* Configuración y actividad completa */}
+              {/* Pestaña Ajustes */}
               {navTab === "settings" && (
-                <div
-                  style={{
-                    borderRadius: "14px",
-                    background: "linear-gradient(180deg, #351847 0%, #6D2E75 55%, #8E3B7E 100%)",
-                    color: "#FFFFFF",
-                    padding: "14px",
-                    display: "grid",
-                    gap: "12px",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontFamily: "'Arial Narrow', 'Impact', sans-serif",
-                      fontSize: "17px",
-                      fontWeight: 900,
-                      letterSpacing: "0.06em",
-                      textTransform: "uppercase",
-                      textAlign: "center",
-                    }}
-                  >
-                    Configuración y actividad
+                <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}>
+                  <div style={{ fontWeight: 800, fontSize: "15px" }}>Configuración y actividad</div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
+                    <span style={{ fontSize: "13px" }}>Apariencia</span>
+                    <button
+                      type="button"
+                      onClick={() => setDarkMode(!darkMode)}
+                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
+                    >
+                      {darkMode ? "Oscuro" : "Claro"}
+                    </button>
                   </div>
 
-                  <input
-                    type="text"
-                    value={settingsSearch}
-                    onChange={(e) => setSettingsSearch(e.target.value)}
-                    placeholder="Buscar en configuración..."
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      borderRadius: "8px",
-                      border: "none",
-                      backgroundColor: "rgba(255,255,255,0.16)",
-                      color: "#FFFFFF",
-                      fontSize: "12px",
-                      boxSizing: "border-box",
-                    }}
-                  />
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
+                    <span style={{ fontSize: "13px" }}>Privacidad del perfil</span>
+                    <button
+                      type="button"
+                      onClick={() => setPrivateAccount(!privateAccount)}
+                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
+                    >
+                      {privateAccount ? "Privada" : "Pública"}
+                    </button>
+                  </div>
 
-                  <div
-                    style={{
-                      backgroundColor: "rgba(255,255,255,0.1)",
-                      borderRadius: "10px",
-                      padding: "10px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
+                    <span style={{ fontSize: "13px" }}>Filtro anti-IA en capturas</span>
+                    <button
+                      type="button"
+                      onClick={() => setAiFilterEnabled(!aiFilterEnabled)}
+                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
+                    >
+                      {aiFilterEnabled ? "ON" : "OFF"}
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
                     <div>
-                      <div style={{ fontSize: "12px", fontWeight: 700 }}>Estrellas de reputación</div>
-                      <div style={{ fontSize: "11px", opacity: 0.85 }}>6 estrellas = baneo</div>
+                      <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/5)</div>
+                      <GoldStarRow count={warningStars} max={5} size={15} />
                     </div>
-                    <GoldStarRow count={warningStars} max={5} size={16} />
-                  </div>
-
-                  {settingsSections.map((grp) => {
-                    const visibleItems = q
-                      ? grp.items.filter(
-                          (it) =>
-                            it.label.toLowerCase().includes(q) ||
-                            it.value.toLowerCase().includes(q) ||
-                            grp.section.toLowerCase().includes(q)
-                        )
-                      : grp.items;
-                    if (visibleItems.length === 0) return null;
-
-                    return (
-                      <div key={grp.section} style={{ display: "grid", gap: "6px" }}>
-                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#F9A8D4" }}>
-                          {grp.section}
-                        </div>
-                        {visibleItems.map((it) => (
-                          <button
-                            key={it.label}
-                            type="button"
-                            onClick={it.action}
-                            style={{
-                              width: "100%",
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              padding: "8px 10px",
-                              borderRadius: "8px",
-                              border: "1px solid rgba(255,255,255,0.16)",
-                              backgroundColor: "rgba(0,0,0,0.18)",
-                              color: "#FFFFFF",
-                              fontSize: "12px",
-                              cursor: "pointer",
-                              textAlign: "left",
-                            }}
-                          >
-                            <span>{it.label}</span>
-                            <strong style={{ color: "#FDE047", fontSize: "11px" }}>{it.value} ›</strong>
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })}
-
-                  <div style={{ borderTop: "1px solid rgba(255,255,255,0.2)", paddingTop: "10px", display: "grid", gap: "8px" }}>
                     <button
                       type="button"
-                      onClick={() => {
-                        setAuthTab("register");
-                        setScreen("auth");
-                      }}
-                      style={{
-                        padding: "9px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "rgba(255,255,255,0.18)",
-                        color: "#F9A8D4",
-                        fontWeight: 700,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
+                      onClick={handleAddWarningStar}
+                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: "#F59E0B", color: "#111827", fontWeight: 800, fontSize: "11px", cursor: "pointer" }}
                     >
-                      Agregar perfil
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCurrentUser(null);
-                        setScreen("auth");
-                      }}
-                      style={{
-                        padding: "9px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "rgba(153,27,27,0.75)",
-                        color: "#FFFFFF",
-                        fontWeight: 800,
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Cerrar sesión
+                      +1 ★
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrentUser(null);
+                      setScreen("auth");
+                    }}
+                    style={{
+                      marginTop: "6px",
+                      padding: "10px",
+                      borderRadius: "10px",
+                      border: "none",
+                      backgroundColor: "#DC2626",
+                      color: "#FFFFFF",
+                      fontWeight: 800,
+                      fontSize: "12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cerrar sesión
+                  </button>
                 </div>
               )}
             </div>
 
-            {/* Barra inferior */}
+            {/* Barra inferior con 5 accesos */}
             <nav
               style={{
                 position: "sticky",
                 bottom: 0,
-                backgroundColor: "#FFFFFF",
-                borderTop: "1px solid #EFEFEF",
+                backgroundColor: theme.surface,
+                borderTop: `1px solid ${theme.border}`,
                 display: "grid",
                 gridTemplateColumns: "repeat(5, 1fr)",
                 padding: "10px 6px",
                 textAlign: "center",
+                zIndex: 20,
               }}
             >
               {[
                 { id: "home", label: "Inicio" },
-                { id: "search", label: "Buscar" },
+                { id: "reels", label: "Reels" },
                 { id: "create", label: "+ Subir" },
-                { id: "activity", label: "Amigos" },
+                { id: "search", label: "Buscar" },
                 { id: "profile", label: "Perfil" },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setNavTab(item.id)}
+                  onClick={() => {
+                    setActiveChatPeer(null);
+                    setNavTab(item.id);
+                  }}
                   style={{
                     border: "none",
                     background: "transparent",
-                    color: navTab === item.id ? "#7E22CE" : "#4B5563",
+                    color: navTab === item.id ? theme.text : theme.muted,
                     fontWeight: navTab === item.id ? 900 : 600,
                     fontSize: "12px",
                     cursor: "pointer",
