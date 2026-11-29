@@ -90,6 +90,13 @@ function formatMessageTime(isoOrDate) {
   }
 }
 
+function formatDuration(totalSec) {
+  const s = Math.max(0, Number(totalSec) || 0);
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
 function AvatarImage({ src, label, size = 48, ring = false, greenRing = false }) {
   const [failed, setFailed] = useState(false);
   const initials = (label || "VC").slice(0, 2).toUpperCase();
@@ -209,6 +216,63 @@ function VicetagramLogo({ size = 26, dark = true }) {
   );
 }
 
+function SettingsRow({ icon, title, subtitle, valueText, danger = false, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        width: "100%",
+        padding: "13px 14px",
+        backgroundColor: "transparent",
+        border: "none",
+        color: danger ? "#EF4444" : "#F5F5F5",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "12px",
+        cursor: "pointer",
+        textAlign: "left",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "flex-start", gap: "13px", minWidth: 0 }}>
+        {icon && (
+          <span style={{ fontSize: "17px", lineHeight: 1.2, width: "22px", textAlign: "center", flexShrink: 0 }}>
+            {icon}
+          </span>
+        )}
+        <div style={{ display: "grid", gap: "2px", minWidth: 0 }}>
+          <span style={{ fontSize: "14px", fontWeight: danger ? 700 : 500, color: danger ? "#EF4444" : "#F5F5F5" }}>
+            {title}
+          </span>
+          {subtitle && (
+            <span style={{ fontSize: "11.5px", lineHeight: 1.3, color: "#9CA3AF" }}>
+              {subtitle}
+            </span>
+          )}
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+        {valueText && <span style={{ fontSize: "12px", color: "#9CA3AF" }}>{valueText}</span>}
+        {!danger && <span style={{ fontSize: "16px", color: "#71717A" }}>›</span>}
+      </div>
+    </button>
+  );
+}
+
+function SettingsSectionBlock({ header, children }) {
+  return (
+    <div style={{ borderBottom: "6px solid #18181B", paddingBottom: "4px" }}>
+      {header && (
+        <div style={{ padding: "12px 14px 4px", fontSize: "12px", fontWeight: 700, color: "#A1A1AA" }}>
+          {header}
+        </div>
+      )}
+      <div style={{ display: "grid" }}>{children}</div>
+    </div>
+  );
+}
+
 export default function VicetagramPage() {
   const [darkMode, setDarkMode] = useState(true);
   const [screen, setScreen] = useState("auth");
@@ -236,6 +300,56 @@ export default function VicetagramPage() {
   const [memoriesModalOpen, setMemoriesModalOpen] = useState(false);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
+
+  // Banner flotante de notificación y sonidos Web Audio API
+  const [toastBanner, setToastBanner] = useState(null);
+  const [soundTone, setSoundTone] = useState("pop_ig");
+  const [soundVolume, setSoundVolume] = useState(0.75);
+  const [muteNotifications, setMuteNotifications] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState({
+    likes: true,
+    comments: true,
+    stories: true,
+    messagesAndCalls: true,
+  });
+  const [settingsSearch, setSettingsSearch] = useState("");
+  const [activeSubModal, setActiveSubModal] = useState(null);
+  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [restrictedUsers, setRestrictedUsers] = useState([]);
+  const [mutedUsers, setMutedUsers] = useState([]);
+  const [favoriteUsers, setFavoriteUsers] = useState([]);
+  const [limitInteractions, setLimitInteractions] = useState(false);
+  const [hiddenWords, setHiddenWords] = useState("");
+  const [mediaQuality, setMediaQuality] = useState("Alta");
+  const [appLanguage, setAppLanguage] = useState("Español");
+  const [igPlusActive, setIgPlusActive] = useState(false);
+  const [metaVerifiedActive, setMetaVerifiedActive] = useState(false);
+  const [aiHelpInput, setAiHelpInput] = useState("");
+  const [aiHelpMessages, setAiHelpMessages] = useState([
+    {
+      from: "ai",
+      text: "Hola, soy el Asistente de ayuda de Meta AI para Vicetagram. Pregúntame sobre llamadas/videollamadas, sonidos, privacidad, estrellas o comandos como /ayuda.",
+    },
+  ]);
+
+  // Llamadas y Videollamadas (WebRTC + UI + fallback interactivo)
+  const [callState, setCallState] = useState({
+    status: "idle", // idle | ringing_out | ringing_in | connected
+    type: "audio", // audio | video
+    peer: "",
+    signalId: null,
+    seconds: 0,
+    muted: false,
+    cameraOff: false,
+    facingMode: "user",
+    mediaMode: "simulated", // real | simulated
+  });
+  const localVideoRef = useRef(null);
+  const remoteVideoRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const peerConnRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const seenCallSignalIdsRef = useRef(new Set());
 
   // Historias 24h, Recuerdos y Destacadas
   const [allStories, setAllStories] = useState([]);
@@ -344,7 +458,84 @@ export default function VicetagramPage() {
   const activeHandle = currentUser?.player_id || playerId || "usuario";
   const activeDisplayName = displayName || activeHandle;
 
-  function pushNotification(title, detail, actionType = "info", target = "") {
+  // Motor de sonido Web Audio API sin dependencias externas
+  function unlockAudioContext() {
+    if (typeof window === "undefined") return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new AudioCtx();
+    }
+    if (audioCtxRef.current.state === "suspended") {
+      audioCtxRef.current.resume().catch(() => {});
+    }
+    return audioCtxRef.current;
+  }
+
+  function playNotificationTone(customTone = soundTone, customVol = soundVolume, forcePlay = false) {
+    if (!forcePlay && muteNotifications) return;
+    try {
+      const ctx = unlockAudioContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const vol = Math.max(0.02, Math.min(1, Number(customVol) || 0.5)) * 0.25;
+
+      const scheduleNote = (freq, startOffset, duration, type = "sine") => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.0001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(vol, now + startOffset + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+
+      if (customTone === "campanilla") {
+        scheduleNote(880, 0, 0.16, "triangle");
+        scheduleNote(1318.5, 0.12, 0.24, "sine");
+      } else if (customTone === "pulso_vice") {
+        scheduleNote(440, 0, 0.12, "sawtooth");
+        scheduleNote(659.25, 0.1, 0.14, "triangle");
+        scheduleNote(880, 0.2, 0.22, "sine");
+      } else if (customTone === "chime_corto") {
+        scheduleNote(1046.5, 0, 0.14, "sine");
+      } else {
+        // pop_ig por defecto
+        scheduleNote(587.33, 0, 0.09, "sine");
+        scheduleNote(880, 0.08, 0.14, "sine");
+      }
+    } catch {}
+  }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleFirstGesture = () => {
+      unlockAudioContext();
+      window.removeEventListener("pointerdown", handleFirstGesture);
+    };
+    window.addEventListener("pointerdown", handleFirstGesture, { once: true });
+    return () => window.removeEventListener("pointerdown", handleFirstGesture);
+  }, []);
+
+  function pushNotification(
+    title,
+    detail,
+    actionType = "info",
+    target = "",
+    category = "messagesAndCalls",
+    actorHandle = ""
+  ) {
+    if (actorHandle && (blockedUsers.includes(actorHandle) || mutedUsers.includes(actorHandle))) {
+      return;
+    }
+    if (category && notifPrefs[category] === false) {
+      return;
+    }
+
     const newNotif = {
       id: Date.now() + Math.random(),
       title,
@@ -352,14 +543,37 @@ export default function VicetagramPage() {
       actionType,
       target,
       read: false,
+      createdAt: Date.now(),
       time: formatMessageTime(new Date()),
     };
+
     setNotifications((prev) => {
-      const updated = [newNotif, ...prev].slice(0, 40);
+      const updated = [newNotif, ...prev].slice(0, 60);
       writeLocalJson(`vicetagram_notifs_${activeHandle}`, updated);
       return updated;
     });
+
+    if (!muteNotifications) {
+      playNotificationTone(soundTone, soundVolume, false);
+      setToastBanner(newNotif);
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "granted" &&
+        document.hidden
+      ) {
+        try {
+          new Notification(title, { body: detail });
+        } catch {}
+      }
+    }
   }
+
+  useEffect(() => {
+    if (!toastBanner) return;
+    const t = setTimeout(() => setToastBanner(null), 4200);
+    return () => clearTimeout(t);
+  }, [toastBanner]);
 
   function mergeProfileCache(handle, dataObj) {
     const cache = readLocalJson("vicetagram_profiles_map", {});
@@ -388,6 +602,7 @@ export default function VicetagramPage() {
         const fromMe = sender === forHandle;
         const peer = fromMe ? recipient : sender;
         if (!peer || !textBody) continue;
+        if (!fromMe && blockedUsers.includes(sender)) continue;
 
         if (!grouped[peer]) grouped[peer] = [];
         grouped[peer].push({
@@ -402,7 +617,14 @@ export default function VicetagramPage() {
         if (!fromMe && !seenIds.includes(row.id)) {
           nextSeen.push(row.id);
           newlyReceivedPeers.add(peer);
-          pushNotification(`Nuevo mensaje de @${sender}`, textBody, "chat", sender);
+          pushNotification(
+            `@${sender}`,
+            textBody,
+            "chat",
+            sender,
+            "messagesAndCalls",
+            sender
+          );
         }
       }
 
@@ -424,6 +646,42 @@ export default function VicetagramPage() {
         writeLocalJson(`vicetagram_chats_${forHandle}`, merged);
         return merged;
       });
+    } catch {}
+  }
+
+  async function syncCallSignals(forHandle = activeHandle) {
+    if (!forHandle || callState.status !== "idle") return;
+    try {
+      const encoded = encodeURIComponent(forHandle);
+      const rows = await sbFetch(
+        `/rest/v1/call_signals?callee_id=eq.${encoded}&status=eq.ringing&order=created_at.desc&limit=5`
+      );
+      if (!Array.isArray(rows) || rows.length === 0) return;
+      const incoming = rows[0];
+      if (!incoming?.id || seenCallSignalIdsRef.current.has(incoming.id)) return;
+      if (blockedUsers.includes(incoming.caller_id)) return;
+
+      seenCallSignalIdsRef.current.add(incoming.id);
+      const isVideo = incoming.call_type === "video";
+      setCallState({
+        status: "ringing_in",
+        type: isVideo ? "video" : "audio",
+        peer: incoming.caller_id,
+        signalId: incoming.id,
+        seconds: 0,
+        muted: false,
+        cameraOff: !isVideo,
+        facingMode: "user",
+        mediaMode: "simulated",
+      });
+      pushNotification(
+        isVideo ? `Videollamada entrante de @${incoming.caller_id}` : `Llamada entrante de @${incoming.caller_id}`,
+        "Toca para responder o rechazar",
+        "call",
+        incoming.caller_id,
+        "messagesAndCalls",
+        incoming.caller_id
+      );
     } catch {}
   }
 
@@ -469,6 +727,7 @@ export default function VicetagramPage() {
     } catch {}
 
     await syncDirectMessages(activeHandle);
+    await syncCallSignals(activeHandle);
   }
 
   async function hydrateUserProfile(userObj) {
@@ -524,6 +783,18 @@ export default function VicetagramPage() {
     setSavedPostIds(readLocalJson(`vicetagram_saved_${handle}`, []));
     setRepostedPostIds(readLocalJson(`vicetagram_reposts_${handle}`, []));
     setPostComments(readLocalJson("vicetagram_comments_global", {}));
+    setBlockedUsers(readLocalJson(`vicetagram_blocked_${handle}`, []));
+    setRestrictedUsers(readLocalJson(`vicetagram_restricted_${handle}`, []));
+    setMutedUsers(readLocalJson(`vicetagram_muted_${handle}`, []));
+    setFavoriteUsers(readLocalJson(`vicetagram_favorites_${handle}`, []));
+
+    const soundCfg = readLocalJson(`vicetagram_sound_cfg_${handle}`, null);
+    if (soundCfg) {
+      if (soundCfg.tone) setSoundTone(soundCfg.tone);
+      if (typeof soundCfg.volume === "number") setSoundVolume(soundCfg.volume);
+      if (typeof soundCfg.muted === "boolean") setMuteNotifications(soundCfg.muted);
+      if (soundCfg.prefs) setNotifPrefs((prev) => ({ ...prev, ...soundCfg.prefs }));
+    }
 
     if (banned) {
       setScreen("banned");
@@ -533,19 +804,286 @@ export default function VicetagramPage() {
   }
 
   useEffect(() => {
+    writeLocalJson(`vicetagram_sound_cfg_${activeHandle}`, {
+      tone: soundTone,
+      volume: soundVolume,
+      muted: muteNotifications,
+      prefs: notifPrefs,
+    });
+  }, [activeHandle, soundTone, soundVolume, muteNotifications, notifPrefs]);
+
+  useEffect(() => {
     if (screen !== "app" || !activeHandle) return;
     refreshAllData();
     const timer = setInterval(() => {
       syncDirectMessages(activeHandle);
+      syncCallSignals(activeHandle);
     }, 3000);
     return () => clearInterval(timer);
-  }, [screen, activeHandle]);
+  }, [screen, activeHandle, callState.status, blockedUsers]);
+
+  // Cronómetro de llamada activa y tono de llamada entrante
+  useEffect(() => {
+    if (callState.status === "connected") {
+      const t = setInterval(() => {
+        setCallState((prev) => ({ ...prev, seconds: prev.seconds + 1 }));
+      }, 1000);
+      return () => clearInterval(t);
+    }
+    if (callState.status === "ringing_in" || callState.status === "ringing_out") {
+      const ringTimer = setInterval(() => {
+        playNotificationTone("pulso_vice", soundVolume, false);
+      }, 2200);
+      return () => clearInterval(ringTimer);
+    }
+  }, [callState.status, soundVolume, muteNotifications]);
 
   useEffect(() => {
     if (activeChatHandle && messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [activeChatHandle, chatThreads]);
+
+  function stopLocalMediaTracks() {
+    if (localStreamRef.current) {
+      try {
+        localStreamRef.current.getTracks().forEach((tr) => tr.stop());
+      } catch {}
+      localStreamRef.current = null;
+    }
+    if (peerConnRef.current) {
+      try {
+        peerConnRef.current.close();
+      } catch {}
+      peerConnRef.current = null;
+    }
+  }
+
+  async function startCallWithPeer(targetHandle, type = "audio") {
+    if (!targetHandle || targetHandle === activeHandle || isBanned) return;
+    stopLocalMediaTracks();
+    unlockAudioContext();
+
+    let mediaMode = "simulated";
+    let videoOff = type !== "video";
+
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: type === "video" ? { facingMode: callState.facingMode || "user" } : false,
+        });
+        localStreamRef.current = stream;
+        mediaMode = "real";
+        videoOff = type !== "video";
+        if (localVideoRef.current && type === "video") {
+          localVideoRef.current.srcObject = stream;
+        }
+        if (typeof RTCPeerConnection !== "undefined") {
+          const pc = new RTCPeerConnection({
+            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+          });
+          stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
+          pc.ontrack = (ev) => {
+            if (remoteVideoRef.current && ev.streams?.[0]) {
+              remoteVideoRef.current.srcObject = ev.streams[0];
+            }
+          };
+          peerConnRef.current = pc;
+        }
+      } catch {
+        mediaMode = "simulated";
+      }
+    }
+
+    let createdSignalId = null;
+    try {
+      const created = await sbFetch("/rest/v1/call_signals", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          caller_id: activeHandle,
+          callee_id: targetHandle,
+          call_type: type,
+          status: "ringing",
+        }),
+      });
+      const row = Array.isArray(created) ? created[0] : created;
+      createdSignalId = row?.id || null;
+      if (createdSignalId) seenCallSignalIdsRef.current.add(createdSignalId);
+    } catch {}
+
+    setCallState({
+      status: "ringing_out",
+      type,
+      peer: targetHandle,
+      signalId: createdSignalId,
+      seconds: 0,
+      muted: false,
+      cameraOff: videoOff,
+      facingMode: "user",
+      mediaMode,
+    });
+
+    // Conecta automáticamente tras 2s en entorno demo/sin segundo cliente activo
+    setTimeout(() => {
+      setCallState((prev) =>
+        prev.status === "ringing_out" && prev.peer === targetHandle
+          ? { ...prev, status: "connected" }
+          : prev
+      );
+    }, 2000);
+  }
+
+  async function acceptIncomingCall() {
+    const peer = callState.peer;
+    const type = callState.type;
+    const sigId = callState.signalId;
+    let mediaMode = "simulated";
+
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: type === "video",
+        });
+        localStreamRef.current = stream;
+        mediaMode = "real";
+        if (localVideoRef.current && type === "video") {
+          localVideoRef.current.srcObject = stream;
+        }
+      } catch {
+        mediaMode = "simulated";
+      }
+    }
+
+    if (sigId) {
+      try {
+        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "accepted", updated_at: new Date().toISOString() }),
+        });
+      } catch {}
+    }
+
+    setCallState((prev) => ({
+      ...prev,
+      status: "connected",
+      mediaMode,
+      seconds: 0,
+    }));
+    if (peer) {
+      setActiveChatHandle(peer);
+      setNavTab("messages");
+    }
+  }
+
+  async function endOrDeclineCall(reasonText = "") {
+    const prev = callState;
+    stopLocalMediaTracks();
+
+    if (prev.signalId) {
+      try {
+        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(prev.signalId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: prev.status === "connected" ? "ended" : "declined",
+            duration_seconds: prev.seconds,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+      } catch {}
+    }
+
+    if (prev.peer && prev.status !== "idle") {
+      const labelType = prev.type === "video" ? "Videollamada" : "Llamada";
+      const summary =
+        prev.status === "connected"
+          ? `${labelType} · ${formatDuration(prev.seconds)}`
+          : prev.status === "ringing_in"
+          ? `${labelType} perdida de @${prev.peer}`
+          : `${labelType} cancelada con @${prev.peer}`;
+
+      setChatThreads((curr) => {
+        const existing = curr[prev.peer] || [];
+        const updated = {
+          ...curr,
+          [prev.peer]: [
+            ...existing,
+            {
+              id: `call-${Date.now()}`,
+              fromMe: prev.status === "ringing_out" || prev.status === "connected",
+              text: reasonText || summary,
+              liked: false,
+              delivered: true,
+              time: formatMessageTime(new Date()),
+            },
+          ],
+        };
+        writeLocalJson(`vicetagram_chats_${activeHandle}`, updated);
+        return updated;
+      });
+    }
+
+    setCallState({
+      status: "idle",
+      type: "audio",
+      peer: "",
+      signalId: null,
+      seconds: 0,
+      muted: false,
+      cameraOff: false,
+      facingMode: "user",
+      mediaMode: "simulated",
+    });
+  }
+
+  function toggleCallMute() {
+    const nextMuted = !callState.muted;
+    if (localStreamRef.current) {
+      localStreamRef.current.getAudioTracks().forEach((tr) => {
+        tr.enabled = !nextMuted;
+      });
+    }
+    setCallState((prev) => ({ ...prev, muted: nextMuted }));
+  }
+
+  async function toggleCallCamera() {
+    const nextOff = !callState.cameraOff;
+    if (localStreamRef.current) {
+      localStreamRef.current.getVideoTracks().forEach((tr) => {
+        tr.enabled = !nextOff;
+      });
+    } else if (!nextOff && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: !callState.muted,
+          video: { facingMode: callState.facingMode || "user" },
+        });
+        localStreamRef.current = stream;
+        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+      } catch {}
+    }
+    setCallState((prev) => ({ ...prev, cameraOff: nextOff, type: !nextOff ? "video" : prev.type }));
+  }
+
+  async function switchCallCameraFacing() {
+    const nextFacing = callState.facingMode === "user" ? "environment" : "user";
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      try {
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((tr) => tr.stop());
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: !callState.muted,
+          video: { facingMode: nextFacing },
+        });
+        localStreamRef.current = stream;
+        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+      } catch {}
+    }
+    setCallState((prev) => ({ ...prev, facingMode: nextFacing }));
+  }
 
   const nowTs = Date.now();
   const activeStoriesList = allStories.filter((s) => s.expires_at > nowTs);
@@ -637,6 +1175,16 @@ export default function VicetagramPage() {
         ? `@${targetHandle} quitado de Mejores Amigos.`
         : `@${targetHandle} agregado a Mejores Amigos.`
     );
+  }
+
+  function toggleListMembership(listSetter, storageKey, currentList, targetHandle, label) {
+    const exists = currentList.includes(targetHandle);
+    const next = exists
+      ? currentList.filter((h) => h !== targetHandle)
+      : [...currentList, targetHandle];
+    listSetter(next);
+    writeLocalJson(`${storageKey}_${activeHandle}`, next);
+    setInfoMsg(exists ? `Quitado de ${label}: @${targetHandle}` : `Agregado a ${label}: @${targetHandle}`);
   }
 
   async function handleTogglePrivacy(nextPrivateValue) {
@@ -1316,12 +1864,23 @@ export default function VicetagramPage() {
     await sendRemoteDirectMessage(activeChatHandle, text);
   }
 
-  function toggleLikePost(pid) {
+  function toggleLikePost(pid, postAuthor = "") {
+    const isAlreadyLiked = likedPostIds.includes(pid);
     setLikedPostIds((prev) => {
-      const next = prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid];
+      const next = isAlreadyLiked ? prev.filter((x) => x !== pid) : [...prev, pid];
       writeLocalJson(`vicetagram_likes_${activeHandle}`, next);
       return next;
     });
+    if (!isAlreadyLiked && postAuthor && postAuthor !== activeHandle) {
+      pushNotification(
+        `A @${activeHandle} le gustó tu publicación`,
+        `Interacción en publicación de @${postAuthor}`,
+        "post",
+        pid,
+        "likes",
+        postAuthor
+      );
+    }
   }
 
   function toggleSavePost(pid) {
@@ -1340,16 +1899,27 @@ export default function VicetagramPage() {
     });
   }
 
-  function addCommentToPost(pid, text) {
+  function addCommentToPost(pid, text, postAuthor = "") {
     if (!text.trim()) return;
+    const cleanComment = text.trim();
     setPostComments((prev) => {
       const next = {
         ...prev,
-        [pid]: [...(prev[pid] || []), { author: activeHandle, text: text.trim() }],
+        [pid]: [...(prev[pid] || []), { author: activeHandle, text: cleanComment }],
       };
       writeLocalJson("vicetagram_comments_global", next);
       return next;
     });
+    if (postAuthor && postAuthor !== activeHandle) {
+      pushNotification(
+        `@${activeHandle} comentó en tu publicación`,
+        cleanComment,
+        "post",
+        pid,
+        "comments",
+        postAuthor
+      );
+    }
   }
 
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
@@ -1364,7 +1934,7 @@ export default function VicetagramPage() {
     .map((r) => r.to_player);
 
   const otherRegisteredUsers = directoryProfiles.filter(
-    (p) => p.player_id && p.player_id !== activeHandle
+    (p) => p.player_id && p.player_id !== activeHandle && !blockedUsers.includes(p.player_id)
   );
 
   const filteredDirectory = searchQuery.trim()
@@ -1377,7 +1947,7 @@ export default function VicetagramPage() {
 
   const allConversationHandles = Array.from(
     new Set([...Object.keys(chatThreads), ...myFollowingList, ...myFollowersList])
-  ).filter((h) => h && h !== activeHandle);
+  ).filter((h) => h && h !== activeHandle && !blockedUsers.includes(h));
 
   const filteredInboxHandles = allConversationHandles.filter((handle) => {
     const prof = directoryProfiles.find((p) => p.player_id === handle);
@@ -1424,6 +1994,12 @@ export default function VicetagramPage() {
       ? posts.filter((p) => repostedPostIds.includes(p.id))
       : myPosts;
 
+  function matchesSettingsFilter(label, desc = "") {
+    const q = settingsSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${label} ${desc}`.toLowerCase().includes(q);
+  }
+
   return (
     <main
       style={{
@@ -1450,6 +2026,241 @@ export default function VicetagramPage() {
           position: "relative",
         }}
       >
+        {/* Banner flotante de notificación estilo Centro de Notificaciones */}
+        {screen === "app" && toastBanner && (
+          <div
+            onClick={() => {
+              const target = toastBanner.target;
+              const act = toastBanner.actionType;
+              setToastBanner(null);
+              if (act === "chat" && target) {
+                markPeerAsRead(target);
+                setActiveChatHandle(target);
+                setNavTab("messages");
+              } else if (act === "call" && target) {
+                setActiveChatHandle(target);
+                setNavTab("messages");
+              } else {
+                setNotificationsOpen(true);
+              }
+            }}
+            style={{
+              position: "absolute",
+              top: "52px",
+              left: "10px",
+              right: "10px",
+              zIndex: 55,
+              padding: "10px 12px",
+              borderRadius: "16px",
+              backgroundColor: "rgba(24, 24, 27, 0.95)",
+              border: "1px solid rgba(168, 85, 247, 0.55)",
+              color: "#FFFFFF",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              cursor: "pointer",
+              boxShadow: "0 10px 25px rgba(0,0,0,0.55)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+              <span style={{ fontSize: "16px" }}>🔔</span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: "12px", fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {toastBanner.title}
+                </div>
+                <div style={{ fontSize: "11px", color: "#D4D4D8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {toastBanner.detail}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setToastBanner(null);
+              }}
+              style={{ border: "none", background: "transparent", color: "#A1A1AA", fontSize: "14px", cursor: "pointer" }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Pantalla de Llamada Entrante / Activa */}
+        {screen === "app" && callState.status !== "idle" && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 60,
+              background: "linear-gradient(180deg, #1E1B4B 0%, #09090B 65%, #000000 100%)",
+              color: "#FFFFFF",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              padding: "24px 18px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", color: "#D4D4D8" }}>
+              <span>{callState.type === "video" ? "📹 Videollamada Vicetagram" : "📞 Llamada de voz Vicetagram"}</span>
+              <span>
+                {callState.status === "connected"
+                  ? formatDuration(callState.seconds)
+                  : callState.status === "ringing_in"
+                  ? "Llamada entrante..."
+                  : "Llamando..."}
+              </span>
+            </div>
+
+            <div style={{ display: "grid", justifyItems: "center", gap: "14px", textAlign: "center", position: "relative" }}>
+              {callState.type === "video" && !callState.cameraOff && callState.mediaMode === "real" && (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  style={{
+                    width: "100%",
+                    maxHeight: "290px",
+                    borderRadius: "18px",
+                    objectFit: "cover",
+                    backgroundColor: "#18181B",
+                    border: "1px solid rgba(255,255,255,0.2)",
+                  }}
+                />
+              )}
+              <video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} />
+
+              {(callState.type !== "video" || callState.cameraOff || callState.mediaMode !== "real") && (
+                <AvatarImage
+                  src={directoryProfiles.find((p) => p.player_id === callState.peer)?.avatar_url || ""}
+                  label={callState.peer}
+                  size={112}
+                  ring={true}
+                />
+              )}
+
+              <div>
+                <div style={{ fontSize: "20px", fontWeight: 900 }}>@{callState.peer}</div>
+                <div style={{ fontSize: "12px", color: "#A1A1AA", marginTop: "4px" }}>
+                  {callState.status === "connected"
+                    ? `En línea · ${callState.mediaMode === "real" ? "Audio/Video WebRTC" : "Sala activa"}`
+                    : callState.status === "ringing_in"
+                    ? "Responde para iniciar la conversación"
+                    : "Esperando respuesta..."}
+                </div>
+              </div>
+            </div>
+
+            {callState.status === "ringing_in" ? (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+                <button
+                  type="button"
+                  onClick={() => endOrDeclineCall()}
+                  style={{
+                    padding: "14px",
+                    borderRadius: "999px",
+                    border: "none",
+                    backgroundColor: "#DC2626",
+                    color: "#FFFFFF",
+                    fontWeight: 800,
+                    fontSize: "14px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Rechazar
+                </button>
+                <button
+                  type="button"
+                  onClick={acceptIncomingCall}
+                  style={{
+                    padding: "14px",
+                    borderRadius: "999px",
+                    border: "none",
+                    backgroundColor: "#16A34A",
+                    color: "#FFFFFF",
+                    fontWeight: 800,
+                    fontSize: "14px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Aceptar
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: "12px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px" }}>
+                  <button
+                    type="button"
+                    onClick={toggleCallMute}
+                    style={{
+                      padding: "11px 8px",
+                      borderRadius: "14px",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      backgroundColor: callState.muted ? "#FFFFFF" : "rgba(255,255,255,0.12)",
+                      color: callState.muted ? "#09090B" : "#FFFFFF",
+                      fontWeight: 700,
+                      fontSize: "12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {callState.muted ? "🔇 Mic OFF" : "🎤 Mic ON"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleCallCamera}
+                    style={{
+                      padding: "11px 8px",
+                      borderRadius: "14px",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      backgroundColor: !callState.cameraOff ? "#A855F7" : "rgba(255,255,255,0.12)",
+                      color: "#FFFFFF",
+                      fontWeight: 700,
+                      fontSize: "12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {callState.cameraOff ? "📷 Cam OFF" : "📹 Cam ON"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={switchCallCameraFacing}
+                    style={{
+                      padding: "11px 8px",
+                      borderRadius: "14px",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      backgroundColor: "rgba(255,255,255,0.12)",
+                      color: "#FFFFFF",
+                      fontWeight: 700,
+                      fontSize: "12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    🔄 {callState.facingMode === "user" ? "Frontal" : "Trasera"}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => endOrDeclineCall()}
+                  style={{
+                    padding: "14px",
+                    borderRadius: "999px",
+                    border: "none",
+                    backgroundColor: "#DC2626",
+                    color: "#FFFFFF",
+                    fontWeight: 800,
+                    fontSize: "14px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Colgar
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Barra superior estilo Instagram */}
         <div
           style={{
@@ -1466,6 +2277,7 @@ export default function VicetagramPage() {
               if (screen === "app") {
                 setInspectedUser(null);
                 setActiveChatHandle(null);
+                setActiveSubModal(null);
                 setNavTab("feed");
               }
             }}
@@ -1487,7 +2299,7 @@ export default function VicetagramPage() {
                       return marked;
                     });
                   }}
-                  title="Actividad y notificaciones"
+                  title="Centro de notificaciones"
                   style={{
                     position: "relative",
                     padding: "5px 8px",
@@ -2107,7 +2919,7 @@ export default function VicetagramPage() {
                 <div
                   onDoubleClick={() => {
                     if (!likedPostIds.includes(viewedPost.id)) {
-                      toggleLikePost(viewedPost.id);
+                      toggleLikePost(viewedPost.id, viewedPost.player_id);
                       setInfoMsg("Te gustó esta foto ♥");
                     }
                   }}
@@ -2126,7 +2938,7 @@ export default function VicetagramPage() {
                   <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
                     <button
                       type="button"
-                      onClick={() => toggleLikePost(viewedPost.id)}
+                      onClick={() => toggleLikePost(viewedPost.id, viewedPost.player_id)}
                       style={{
                         border: "none",
                         background: "transparent",
@@ -2189,15 +3001,7 @@ export default function VicetagramPage() {
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!commentDraft.trim()) return;
-                      addCommentToPost(viewedPost.id, commentDraft);
-                      if (viewedPost.player_id !== activeHandle) {
-                        pushNotification(
-                          `Comentaste a @${viewedPost.player_id}`,
-                          commentDraft.trim(),
-                          "post",
-                          viewedPost.id
-                        );
-                      }
+                      addCommentToPost(viewedPost.id, commentDraft, viewedPost.player_id);
                       setCommentDraft("");
                     }}
                     style={{ display: "flex", gap: "6px", marginTop: "4px" }}
@@ -2453,7 +3257,7 @@ export default function VicetagramPage() {
           </div>
         )}
 
-        {/* MODAL 5: Centro de Notificaciones */}
+        {/* MODAL 5: Centro de Notificaciones estilo iOS/Instagram */}
         {screen === "app" && notificationsOpen && (
           <div
             style={{
@@ -2470,15 +3274,38 @@ export default function VicetagramPage() {
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>Notificaciones</strong>
-              <button
-                type="button"
-                onClick={() => setNotificationsOpen(false)}
-                style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
-              >
-                ✕
-              </button>
+              <strong>Centro de notificaciones</strong>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const marked = notifications.map((n) => ({ ...n, read: true }));
+                    setNotifications(marked);
+                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
+                  }}
+                  style={{
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.elevated,
+                    color: "#C084FC",
+                    borderRadius: "8px",
+                    padding: "4px 8px",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  Marcar leídas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen(false)}
+                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                >
+                  ✕
+                </button>
+              </div>
             </div>
+
             {notifications.length === 0 ? (
               <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
                 No tienes notificaciones todavía.
@@ -2491,17 +3318,20 @@ export default function VicetagramPage() {
                     type="button"
                     onClick={() => {
                       setNotificationsOpen(false);
-                      if (n.actionType === "chat" && n.target) {
+                      if ((n.actionType === "chat" || n.actionType === "call") && n.target) {
                         markPeerAsRead(n.target);
                         setActiveChatHandle(n.target);
                         setNavTab("messages");
+                      } else if (n.actionType === "post" && n.target) {
+                        const foundP = posts.find((p) => p.id === n.target);
+                        if (foundP) setViewedPost(foundP);
                       }
                     }}
                     style={{
-                      padding: "10px",
-                      borderRadius: "12px",
-                      border: `1px solid ${theme.border}`,
-                      backgroundColor: theme.card,
+                      padding: "10px 12px",
+                      borderRadius: "14px",
+                      border: `1px solid ${!n.read ? "#A855F7" : theme.border}`,
+                      backgroundColor: !n.read ? theme.elevated : theme.card,
                       color: theme.text,
                       textAlign: "left",
                       cursor: "pointer",
@@ -2728,6 +3558,16 @@ export default function VicetagramPage() {
                   storyViewer.player_id,
                   `Respondió a tu historia: ${storyReply.trim()}`
                 );
+                if (storyViewer.player_id !== activeHandle) {
+                  pushNotification(
+                    `@${activeHandle} respondió a tu historia`,
+                    storyReply.trim(),
+                    "chat",
+                    activeHandle,
+                    "stories",
+                    activeHandle
+                  );
+                }
                 setInfoMsg(`Respuesta enviada a @${storyViewer.player_id}.`);
                 setStoryReply("");
               }}
@@ -2760,6 +3600,368 @@ export default function VicetagramPage() {
                 Enviar
               </button>
             </form>
+          </div>
+        )}
+
+        {/* MODAL 9: Sub-ajustes desde Configuración y actividad */}
+        {screen === "app" && activeSubModal && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 44,
+              backgroundColor: "#000000",
+              color: "#F5F5F5",
+              padding: "16px",
+              display: "grid",
+              alignContent: "start",
+              gap: "12px",
+              overflowY: "auto",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #262626", paddingBottom: "10px" }}>
+              <button
+                type="button"
+                onClick={() => setActiveSubModal(null)}
+                style={{ border: "none", background: "transparent", color: "#FFFFFF", fontSize: "20px", cursor: "pointer" }}
+              >
+                ‹
+              </button>
+              <strong style={{ fontSize: "15px" }}>
+                {activeSubModal === "notifications_sound" && "Notificaciones y Sonidos"}
+                {activeSubModal === "meta_account" && "Cuenta de Meta"}
+                {activeSubModal === "activity" && "Tu actividad"}
+                {activeSubModal === "close_friends" && "Mejores amigos"}
+                {activeSubModal === "blocked" && "Bloqueados"}
+                {activeSubModal === "favorites" && "Favoritos"}
+                {activeSubModal === "muted" && "Silenciados"}
+                {activeSubModal === "restricted" && "Restringidas"}
+                {activeSubModal === "ai_assistant" && "Asistente de ayuda de Meta AI"}
+                {activeSubModal === "commands_console" && "Consola de Comandos y Moderación"}
+                {activeSubModal === "info_panel" && "Ajustes y Estado"}
+              </strong>
+              <span style={{ width: "20px" }} />
+            </div>
+
+            {activeSubModal === "notifications_sound" && (
+              <div style={{ display: "grid", gap: "12px" }}>
+                <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626", display: "grid", gap: "10px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <strong style={{ fontSize: "13px" }}>Silenciar notificaciones</strong>
+                    <button
+                      type="button"
+                      onClick={() => setMuteNotifications(!muteNotifications)}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: muteNotifications ? "#DC2626" : "#7E22CE",
+                        color: "#FFFFFF",
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {muteNotifications ? "Silenciadas" : "Activas"}
+                    </button>
+                  </div>
+
+                  <label style={{ display: "grid", gap: "6px", fontSize: "12px" }}>
+                    <span>Tono de notificación (Web Audio)</span>
+                    <select
+                      value={soundTone}
+                      onChange={(e) => {
+                        setSoundTone(e.target.value);
+                        playNotificationTone(e.target.value, soundVolume, true);
+                      }}
+                      style={{ padding: "9px", borderRadius: "8px", backgroundColor: "#1C1C1E", color: "#FFFFFF", border: "1px solid #3F3F46" }}
+                    >
+                      <option value="pop_ig">Pop suave estilo IG</option>
+                      <option value="campanilla">Campanilla</option>
+                      <option value="pulso_vice">Pulso Vice</option>
+                      <option value="chime_corto">Chime corto</option>
+                    </select>
+                  </label>
+
+                  <label style={{ display: "grid", gap: "4px", fontSize: "12px" }}>
+                    <span>Volumen: {Math.round(soundVolume * 100)}%</span>
+                    <input
+                      type="range"
+                      min="0.05"
+                      max="1"
+                      step="0.05"
+                      value={soundVolume}
+                      onChange={(e) => setSoundVolume(parseFloat(e.target.value))}
+                    />
+                  </label>
+
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={() => playNotificationTone(soundTone, soundVolume, true)}
+                      style={{ flex: 1, padding: "9px", borderRadius: "8px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                    >
+                      🔊 Probar sonido
+                    </button>
+                    {typeof window !== "undefined" && "Notification" in window && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const perm = await Notification.requestPermission();
+                          setInfoMsg(`Permiso del sistema: ${perm}`);
+                        }}
+                        style={{ flex: 1, padding: "9px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#1C1C1E", color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                      >
+                        Permiso Push
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626", display: "grid", gap: "8px", fontSize: "12px" }}>
+                  <strong>Preferencias por tipo</strong>
+                  {[
+                    { key: "likes", label: "Me gusta en fotos e historias" },
+                    { key: "comments", label: "Comentarios" },
+                    { key: "stories", label: "Historias y respuestas" },
+                    { key: "messagesAndCalls", label: "Mensajes directos y llamadas" },
+                  ].map((item) => (
+                    <label key={item.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span>{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={notifPrefs[item.key]}
+                        onChange={(e) => setNotifPrefs((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeSubModal === "meta_account" && (
+              <div style={{ display: "grid", gap: "10px", fontSize: "13px" }}>
+                <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626", display: "grid", gap: "6px" }}>
+                  <strong>Cuenta de Meta · @{activeHandle}</strong>
+                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Correo: {currentUser?.email || email || "Registrado"}</span>
+                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Tipo de perfil: {accountType}</span>
+                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Estrellas de advertencia: {warningStars}/5 (6 ★ = baneo)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSubModal(null);
+                    setRecoverEmail(currentUser?.email || email || "");
+                    setRecoverStep("request");
+                    setScreen("recover");
+                  }}
+                  style={{ padding: "10px", borderRadius: "10px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, cursor: "pointer" }}
+                >
+                  Cambiar / recuperar contraseña
+                </button>
+              </div>
+            )}
+
+            {activeSubModal === "activity" && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", textAlign: "center" }}>
+                <div style={{ padding: "14px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626" }}>
+                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{myPosts.length}</div>
+                  <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Publicaciones</div>
+                </div>
+                <div style={{ padding: "14px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626" }}>
+                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{likedPostIds.length}</div>
+                  <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Me gusta dados</div>
+                </div>
+                <div style={{ padding: "14px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626" }}>
+                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{myMemoryStories.length}</div>
+                  <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Historias / Recuerdos</div>
+                </div>
+                <div style={{ padding: "14px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626" }}>
+                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{warningStars}/5</div>
+                  <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Estrellas</div>
+                </div>
+              </div>
+            )}
+
+            {["close_friends", "blocked", "favorites", "muted", "restricted"].includes(activeSubModal) && (
+              <div style={{ display: "grid", gap: "8px" }}>
+                {otherRegisteredUsers.length === 0 ? (
+                  <div style={{ color: "#A1A1AA", fontSize: "12px" }}>No hay otros usuarios registrados aún.</div>
+                ) : (
+                  otherRegisteredUsers.map((u) => {
+                    const handle = u.player_id;
+                    const activeList =
+                      activeSubModal === "close_friends"
+                        ? closeFriends
+                        : activeSubModal === "blocked"
+                        ? blockedUsers
+                        : activeSubModal === "favorites"
+                        ? favoriteUsers
+                        : activeSubModal === "muted"
+                        ? mutedUsers
+                        : restrictedUsers;
+                    const isIn = activeList.includes(handle);
+
+                    return (
+                      <div
+                        key={handle}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "10px",
+                          borderRadius: "12px",
+                          backgroundColor: "#121212",
+                          border: "1px solid #262626",
+                        }}
+                      >
+                        <span style={{ fontSize: "13px", fontWeight: 700 }}>@{handle}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (activeSubModal === "close_friends") toggleCloseFriend(handle);
+                            else if (activeSubModal === "blocked")
+                              toggleListMembership(setBlockedUsers, "vicetagram_blocked", blockedUsers, handle, "Bloqueados");
+                            else if (activeSubModal === "favorites")
+                              toggleListMembership(setFavoriteUsers, "vicetagram_favorites", favoriteUsers, handle, "Favoritos");
+                            else if (activeSubModal === "muted")
+                              toggleListMembership(setMutedUsers, "vicetagram_muted", mutedUsers, handle, "Silenciados");
+                            else
+                              toggleListMembership(setRestrictedUsers, "vicetagram_restricted", restrictedUsers, handle, "Restringidas");
+                          }}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: "8px",
+                            border: "none",
+                            backgroundColor: isIn ? "#A855F7" : "#27272A",
+                            color: "#FFFFFF",
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {isIn ? "Activo ✓" : "Agregar"}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {activeSubModal === "ai_assistant" && (
+              <div style={{ display: "grid", gap: "10px" }}>
+                <div style={{ display: "grid", gap: "8px", maxHeight: "340px", overflowY: "auto" }}>
+                  {aiHelpMessages.map((m, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: "12px",
+                        backgroundColor: m.from === "ai" ? "#18181B" : "#7E22CE",
+                        color: "#FFFFFF",
+                        fontSize: "12px",
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {m.text}
+                    </div>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!aiHelpInput.trim()) return;
+                    const q = aiHelpInput.trim();
+                    const reply = q.toLowerCase().includes("llamada") || q.toLowerCase().includes("video")
+                      ? "Dentro de cualquier chat abre la sala y toca 📞 para llamada de audio o 📹 para videollamada."
+                      : q.toLowerCase().includes("sonido") || q.toLowerCase().includes("notific")
+                      ? "En Notificaciones y Sonidos puedes elegir tono Web Audio, volumen o silenciar alertas."
+                      : "Usa /ayuda en la consola de comandos para ver /estrella, /ban, /unban, /privacidad o /dm.";
+                    setAiHelpMessages((prev) => [...prev, { from: "user", text: q }, { from: "ai", text: reply }]);
+                    setAiHelpInput("");
+                  }}
+                  style={{ display: "flex", gap: "6px" }}
+                >
+                  <input
+                    type="text"
+                    value={aiHelpInput}
+                    onChange={(e) => setAiHelpInput(e.target.value)}
+                    placeholder="Pregunta sobre Vicetagram..."
+                    style={{ flex: 1, padding: "9px 10px", borderRadius: "8px", backgroundColor: "#1C1C1E", color: "#FFFFFF", border: "1px solid #3F3F46", fontSize: "12px" }}
+                  />
+                  <button type="submit" style={{ padding: "9px 12px", borderRadius: "8px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}>
+                    Enviar
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {activeSubModal === "commands_console" && (
+              <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "14px", backgroundColor: "#121212", border: "1px solid #262626" }}>
+                <form onSubmit={handleRunCommand} style={{ display: "flex", gap: "6px" }}>
+                  <input
+                    type="text"
+                    value={commandInput}
+                    onChange={(e) => setCommandInput(e.target.value)}
+                    placeholder="/ayuda, /privacidad privada, /dm usuario msg"
+                    style={{ flex: 1, padding: "9px 10px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#1C1C1E", color: "#FFFFFF", fontFamily: "monospace", fontSize: "12px" }}
+                  />
+                  <button type="submit" style={{ padding: "9px 12px", borderRadius: "8px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}>
+                    Ejecutar
+                  </button>
+                </form>
+
+                <div style={{ padding: "8px 10px", borderRadius: "8px", backgroundColor: "#09090B", color: "#E9D5FF", fontFamily: "monospace", fontSize: "11px", display: "grid", gap: "4px", maxHeight: "130px", overflowY: "auto" }}>
+                  {commandLogs.map((line, idx) => (
+                    <div key={idx}>{line}</div>
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: "#1C1C1E" }}>
+                  <span style={{ fontSize: "13px" }}>Filtro anti-IA en capturas</span>
+                  <button
+                    type="button"
+                    onClick={() => setAiFilterEnabled(!aiFilterEnabled)}
+                    style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
+                  >
+                    {aiFilterEnabled ? "ON" : "OFF"}
+                  </button>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: "#1C1C1E" }}>
+                  <div>
+                    <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/5)</div>
+                    <GoldStarRow count={warningStars} max={5} size={15} />
+                  </div>
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    <button
+                      type="button"
+                      onClick={() => setStarsForHandle(activeHandle, warningStars - 1)}
+                      style={{ padding: "6px 10px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#121212", color: "#FFFFFF", fontWeight: 800, fontSize: "11px", cursor: "pointer" }}
+                    >
+                      -1 ★
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStarsForHandle(activeHandle, warningStars + 1)}
+                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: "#F59E0B", color: "#111827", fontWeight: 800, fontSize: "11px", cursor: "pointer" }}
+                    >
+                      +1 ★
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeSubModal === "info_panel" && (
+              <div style={{ display: "grid", gap: "10px", fontSize: "12px", color: "#D4D4D8", backgroundColor: "#121212", padding: "14px", borderRadius: "12px", border: "1px solid #262626" }}>
+                <div><strong>Estado del perfil:</strong> {isBanned ? "Baneado (6 ★)" : `Activo (${warningStars}/5 estrellas)`}</div>
+                <div><strong>Privacidad:</strong> {privateAccount ? "Privada" : "Pública"}</div>
+                <div><strong>Calidad multimedia:</strong> {mediaQuality}</div>
+                <div><strong>Idioma:</strong> {appLanguage}</div>
+              </div>
+            )}
           </div>
         )}
 
@@ -2801,7 +4003,7 @@ export default function VicetagramPage() {
         {/* App Principal */}
         {screen === "app" && (
           <>
-            <div style={{ padding: "12px 14px 82px", display: "grid", gap: "14px", flex: 1 }}>
+            <div style={{ padding: navTab === "settings" ? "0 0 82px" : "12px 14px 82px", display: "grid", gap: "14px", flex: 1 }}>
               {inspectedUser ? (
                 /* PERFIL DE OTRO USUARIO */
                 <div style={{ display: "grid", gap: "12px" }}>
@@ -3070,7 +4272,7 @@ export default function VicetagramPage() {
                     </button>
 
                     {activeStoriesList
-                      .filter((s) => s.player_id !== activeHandle)
+                      .filter((s) => s.player_id !== activeHandle && !blockedUsers.includes(s.player_id))
                       .map((st) => (
                         <button
                           key={st.id}
@@ -3101,7 +4303,7 @@ export default function VicetagramPage() {
                       ))}
                   </div>
 
-                  {posts.length === 0 ? (
+                  {posts.filter((p) => !blockedUsers.includes(p.player_id)).length === 0 ? (
                     <div
                       style={{
                         borderRadius: "16px",
@@ -3136,180 +4338,182 @@ export default function VicetagramPage() {
                       </div>
                     </div>
                   ) : (
-                    posts.map((p, idx) => {
-                      const pid = p.id || idx;
-                      const liked = likedPostIds.includes(pid);
-                      const saved = savedPostIds.includes(pid);
-                      const reposted = repostedPostIds.includes(pid);
-                      const commentsForPost = postComments[pid] || [];
-                      const authorProf = directoryProfiles.find((u) => u.player_id === p.player_id);
+                    posts
+                      .filter((p) => !blockedUsers.includes(p.player_id))
+                      .map((p, idx) => {
+                        const pid = p.id || idx;
+                        const liked = likedPostIds.includes(pid);
+                        const saved = savedPostIds.includes(pid);
+                        const reposted = repostedPostIds.includes(pid);
+                        const commentsForPost = postComments[pid] || [];
+                        const authorProf = directoryProfiles.find((u) => u.player_id === p.player_id);
 
-                      return (
-                        <article
-                          key={pid}
-                          style={{
-                            borderRadius: "16px",
-                            overflow: "hidden",
-                            border: `1px solid ${theme.border}`,
-                            backgroundColor: theme.card,
-                          }}
-                        >
-                          <div style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setInspectedUser(
-                                  authorProf || {
-                                    player_id: p.player_id,
-                                    display_name: p.player_id,
-                                    bio: "",
-                                    note_bubble: "",
-                                    music_track: "",
-                                    avatar_url: "",
-                                    warning_stars: 0,
-                                    is_private: false,
-                                  }
-                                );
-                              }}
-                              style={{ display: "flex", alignItems: "center", gap: "8px", border: "none", background: "transparent", color: theme.text, fontWeight: 700, fontSize: "13px", cursor: "pointer", padding: 0 }}
-                            >
-                              <AvatarImage src={authorProf?.avatar_url || ""} label={p.player_id} size={30} />
-                              <span>{p.player_id}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setViewedPost(p)}
-                              style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "14px", cursor: "pointer" }}
-                            >
-                              •••
-                            </button>
-                          </div>
-
-                          {p.image_url && (
-                            <div
-                              onDoubleClick={() => {
-                                if (!liked) toggleLikePost(pid);
-                              }}
-                            >
-                              <img
-                                src={p.image_url}
-                                alt="Captura"
-                                style={{ width: "100%", maxHeight: "420px", objectFit: "cover", display: "block", cursor: "pointer" }}
-                              />
-                            </div>
-                          )}
-
-                          <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                              <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
-                                <button
-                                  type="button"
-                                  onClick={() => toggleLikePost(pid)}
-                                  style={{ border: "none", background: "transparent", color: liked ? "#EF4444" : theme.text, fontSize: "20px", cursor: "pointer", padding: 0 }}
-                                >
-                                  {liked ? "♥" : "♡"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setOpenCommentsPostId(openCommentsPostId === pid ? null : pid)}
-                                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
-                                >
-                                  💬
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    toggleRepostPost(pid);
-                                    setInfoMsg(reposted ? "Repost quitado." : "Reposteado en tu perfil.");
-                                  }}
-                                  style={{ border: "none", background: "transparent", color: reposted ? "#A855F7" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
-                                >
-                                  ⇄
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveChatHandle(p.player_id !== activeHandle ? p.player_id : null);
-                                    setNavTab("messages");
-                                  }}
-                                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "17px", cursor: "pointer", padding: 0 }}
-                                >
-                                  ✈
-                                </button>
-                              </div>
+                        return (
+                          <article
+                            key={pid}
+                            style={{
+                              borderRadius: "16px",
+                              overflow: "hidden",
+                              border: `1px solid ${theme.border}`,
+                              backgroundColor: theme.card,
+                            }}
+                          >
+                            <div style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  toggleSavePost(pid);
-                                  setInfoMsg(saved ? "Quitado de guardados." : "Guardado en tu colección.");
+                                  setInspectedUser(
+                                    authorProf || {
+                                      player_id: p.player_id,
+                                      display_name: p.player_id,
+                                      bio: "",
+                                      note_bubble: "",
+                                      music_track: "",
+                                      avatar_url: "",
+                                      warning_stars: 0,
+                                      is_private: false,
+                                    }
+                                  );
                                 }}
-                                style={{ border: "none", background: "transparent", color: saved ? "#F59E0B" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                style={{ display: "flex", alignItems: "center", gap: "8px", border: "none", background: "transparent", color: theme.text, fontWeight: 700, fontSize: "13px", cursor: "pointer", padding: 0 }}
                               >
-                                🔖
+                                <AvatarImage src={authorProf?.avatar_url || ""} label={p.player_id} size={30} />
+                                <span>{p.player_id}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setViewedPost(p)}
+                                style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "14px", cursor: "pointer" }}
+                              >
+                                •••
                               </button>
                             </div>
 
-                            {p.caption && (
-                              <div style={{ fontSize: "13px" }}>
-                                <strong>{p.player_id}</strong>{" "}
-                                <span style={{ color: theme.muted }}>{p.caption}</span>
-                              </div>
-                            )}
-
-                            {commentsForPost.length > 0 && openCommentsPostId !== pid && (
-                              <button
-                                type="button"
-                                onClick={() => setOpenCommentsPostId(pid)}
-                                style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", textAlign: "left", padding: 0, cursor: "pointer" }}
+                            {p.image_url && (
+                              <div
+                                onDoubleClick={() => {
+                                  if (!liked) toggleLikePost(pid, p.player_id);
+                                }}
                               >
-                                Ver los {commentsForPost.length} comentarios
-                              </button>
-                            )}
-
-                            {openCommentsPostId === pid && (
-                              <div style={{ display: "grid", gap: "6px", paddingTop: "4px" }}>
-                                {commentsForPost.map((c, cIdx) => (
-                                  <div key={cIdx} style={{ fontSize: "12px" }}>
-                                    <strong>{c.author}:</strong> {c.text}
-                                  </div>
-                                ))}
-                                <form
-                                  onSubmit={(e) => {
-                                    e.preventDefault();
-                                    addCommentToPost(pid, commentDraft);
-                                    setCommentDraft("");
-                                  }}
-                                  style={{ display: "flex", gap: "6px" }}
-                                >
-                                  <input
-                                    type="text"
-                                    value={commentDraft}
-                                    onChange={(e) => setCommentDraft(e.target.value)}
-                                    placeholder="Agrega un comentario..."
-                                    style={{ flex: 1, padding: "7px 9px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
-                                  />
-                                  <button type="submit" style={{ padding: "7px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
-                                    Publicar
-                                  </button>
-                                </form>
+                                <img
+                                  src={p.image_url}
+                                  alt="Captura"
+                                  style={{ width: "100%", maxHeight: "420px", objectFit: "cover", display: "block", cursor: "pointer" }}
+                                />
                               </div>
                             )}
-                          </div>
-                        </article>
-                      );
-                    })
+
+                            <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleLikePost(pid, p.player_id)}
+                                    style={{ border: "none", background: "transparent", color: liked ? "#EF4444" : theme.text, fontSize: "20px", cursor: "pointer", padding: 0 }}
+                                  >
+                                    {liked ? "♥" : "♡"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setOpenCommentsPostId(openCommentsPostId === pid ? null : pid)}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                  >
+                                    💬
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      toggleRepostPost(pid);
+                                      setInfoMsg(reposted ? "Repost quitado." : "Reposteado en tu perfil.");
+                                    }}
+                                    style={{ border: "none", background: "transparent", color: reposted ? "#A855F7" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                  >
+                                    ⇄
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveChatHandle(p.player_id !== activeHandle ? p.player_id : null);
+                                      setNavTab("messages");
+                                    }}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "17px", cursor: "pointer", padding: 0 }}
+                                  >
+                                    ✈
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    toggleSavePost(pid);
+                                    setInfoMsg(saved ? "Quitado de guardados." : "Guardado en tu colección.");
+                                  }}
+                                  style={{ border: "none", background: "transparent", color: saved ? "#F59E0B" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                >
+                                  🔖
+                                </button>
+                              </div>
+
+                              {p.caption && (
+                                <div style={{ fontSize: "13px" }}>
+                                  <strong>{p.player_id}</strong>{" "}
+                                  <span style={{ color: theme.muted }}>{p.caption}</span>
+                                </div>
+                              )}
+
+                              {commentsForPost.length > 0 && openCommentsPostId !== pid && (
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenCommentsPostId(pid)}
+                                  style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", textAlign: "left", padding: 0, cursor: "pointer" }}
+                                >
+                                  Ver los {commentsForPost.length} comentarios
+                                </button>
+                              )}
+
+                              {openCommentsPostId === pid && (
+                                <div style={{ display: "grid", gap: "6px", paddingTop: "4px" }}>
+                                  {commentsForPost.map((c, cIdx) => (
+                                    <div key={cIdx} style={{ fontSize: "12px" }}>
+                                      <strong>{c.author}:</strong> {c.text}
+                                    </div>
+                                  ))}
+                                  <form
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      addCommentToPost(pid, commentDraft, p.player_id);
+                                      setCommentDraft("");
+                                    }}
+                                    style={{ display: "flex", gap: "6px" }}
+                                  >
+                                    <input
+                                      type="text"
+                                      value={commentDraft}
+                                      onChange={(e) => setCommentDraft(e.target.value)}
+                                      placeholder="Agrega un comentario..."
+                                      style={{ flex: 1, padding: "7px 9px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
+                                    />
+                                    <button type="submit" style={{ padding: "7px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
+                                      Publicar
+                                    </button>
+                                  </form>
+                                </div>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })
                   )}
                 </div>
               ) : navTab === "messages" ? (
-                /* BANDEJA DE MENSAJES Y CHAT */
+                /* BANDEJA DE MENSAJES Y CHAT CON LLAMADA / VIDEOLLAMADA */
                 activeChatHandle ? (
                   <div style={{ display: "grid", gap: "10px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: "8px", borderBottom: `1px solid ${theme.border}` }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
                         <button
                           type="button"
                           onClick={() => setActiveChatHandle(null)}
-                          style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer", padding: "0 4px" }}
+                          style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer", padding: "0 2px" }}
                         >
                           ‹
                         </button>
@@ -3330,22 +4534,55 @@ export default function VicetagramPage() {
                               }
                             );
                           }}
-                          style={{ display: "flex", alignItems: "center", gap: "10px", border: "none", background: "transparent", color: theme.text, textAlign: "left", cursor: "pointer", padding: 0 }}
+                          style={{ display: "flex", alignItems: "center", gap: "8px", border: "none", background: "transparent", color: theme.text, textAlign: "left", cursor: "pointer", padding: 0, minWidth: 0 }}
                         >
                           <AvatarImage
                             src={directoryProfiles.find((p) => p.player_id === activeChatHandle)?.avatar_url || ""}
                             label={activeChatHandle}
-                            size={36}
+                            size={34}
                           />
-                          <div>
-                            <div style={{ fontWeight: 800, fontSize: "14px" }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 800, fontSize: "13px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                               {directoryProfiles.find((p) => p.player_id === activeChatHandle)?.display_name || activeChatHandle}
                             </div>
-                            <div style={{ fontSize: "11px", color: theme.muted }}>@{activeChatHandle} · Doble toque para ♥</div>
+                            <div style={{ fontSize: "10px", color: theme.muted }}>@{activeChatHandle}</div>
                           </div>
                         </button>
                       </div>
-                      <div style={{ display: "flex", gap: "6px" }}>
+
+                      <div style={{ display: "flex", gap: "5px", alignItems: "center", flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => startCallWithPeer(activeChatHandle, "audio")}
+                          title="Llamada de voz"
+                          style={{
+                            border: `1px solid ${theme.border}`,
+                            backgroundColor: theme.elevated,
+                            color: theme.text,
+                            borderRadius: "8px",
+                            padding: "5px 7px",
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          📞
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startCallWithPeer(activeChatHandle, "video")}
+                          title="Videollamada"
+                          style={{
+                            border: `1px solid ${theme.border}`,
+                            backgroundColor: theme.elevated,
+                            color: theme.text,
+                            borderRadius: "8px",
+                            padding: "5px 7px",
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          📹
+                        </button>
                         <button
                           type="button"
                           onClick={() => syncDirectMessages(activeHandle)}
@@ -3355,7 +4592,7 @@ export default function VicetagramPage() {
                             backgroundColor: theme.elevated,
                             color: theme.text,
                             borderRadius: "8px",
-                            padding: "4px 8px",
+                            padding: "5px 7px",
                             fontSize: "12px",
                             cursor: "pointer",
                           }}
@@ -3370,8 +4607,8 @@ export default function VicetagramPage() {
                             backgroundColor: theme.elevated,
                             color: theme.text,
                             borderRadius: "8px",
-                            padding: "4px 8px",
-                            fontSize: "11px",
+                            padding: "5px 7px",
+                            fontSize: "10px",
                             cursor: "pointer",
                           }}
                         >
@@ -3393,7 +4630,7 @@ export default function VicetagramPage() {
                     >
                       {(chatThreads[activeChatHandle] || []).length === 0 ? (
                         <div style={{ textAlign: "center", color: theme.muted, fontSize: "12px", paddingTop: "52px" }}>
-                          Envía un mensaje para iniciar el chat con @{activeChatHandle}
+                          Envía un mensaje o inicia una llamada con @{activeChatHandle}
                         </div>
                       ) : (
                         (chatThreads[activeChatHandle] || []).map((m, i, arr) => {
@@ -4023,8 +5260,11 @@ export default function VicetagramPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setNavTab("settings")}
-                        title="Comandos y Configuración"
+                        onClick={() => {
+                          setSettingsSearch("");
+                          setNavTab("settings");
+                        }}
+                        title="Configuración y actividad"
                         style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
                       >
                         ☰
@@ -4371,137 +5611,482 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : (
-                /* CONSOLA DE COMANDOS Y AJUSTES */
-                <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <div style={{ fontWeight: 800, fontSize: "15px" }}>Configuración y Comandos</div>
+                /* MENÚ CONFIGURACIÓN Y ACTIVIDAD ESTILO INSTAGRAM */
+                <div style={{ backgroundColor: "#000000", color: "#F5F5F5", display: "grid" }}>
+                  <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: "14px" }}>
                     <button
                       type="button"
                       onClick={() => setNavTab("profile")}
-                      style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", cursor: "pointer" }}
-                    >
-                      ‹ Volver
-                    </button>
-                  </div>
-
-                  <form onSubmit={handleRunCommand} style={{ display: "flex", gap: "6px" }}>
-                    <input
-                      type="text"
-                      value={commandInput}
-                      onChange={(e) => setCommandInput(e.target.value)}
-                      placeholder="/ayuda, /privacidad privada, /dm usuario msg"
                       style={{
-                        flex: 1,
-                        padding: "9px 10px",
-                        borderRadius: "8px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontFamily: "monospace",
-                        fontSize: "12px",
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      style={{
-                        padding: "9px 12px",
-                        borderRadius: "8px",
+                        width: "34px",
+                        height: "34px",
+                        borderRadius: "999px",
                         border: "none",
-                        backgroundColor: theme.accentPurple,
+                        backgroundColor: "#18181B",
                         color: "#FFFFFF",
-                        fontWeight: 700,
-                        fontSize: "12px",
+                        fontSize: "20px",
                         cursor: "pointer",
                       }}
                     >
-                      Ejecutar
+                      ‹
                     </button>
-                  </form>
-
-                  <div
-                    style={{
-                      padding: "8px 10px",
-                      borderRadius: "8px",
-                      backgroundColor: "#09090B",
-                      color: "#E9D5FF",
-                      fontFamily: "monospace",
-                      fontSize: "11px",
-                      display: "grid",
-                      gap: "4px",
-                      maxHeight: "120px",
-                      overflowY: "auto",
-                    }}
-                  >
-                    {commandLogs.map((line, idx) => (
-                      <div key={idx}>{line}</div>
-                    ))}
+                    <strong style={{ fontSize: "18px", fontWeight: 700 }}>Configuración y actividad</strong>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
-                    <span style={{ fontSize: "13px" }}>Privacidad del perfil</span>
+                  <div style={{ padding: "0 14px 10px" }}>
+                    <input
+                      type="text"
+                      value={settingsSearch}
+                      onChange={(e) => setSettingsSearch(e.target.value)}
+                      placeholder="Q Buscar"
+                      style={{
+                        width: "100%",
+                        padding: "9px 14px",
+                        borderRadius: "999px",
+                        border: "none",
+                        backgroundColor: "#262629",
+                        color: "#F5F5F5",
+                        fontSize: "14px",
+                        boxSizing: "border-box",
+                      }}
+                    />
+                  </div>
+
+                  {matchesSettingsFilter("Cuenta de Meta", "Contraseña, seguridad, datos personales") && (
+                    <SettingsSectionBlock header="Tu cuenta">
+                      <SettingsRow
+                        icon="∞"
+                        title="Cuenta de Meta"
+                        subtitle="Contraseña, seguridad, datos personales, experiencias multiperfil, preferencias de anuncios"
+                        onClick={() => setActiveSubModal("meta_account")}
+                      />
+                    </SettingsSectionBlock>
+                  )}
+
+                  <SettingsSectionBlock header="Cómo usas Instagram">
+                    {matchesSettingsFilter("Guardado") && (
+                      <SettingsRow
+                        icon="🔖"
+                        title="Guardado"
+                        onClick={() => {
+                          setProfileGridTab("saved");
+                          setNavTab("profile");
+                        }}
+                      />
+                    )}
+                    {matchesSettingsFilter("Archivo", "Recuerdos e historias") && (
+                      <SettingsRow
+                        icon="↺"
+                        title="Archivo"
+                        onClick={() => setMemoriesModalOpen(true)}
+                      />
+                    )}
+                    {matchesSettingsFilter("Tu actividad") && (
+                      <SettingsRow
+                        icon="📈"
+                        title="Tu actividad"
+                        onClick={() => setActiveSubModal("activity")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Notificaciones", "Sonidos y alertas") && (
+                      <SettingsRow
+                        icon="🔔"
+                        title="Notificaciones"
+                        valueText={muteNotifications ? "Silencio" : soundTone}
+                        onClick={() => setActiveSubModal("notifications_sound")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Administración del tiempo") && (
+                      <SettingsRow
+                        icon="🕒"
+                        title="Administración del tiempo"
+                        onClick={() => setInfoMsg("Recordatorio diario de sesión activo.")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Instagram para iPad") && (
+                      <SettingsRow
+                        icon="📱"
+                        title="Instagram para iPad"
+                        onClick={() => setInfoMsg("Diseño adaptable habilitado.")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Quién puede ver tu contenido">
+                    {matchesSettingsFilter("Privacidad del perfil", privateAccount ? "Privada" : "Pública") && (
+                      <SettingsRow
+                        icon="🔒"
+                        title="Privacidad del perfil"
+                        valueText={privateAccount ? "Privada" : "Pública"}
+                        onClick={() => handleTogglePrivacy()}
+                      />
+                    )}
+                    {matchesSettingsFilter("Mejores amigos") && (
+                      <SettingsRow
+                        icon="✳"
+                        title="Mejores amigos"
+                        valueText={String(closeFriends.length)}
+                        onClick={() => setActiveSubModal("close_friends")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Publicaciones cruzadas") && (
+                      <SettingsRow
+                        icon="⊞"
+                        title="Publicaciones cruzadas"
+                        onClick={() => setInfoMsg("Publicaciones cruzadas sincronizadas.")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Bloqueados") && (
+                      <SettingsRow
+                        icon="⊘"
+                        title="Bloqueados"
+                        valueText={String(blockedUsers.length)}
+                        onClick={() => setActiveSubModal("blocked")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Historia, video en vivo y ubicación") && (
+                      <SettingsRow
+                        icon="◌"
+                        title="Historia, video en vivo y ubicación"
+                        onClick={() => setStoryComposerOpen(true)}
+                      />
+                    )}
+                    {matchesSettingsFilter("Actividad en el feed Amigos") && (
+                      <SettingsRow
+                        icon="👥"
+                        title='Actividad en el feed "Amigos"'
+                        onClick={() => setInfoMsg("Actividad social visible para tus seguidos.")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Cómo los demás pueden interactuar contigo">
+                    {matchesSettingsFilter("Mensajes y respuestas a historias") && (
+                      <SettingsRow
+                        icon="✈"
+                        title="Mensajes y respuestas a historias"
+                        onClick={() => setNavTab("messages")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Etiquetas y menciones") && (
+                      <SettingsRow
+                        icon="@"
+                        title="Etiquetas y menciones"
+                        onClick={() => setInfoMsg("Todos pueden mencionarte en publicaciones.")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Comentarios") && (
+                      <SettingsRow
+                        icon="💬"
+                        title="Comentarios"
+                        onClick={() => setInfoMsg("Comentarios habilitados en tus publicaciones.")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Contenido compartido") && (
+                      <SettingsRow
+                        icon="⇄"
+                        title="Contenido compartido"
+                        onClick={() => setInfoMsg("Reposts habilitados.")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Restringidas") && (
+                      <SettingsRow
+                        icon="⊗"
+                        title="Restringidas"
+                        valueText={String(restrictedUsers.length)}
+                        onClick={() => setActiveSubModal("restricted")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Limitar interacciones") && (
+                      <SettingsRow
+                        icon="!"
+                        title="Limitar interacciones"
+                        valueText={limitInteractions ? "Activar" : "Desactivar"}
+                        onClick={() => {
+                          setLimitInteractions(!limitInteractions);
+                          setInfoMsg(!limitInteractions ? "Interacciones limitadas activadas." : "Interacciones limitadas desactivadas.");
+                        }}
+                      />
+                    )}
+                    {matchesSettingsFilter("Palabras ocultas") && (
+                      <SettingsRow
+                        icon="Aa"
+                        title="Palabras ocultas"
+                        onClick={() => {
+                          const nextWord = hiddenWords ? "" : "spam";
+                          setHiddenWords(nextWord);
+                          setInfoMsg(nextWord ? "Filtro de palabras ocultas activo." : "Filtro de palabras ocultas vacío.");
+                        }}
+                      />
+                    )}
+                    {matchesSettingsFilter("Seguir e invitar a amigos") && (
+                      <SettingsRow
+                        icon="+👤"
+                        title="Seguir e invitar a amigos"
+                        onClick={() => setNavTab("search")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Qué ves">
+                    {matchesSettingsFilter("Favoritos") && (
+                      <SettingsRow
+                        icon="☆"
+                        title="Favoritos"
+                        valueText={String(favoriteUsers.length)}
+                        onClick={() => setActiveSubModal("favorites")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Silenciados") && (
+                      <SettingsRow
+                        icon="🔕"
+                        title="Silenciados"
+                        valueText={String(mutedUsers.length)}
+                        onClick={() => setActiveSubModal("muted")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Preferencias de contenido") && (
+                      <SettingsRow
+                        icon="⊡"
+                        title="Preferencias de contenido"
+                        onClick={() => setActiveSubModal("commands_console")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Me gusta y veces que se compartió") && (
+                      <SettingsRow
+                        icon="♡"
+                        title="Me gusta y veces que se compartió"
+                        onClick={() => setActiveSubModal("activity")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Tu app y contenido multimedia">
+                    {matchesSettingsFilter("Permisos del dispositivo") && (
+                      <SettingsRow
+                        icon="📱"
+                        title="Permisos del dispositivo"
+                        onClick={() => setActiveSubModal("notifications_sound")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Archivo y descarga") && (
+                      <SettingsRow
+                        icon="⬇"
+                        title="Archivo y descarga"
+                        onClick={() => setMemoriesModalOpen(true)}
+                      />
+                    )}
+                    {matchesSettingsFilter("Accesibilidad") && (
+                      <SettingsRow
+                        icon="♿"
+                        title="Accesibilidad"
+                        onClick={() => setDarkMode(!darkMode)}
+                      />
+                    )}
+                    {matchesSettingsFilter("Idioma y traducciones") && (
+                      <SettingsRow
+                        icon="🌐"
+                        title="Idioma y traducciones"
+                        valueText={appLanguage}
+                        onClick={() => setAppLanguage(appLanguage === "Español" ? "Español (CL)" : "Español")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Calidad del contenido multimedia") && (
+                      <SettingsRow
+                        icon="📶"
+                        title="Calidad del contenido multimedia"
+                        valueText={mediaQuality}
+                        onClick={() => setMediaQuality(mediaQuality === "Alta" ? "Ahorro" : "Alta")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Permisos de apps y sitios web") && (
+                      <SettingsRow
+                        icon="🔗"
+                        title="Permisos de apps y sitios web"
+                        onClick={() => setActiveSubModal("meta_account")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Centro para familias">
+                    {matchesSettingsFilter("Supervisión de cuentas de adolescente") && (
+                      <SettingsRow
+                        icon="👨‍👩‍👧"
+                        title="Supervisión de cuentas de adolescente"
+                        onClick={() => setActiveSubModal("info_panel")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Tus estadísticas y herramientas">
+                    {matchesSettingsFilter("Tipo de perfil y herramientas") && (
+                      <SettingsRow
+                        icon="📊"
+                        title="Tipo de perfil y herramientas"
+                        valueText={accountType}
+                        onClick={() => setActiveSubModal("commands_console")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Suscripciones">
+                    {matchesSettingsFilter("Instagram Plus") && (
+                      <SettingsRow
+                        icon="✦"
+                        title="Instagram Plus"
+                        valueText={igPlusActive ? "Activa" : "Sin suscripción"}
+                        onClick={() => setIgPlusActive(!igPlusActive)}
+                      />
+                    )}
+                    {matchesSettingsFilter("Meta Verified") && (
+                      <SettingsRow
+                        icon="✓"
+                        title="Meta Verified"
+                        valueText={metaVerifiedActive ? "Verificada" : "Sin suscripción"}
+                        onClick={() => setMetaVerifiedActive(!metaVerifiedActive)}
+                      />
+                    )}
+                    {matchesSettingsFilter("Todas las suscripciones") && (
+                      <SettingsRow
+                        icon="↻"
+                        title="Todas las suscripciones"
+                        onClick={() => setActiveSubModal("info_panel")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Tus pedidos y recaudaciones de fondos">
+                    {matchesSettingsFilter("Pedidos y pagos") && (
+                      <SettingsRow
+                        icon="🧾"
+                        title="Pedidos y pagos"
+                        onClick={() => setActiveSubModal("info_panel")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="Más información y asistencia">
+                    {matchesSettingsFilter("Ayuda") && (
+                      <SettingsRow
+                        icon="🛟"
+                        title="Ayuda"
+                        onClick={() => setActiveSubModal("ai_assistant")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Asistente de ayuda de Meta AI") && (
+                      <SettingsRow
+                        icon="✺"
+                        title="Asistente de ayuda de Meta AI"
+                        onClick={() => setActiveSubModal("ai_assistant")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Centro de privacidad") && (
+                      <SettingsRow
+                        icon="🛡"
+                        title="Centro de privacidad"
+                        onClick={() => setActiveSubModal("info_panel")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Estado del perfil") && (
+                      <SettingsRow
+                        icon="👤"
+                        title="Estado del perfil"
+                        valueText={`${warningStars}/5 ★`}
+                        onClick={() => setActiveSubModal("commands_console")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Notas de la comunidad") && (
+                      <SettingsRow
+                        icon="💬"
+                        title="Notas de la comunidad"
+                        onClick={() => setActiveSubModal("info_panel")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Información") && (
+                      <SettingsRow
+                        icon="ⓘ"
+                        title="Información"
+                        onClick={() => setActiveSubModal("info_panel")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <SettingsSectionBlock header="También de Meta">
+                    {matchesSettingsFilter("Meta AI", "Obtén respuestas y consejos, y genera imágenes") && (
+                      <SettingsRow
+                        icon="✺"
+                        title="Meta AI"
+                        subtitle="Obtén respuestas y consejos, y genera imágenes"
+                        onClick={() => setActiveSubModal("ai_assistant")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Threads", "Comparte ideas y únete a conversaciones") && (
+                      <SettingsRow
+                        icon="@"
+                        title="Threads"
+                        subtitle="Comparte ideas y únete a conversaciones"
+                        onClick={() => setNavTab("feed")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Edits", "Crea videos con herramientas de edición eficaces") && (
+                      <SettingsRow
+                        icon="🎬"
+                        title="Edits"
+                        subtitle="Crea videos con herramientas de edición eficaces"
+                        onClick={() => setNavTab("create")}
+                      />
+                    )}
+                    {matchesSettingsFilter("Más de Meta") && (
+                      <SettingsRow
+                        icon="∞"
+                        title="Más de Meta"
+                        onClick={() => setActiveSubModal("info_panel")}
+                      />
+                    )}
+                  </SettingsSectionBlock>
+
+                  <div style={{ padding: "14px", display: "grid", gap: "14px" }}>
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#A1A1AA" }}>Inicio de sesión</div>
                     <button
                       type="button"
-                      onClick={() => handleTogglePrivacy()}
-                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
+                      onClick={() => {
+                        setCurrentUser(null);
+                        setScreen("auth");
+                      }}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: "#3B82F6",
+                        fontWeight: 600,
+                        fontSize: "14px",
+                        textAlign: "left",
+                        padding: 0,
+                        cursor: "pointer",
+                      }}
                     >
-                      {privateAccount ? "Privada" : "Pública"}
+                      Agregar perfil
                     </button>
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
-                    <span style={{ fontSize: "13px" }}>Filtro anti-IA en capturas</span>
                     <button
                       type="button"
-                      onClick={() => setAiFilterEnabled(!aiFilterEnabled)}
-                      style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: theme.accentPurple, color: "#FFFFFF", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}
+                      onClick={() => {
+                        stopLocalMediaTracks();
+                        setCurrentUser(null);
+                        setScreen("auth");
+                      }}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: "#EF4444",
+                        fontWeight: 600,
+                        fontSize: "14px",
+                        textAlign: "left",
+                        padding: 0,
+                        cursor: "pointer",
+                      }}
                     >
-                      {aiFilterEnabled ? "ON" : "OFF"}
+                      Cerrar sesión
                     </button>
                   </div>
-
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: theme.elevated }}>
-                    <div>
-                      <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/5)</div>
-                      <GoldStarRow count={warningStars} max={5} size={15} />
-                    </div>
-                    <div style={{ display: "flex", gap: "6px" }}>
-                      <button
-                        type="button"
-                        onClick={() => setStarsForHandle(activeHandle, warningStars - 1)}
-                        style={{ padding: "6px 10px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.card, color: theme.text, fontWeight: 800, fontSize: "11px", cursor: "pointer" }}
-                      >
-                        -1 ★
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStarsForHandle(activeHandle, warningStars + 1)}
-                        style={{ padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: "#F59E0B", color: "#111827", fontWeight: 800, fontSize: "11px", cursor: "pointer" }}
-                      >
-                        +1 ★
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrentUser(null);
-                      setScreen("auth");
-                    }}
-                    style={{
-                      marginTop: "6px",
-                      padding: "10px",
-                      borderRadius: "10px",
-                      border: "none",
-                      backgroundColor: "#DC2626",
-                      color: "#FFFFFF",
-                      fontWeight: 800,
-                      fontSize: "12px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Cerrar sesión
-                  </button>
                 </div>
               )}
             </div>
@@ -4533,6 +6118,7 @@ export default function VicetagramPage() {
                   onClick={() => {
                     setInspectedUser(null);
                     setActiveChatHandle(null);
+                    setActiveSubModal(null);
                     setNavTab(item.id);
                   }}
                   style={{
