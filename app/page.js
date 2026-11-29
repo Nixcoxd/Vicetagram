@@ -5348,11 +5348,45 @@ export default function VicetagramPage() {
                       <div ref={messagesEndRef} />
                     </div>
 
+                    {chatPeerTyping && (
+                      <div style={{ color: theme.muted, fontSize: "11px", padding: "0 4px" }}>
+                        @{activeChatHandle} está escribiendo…
+                      </div>
+                    )}
                     <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <input ref={chatPhotoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) sendChatMediaFile(file, "image");
+                          e.target.value = "";
+                        }}
+                      />
+                      <button type="button" disabled={chatMediaBusy || sendingMsg}
+                        onClick={() => chatPhotoInputRef.current?.click()}
+                        title="Enviar foto"
+                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "20px", cursor: "pointer" }}>＋</button>
+                      <button type="button" disabled={chatMediaBusy || sendingMsg}
+                        onClick={() => isRecordingVoice ? stopVoiceRecording(false) : startVoiceRecording()}
+                        title={isRecordingVoice ? "Detener y enviar nota de voz" : "Grabar nota de voz"}
+                        style={{ border: "none", background: "transparent", color: isRecordingVoice ? "#EF4444" : theme.text, fontSize: "18px", cursor: "pointer" }}>
+                        {isRecordingVoice ? "■" : "🎙"}
+                      </button>
+                      {isRecordingVoice && (
+                        <button type="button" onClick={() => stopVoiceRecording(true)}
+                          title="Cancelar grabación" style={{ border: "none", background: "transparent", color: "#EF4444", cursor: "pointer" }}>✕</button>
+                      )}
                       <input
                         type="text"
                         value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setChatInput(value);
+                          if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+                          updateChatTyping(Boolean(value.trim()));
+                          if (value.trim()) {
+                            typingTimerRef.current = setTimeout(() => updateChatTyping(false), 3500);
+                          }
+                        }}
                         placeholder={`Mensaje para @${activeChatHandle}...`}
                         style={{
                           flex: 1,
