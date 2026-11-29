@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 
 const SUPABASE_URL = "https://tmqnjnkgefzgrmlxkplg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_sto_ysq5vDcZTQ9AP9tt7Q_UQd6Yu0C";
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 async function sbFetch(path, options = {}) {
   const url = `${SUPABASE_URL}${path}`;
@@ -72,7 +73,15 @@ function writeLocalJson(key, value) {
   } catch {}
 }
 
-function AvatarImage({ src, label, size = 48, ring = false }) {
+function formatTimeRemaining(expiresAt) {
+  const diff = expiresAt - Date.now();
+  if (diff <= 0) return "Expirada (en Recuerdos)";
+  const hrs = Math.floor(diff / (1000 * 60 * 60));
+  const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+  return `${hrs}h ${mins}m restantes`;
+}
+
+function AvatarImage({ src, label, size = 48, ring = false, greenRing = false }) {
   const [failed, setFailed] = useState(false);
   const initials = (label || "VC").slice(0, 2).toUpperCase();
 
@@ -110,16 +119,18 @@ function AvatarImage({ src, label, size = 48, ring = false }) {
     </div>
   );
 
-  if (!ring) return inner;
+  if (!ring && !greenRing) return inner;
 
   return (
     <div
       style={{
-        width: `${size + 4}px`,
-        height: `${size + 4}px`,
+        width: `${size + 5}px`,
+        height: `${size + 5}px`,
         borderRadius: "999px",
-        padding: "2px",
-        background: "linear-gradient(135deg, #F59E0B, #EC4899, #8B5CF6)",
+        padding: "2.5px",
+        background: greenRing
+          ? "linear-gradient(135deg, #10B981, #34D399)"
+          : "linear-gradient(135deg, #F59E0B, #EC4899, #8B5CF6)",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
@@ -208,16 +219,34 @@ export default function VicetagramPage() {
   const [inspectedUser, setInspectedUser] = useState(null);
   const [inspectedTab, setInspectedTab] = useState("posts");
 
+  // Visores interactivos en pantalla completa
+  const [viewedPost, setViewedPost] = useState(null);
+  const [enlargedAvatar, setEnlargedAvatar] = useState(null); // { url, label, handle }
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [memoriesModalOpen, setMemoriesModalOpen] = useState(false);
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false);
+  const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
+
+  // Historias reales con expiración de 24 horas + Recuerdos + Destacadas
+  const [allStories, setAllStories] = useState([]); // { id, player_id, text, image_url, close_friends, created_at, expires_at, viewers }
+  const [highlights, setHighlights] = useState([]); // { id, title, cover_url, story_id }
+  const [storyTextDraft, setStoryTextDraft] = useState("");
+  const [storyImageFile, setStoryImageFile] = useState(null);
+  const [storyCloseFriendsOnly, setStoryCloseFriendsOnly] = useState(false);
+  const [storyViewer, setStoryViewer] = useState(null);
+  const [storyReply, setStoryReply] = useState("");
+
+  // Notificaciones y Mejores Amigos
+  const [notifications, setNotifications] = useState([]);
+  const [closeFriends, setCloseFriends] = useState([]);
+
   // Mensajería real por usuario
   const [activeChatHandle, setActiveChatHandle] = useState(null);
   const [chatThreads, setChatThreads] = useState({});
   const [chatInput, setChatInput] = useState("");
   const [newPeerHandle, setNewPeerHandle] = useState("");
   const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
-
-  // Historias activas
-  const [storyViewer, setStoryViewer] = useState(null);
-  const [storyReply, setStoryReply] = useState("");
 
   // Datos del perfil activo
   const [playerId, setPlayerId] = useState("");
@@ -304,6 +333,23 @@ export default function VicetagramPage() {
 
   const activeHandle = currentUser?.player_id || playerId || "usuario";
   const activeDisplayName = displayName || activeHandle;
+
+  function pushNotification(title, detail, actionType = "info", target = "") {
+    const newNotif = {
+      id: Date.now() + Math.random(),
+      title,
+      detail,
+      actionType,
+      target,
+      read: false,
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+    setNotifications((prev) => {
+      const updated = [newNotif, ...prev].slice(0, 40);
+      writeLocalJson(`vicetagram_notifs_${activeHandle}`, updated);
+      return updated;
+    });
+  }
 
   function mergeProfileCache(handle, dataObj) {
     const cache = readLocalJson("vicetagram_profiles_map", {});
@@ -397,6 +443,10 @@ export default function VicetagramPage() {
     setAccountType(nextType);
     setPrivateAccount(nextPrivate);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
+    setAllStories(readLocalJson("vicetagram_stories_global", []));
+    setHighlights(readLocalJson(`vicetagram_highlights_${handle}`, []));
+    setNotifications(readLocalJson(`vicetagram_notifs_${handle}`, []));
+    setCloseFriends(readLocalJson(`vicetagram_closefriends_${handle}`, []));
 
     if (banned) {
       setScreen("banned");
@@ -410,6 +460,106 @@ export default function VicetagramPage() {
       refreshAllData();
     }
   }, [screen]);
+
+  // Historias activas (< 24h) vs expiradas (en Recuerdos)
+  const nowTs = Date.now();
+  const activeStoriesList = allStories.filter((s) => s.expires_at > nowTs);
+  const myActiveStories = activeStoriesList.filter((s) => s.player_id === activeHandle);
+  const myMemoryStories = allStories.filter((s) => s.player_id === activeHandle);
+
+  async function handlePublishStory(e) {
+    e.preventDefault();
+    if (isBanned) return;
+    setErrorMsg("");
+
+    if (!storyTextDraft.trim() && !storyImageFile) {
+      setErrorMsg("Agrega una foto o escribe un texto para tu historia de 24 horas.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      let uploadedStoryUrl = "";
+      if (storyImageFile) {
+        const safeName = `stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+          method: "POST",
+          isUpload: true,
+          body: storyImageFile,
+        });
+        uploadedStoryUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+      }
+
+      const createdAt = Date.now();
+      const newStory = {
+        id: createdAt,
+        player_id: activeHandle,
+        display_name: activeDisplayName,
+        avatar_url: avatarUrl,
+        text: storyTextDraft.trim(),
+        image_url: uploadedStoryUrl,
+        close_friends: storyCloseFriendsOnly,
+        created_at: createdAt,
+        expires_at: createdAt + TWENTY_FOUR_HOURS_MS,
+        viewers: [],
+      };
+
+      const nextStories = [newStory, ...allStories];
+      setAllStories(nextStories);
+      writeLocalJson("vicetagram_stories_global", nextStories);
+
+      setStoryTextDraft("");
+      setStoryImageFile(null);
+      setStoryCloseFriendsOnly(false);
+      setStoryComposerOpen(false);
+      setInfoMsg("Historia publicada por 24 horas. Luego quedará guardada en tus Recuerdos.");
+      pushNotification(
+        "Historia activa (24h)",
+        "Tu historia está en línea y pasará automáticamente a Recuerdos al expirar.",
+        "story",
+        activeHandle
+      );
+    } catch (err) {
+      setErrorMsg(`No se pudo subir la historia: ${err?.message || "Error"}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handlePinHighlight(storyObj) {
+    const title = (storyObj.text || "Destacada").slice(0, 14);
+    const exists = highlights.some((h) => h.story_id === storyObj.id);
+    if (exists) {
+      setInfoMsg("Esta historia ya está en tus Destacadas.");
+      return;
+    }
+    const nextHighlights = [
+      {
+        id: Date.now(),
+        story_id: storyObj.id,
+        title,
+        cover_url: storyObj.image_url || avatarUrl,
+      },
+      ...highlights,
+    ];
+    setHighlights(nextHighlights);
+    writeLocalJson(`vicetagram_highlights_${activeHandle}`, nextHighlights);
+    setInfoMsg(`Agregada a Destacadas: "${title}"`);
+  }
+
+  function toggleCloseFriend(targetHandle) {
+    const isCf = closeFriends.includes(targetHandle);
+    const nextCf = isCf
+      ? closeFriends.filter((h) => h !== targetHandle)
+      : [...closeFriends, targetHandle];
+    setCloseFriends(nextCf);
+    writeLocalJson(`vicetagram_closefriends_${activeHandle}`, nextCf);
+    setInfoMsg(
+      isCf
+        ? `@${targetHandle} quitado de Mejores Amigos.`
+        : `@${targetHandle} agregado a Mejores Amigos ⭐.`
+    );
+  }
 
   async function handleTogglePrivacy(nextPrivateValue) {
     const valueToSet = typeof nextPrivateValue === "boolean" ? nextPrivateValue : !privateAccount;
@@ -431,9 +581,23 @@ export default function VicetagramPage() {
       ...chatThreads,
       [targetHandle]: [
         ...(chatThreads[targetHandle] || []),
-        { id: Date.now() + Math.random(), fromMe, text: text.trim() },
+        {
+          id: Date.now() + Math.random(),
+          fromMe,
+          text: text.trim(),
+          liked: false,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
       ],
     };
+    setChatThreads(nextThreads);
+    writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
+  }
+
+  function toggleMessageLike(targetHandle, msgId) {
+    const list = chatThreads[targetHandle] || [];
+    const nextList = list.map((m) => (m.id === msgId ? { ...m, liked: !m.liked } : m));
+    const nextThreads = { ...chatThreads, [targetHandle]: nextList };
     setChatThreads(nextThreads);
     writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
   }
@@ -446,6 +610,13 @@ export default function VicetagramPage() {
 
     if (!chatThreads[targetHandle] || chatThreads[targetHandle].length === 0) {
       appendDirectMessage(targetHandle, `¡Hola @${targetHandle}! Ya te agregué en Vicetagram.`, true);
+      appendDirectMessage(targetHandle, `¡Hola @${activeHandle}! Gracias por agregarme 👋`, false);
+      pushNotification(
+        `Nuevo mensaje de @${targetHandle}`,
+        `¡Hola @${activeHandle}! Gracias por agregarme 👋`,
+        "chat",
+        targetHandle
+      );
     }
 
     if (alreadyFollowing) {
@@ -461,7 +632,13 @@ export default function VicetagramPage() {
     };
 
     setFriendRequests((prev) => [newRel, ...prev]);
-    setInfoMsg(`Agregaste a @${targetHandle}. Se habilitó su chat en Mensajes.`);
+    setInfoMsg(`Agregaste a @${targetHandle}. Tienes una notificación de mensaje.`);
+    pushNotification(
+      `Conexión con @${targetHandle}`,
+      `Ahora se siguen y pueden chatear en Mensajes.`,
+      "chat",
+      targetHandle
+    );
 
     try {
       await sbFetch("/rest/v1/friend_requests", {
@@ -871,7 +1048,7 @@ export default function VicetagramPage() {
         setScreen("app");
         setNavTab("profile");
         await refreshAllData();
-        setInfoMsg(`Perfil creado para @${cleanProfile.player_id} (vacío y listo para editar).`);
+        setInfoMsg(`Perfil creado para @${cleanProfile.player_id}.`);
       }
     } finally {
       setLoading(false);
@@ -924,7 +1101,8 @@ export default function VicetagramPage() {
       });
       const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
       setAvatarUrl(publicUrl);
-      setInfoMsg("Foto de perfil subida.");
+      mergeProfileCache(activeHandle, { avatar_url: publicUrl });
+      setInfoMsg("Foto de perfil subida y lista para ampliar.");
     } catch (err) {
       setErrorMsg(`No se pudo subir la foto de perfil: ${err?.message || "Error"}`);
     } finally {
@@ -1003,13 +1181,25 @@ export default function VicetagramPage() {
       setCaption("");
       setSelectedFile(null);
       setAiFilterApplied(false);
-      setInfoMsg("Captura publicada.");
+      setInfoMsg("Captura publicada. Toca la foto en tu perfil para abrirla.");
       setNavTab("profile");
     } catch (err) {
       setErrorMsg(`Error al subir captura: ${err?.message || "TypeError: Failed to fetch"}`);
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleDeletePost(postObj) {
+    const pid = postObj.id;
+    setPosts((prev) => prev.filter((p) => p.id !== pid));
+    setViewedPost(null);
+    setInfoMsg("Publicación eliminada.");
+    try {
+      await sbFetch(`/rest/v1/posts?id=eq.${encodeURIComponent(pid)}`, {
+        method: "DELETE",
+      });
+    } catch {}
   }
 
   function handleSendChatMessage(e) {
@@ -1025,7 +1215,16 @@ export default function VicetagramPage() {
     setActiveChatHandle(target);
     setNewPeerHandle("");
     setChatInput("");
+
+    // Notificación simulada de respuesta en vivo para probar alertas
+    setTimeout(() => {
+      const replyText = `Recibido 👍 (${text.slice(0, 24)})`;
+      appendDirectMessage(target, replyText, false);
+      pushNotification(`Nuevo mensaje de @${target}`, replyText, "chat", target);
+    }, 900);
   }
+
+  const unreadNotifCount = notifications.filter((n) => !n.read).length;
 
   const myPosts = posts.filter((p) => p.player_id === activeHandle);
   const myFollowersList = friendRequests
@@ -1063,6 +1262,9 @@ export default function VicetagramPage() {
   const isFollowingInspected = inspectedUser
     ? myFollowingList.includes(inspectedUser.player_id)
     : false;
+  const inspectedActiveStory = inspectedUser
+    ? activeStoriesList.find((s) => s.player_id === inspectedUser.player_id)
+    : null;
 
   const displayedProfilePosts =
     profileGridTab === "saved"
@@ -1097,7 +1299,7 @@ export default function VicetagramPage() {
           position: "relative",
         }}
       >
-        {/* Barra superior: Logo + Modo Oscuro/Claro + Comandos */}
+        {/* Barra superior: Logo + Notificaciones + Modo Oscuro/Claro + Comandos */}
         <div
           style={{
             padding: "10px 14px",
@@ -1107,8 +1309,52 @@ export default function VicetagramPage() {
             alignItems: "center",
           }}
         >
-          <VicetagramLogo size={26} dark={darkMode} />
+          <VicetagramLogo size={24} dark={darkMode} />
           <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+            {screen === "app" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNotificationsOpen(true);
+                  setNotifications((prev) => {
+                    const marked = prev.map((n) => ({ ...n, read: true }));
+                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
+                    return marked;
+                  });
+                }}
+                title="Notificaciones de mensajes y actividad"
+                style={{
+                  position: "relative",
+                  padding: "5px 8px",
+                  borderRadius: "999px",
+                  border: `1px solid ${theme.border}`,
+                  backgroundColor: theme.elevated,
+                  color: theme.text,
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ♥
+                {unreadNotifCount > 0 && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: "-4px",
+                      right: "-4px",
+                      backgroundColor: "#EF4444",
+                      color: "#FFFFFF",
+                      borderRadius: "999px",
+                      padding: "1px 5px",
+                      fontSize: "10px",
+                      fontWeight: 900,
+                    }}
+                  >
+                    {unreadNotifCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setDarkMode(!darkMode)}
@@ -1123,7 +1369,7 @@ export default function VicetagramPage() {
                 cursor: "pointer",
               }}
             >
-              {darkMode ? "Modo Claro" : "Modo Oscuro"}
+              {darkMode ? "Claro" : "Oscuro"}
             </button>
             {screen === "app" && (
               <button
@@ -1592,7 +1838,7 @@ export default function VicetagramPage() {
         {screen === "2fa" && (
           <form onSubmit={handleVerify2fa} style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
             <div style={{ fontSize: "13px", color: theme.text }}>
-              Ingresa el código de 6 dígitos para crear el perfil limpio de <strong>{pendingUser?.player_id}</strong>:
+              Ingresa el código de 6 dígitos para crear el perfil de <strong>{pendingUser?.player_id}</strong>:
             </div>
             <input
               type="text"
@@ -1630,13 +1876,644 @@ export default function VicetagramPage() {
           </form>
         )}
 
-        {/* Visor de Historia modal */}
+        {/* MODAL 1: Visor de Imagen / Publicación en pantalla completa */}
+        {screen === "app" && viewedPost && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 40,
+              backgroundColor: theme.surface,
+              color: theme.text,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              overflowY: "auto",
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  padding: "12px 14px",
+                  borderBottom: `1px solid ${theme.border}`,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewedPost(null)}
+                  style={{ border: "none", background: "transparent", color: theme.text, fontWeight: 800, fontSize: "15px", cursor: "pointer" }}
+                >
+                  ‹ Cerrar
+                </button>
+                <strong style={{ fontSize: "14px" }}>Publicación de @{viewedPost.player_id}</strong>
+                {viewedPost.player_id === activeHandle ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePost(viewedPost)}
+                    style={{ border: "none", background: "transparent", color: "#EF4444", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                  >
+                    Eliminar
+                  </button>
+                ) : (
+                  <span style={{ width: "44px" }} />
+                )}
+              </div>
+
+              {viewedPost.image_url && (
+                <div
+                  onDoubleClick={() => {
+                    if (!likedPostIds.includes(viewedPost.id)) {
+                      setLikedPostIds((prev) => [...prev, viewedPost.id]);
+                      setInfoMsg("Te gustó esta foto ♥");
+                    }
+                  }}
+                  style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}
+                >
+                  <img
+                    src={viewedPost.image_url}
+                    alt="Captura completa"
+                    style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
+                  />
+                </div>
+              )}
+
+              <div style={{ padding: "12px 14px", display: "grid", gap: "10px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLikedPostIds((prev) =>
+                          prev.includes(viewedPost.id)
+                            ? prev.filter((x) => x !== viewedPost.id)
+                            : [...prev, viewedPost.id]
+                        )
+                      }
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: likedPostIds.includes(viewedPost.id) ? "#EF4444" : theme.text,
+                        fontSize: "20px",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      {likedPostIds.includes(viewedPost.id) ? "♥" : "♡"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRepostedPostIds((prev) =>
+                          prev.includes(viewedPost.id)
+                            ? prev.filter((x) => x !== viewedPost.id)
+                            : [...prev, viewedPost.id]
+                        )
+                      }
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: repostedPostIds.includes(viewedPost.id) ? "#A855F7" : theme.text,
+                        fontSize: "19px",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      ⇄
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSavedPostIds((prev) =>
+                        prev.includes(viewedPost.id)
+                          ? prev.filter((x) => x !== viewedPost.id)
+                          : [...prev, viewedPost.id]
+                      )
+                    }
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      color: savedPostIds.includes(viewedPost.id) ? "#F59E0B" : theme.text,
+                      fontSize: "19px",
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
+                  >
+                    🔖
+                  </button>
+                </div>
+
+                <div style={{ fontSize: "13px" }}>
+                  <strong>@{viewedPost.player_id}</strong>{" "}
+                  <span style={{ color: theme.muted }}>{viewedPost.caption || "Sin descripción"}</span>
+                </div>
+
+                <div style={{ display: "grid", gap: "6px", borderTop: `1px solid ${theme.border}`, paddingTop: "8px" }}>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>Comentarios</div>
+                  {(postComments[viewedPost.id] || []).length === 0 ? (
+                    <div style={{ fontSize: "12px", color: theme.muted }}>Sé el primero en comentar.</div>
+                  ) : (
+                    (postComments[viewedPost.id] || []).map((c, idx) => (
+                      <div key={idx} style={{ fontSize: "12px" }}>
+                        <strong>@{c.author}:</strong> {c.text}
+                      </div>
+                    ))
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!commentDraft.trim()) return;
+                      setPostComments((prev) => ({
+                        ...prev,
+                        [viewedPost.id]: [
+                          ...(prev[viewedPost.id] || []),
+                          { author: activeHandle, text: commentDraft.trim() },
+                        ],
+                      }));
+                      if (viewedPost.player_id !== activeHandle) {
+                        pushNotification(
+                          `Comentaste a @${viewedPost.player_id}`,
+                          commentDraft.trim(),
+                          "post",
+                          viewedPost.id
+                        );
+                      }
+                      setCommentDraft("");
+                    }}
+                    style={{ display: "flex", gap: "6px", marginTop: "4px" }}
+                  >
+                    <input
+                      type="text"
+                      value={commentDraft}
+                      onChange={(e) => setCommentDraft(e.target.value)}
+                      placeholder="Agrega un comentario..."
+                      style={{
+                        flex: 1,
+                        padding: "8px 10px",
+                        borderRadius: "10px",
+                        border: `1px solid ${theme.border}`,
+                        backgroundColor: theme.inputBg,
+                        color: theme.text,
+                        fontSize: "12px",
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: theme.accentPurple,
+                        color: "#FFFFFF",
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Publicar
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL 2: Foto de perfil ampliada */}
+        {screen === "app" && enlargedAvatar && (
+          <div
+            onClick={() => setEnlargedAvatar(null)}
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 42,
+              backgroundColor: "rgba(0,0,0,0.92)",
+              color: "#FFFFFF",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              padding: "16px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong>@{enlargedAvatar.handle}</strong>
+              <button
+                type="button"
+                onClick={() => setEnlargedAvatar(null)}
+                style={{ border: "none", background: "transparent", color: "#FFFFFF", fontSize: "20px", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ display: "grid", justifyItems: "center", gap: "12px" }}>
+              <AvatarImage src={enlargedAvatar.url} label={enlargedAvatar.label} size={240} ring={true} />
+              <div style={{ fontSize: "14px", fontWeight: 700 }}>{enlargedAvatar.label}</div>
+            </div>
+            <div style={{ textAlign: "center", fontSize: "12px", color: "#A1A1AA" }}>
+              Toca en cualquier lugar para cerrar
+            </div>
+          </div>
+        )}
+
+        {/* MODAL 3: Subir Historia de 24 horas */}
+        {screen === "app" && storyComposerOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 38,
+              backgroundColor: theme.surface,
+              color: theme.text,
+              padding: "16px",
+              display: "grid",
+              alignContent: "start",
+              gap: "12px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong>Nueva Historia (24 horas en línea)</strong>
+              <button
+                type="button"
+                onClick={() => setStoryComposerOpen(false)}
+                style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ fontSize: "12px", color: theme.muted }}>
+              Tu historia estará visible durante 24 horas y después se guardará automáticamente en tus Recuerdos.
+            </div>
+            <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
+                style={{ fontSize: "12px", color: theme.text }}
+              />
+              <input
+                type="text"
+                value={storyTextDraft}
+                onChange={(e) => setStoryTextDraft(e.target.value)}
+                placeholder="Texto o estado de tu historia..."
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  border: `1px solid ${theme.border}`,
+                  backgroundColor: theme.inputBg,
+                  color: theme.text,
+                  fontSize: "13px",
+                }}
+              />
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                <input
+                  type="checkbox"
+                  checked={storyCloseFriendsOnly}
+                  onChange={(e) => setStoryCloseFriendsOnly(e.target.checked)}
+                />
+                Solo Mejores Amigos (aro verde)
+              </label>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  padding: "11px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "linear-gradient(90deg, #581C87 0%, #DB2777 100%)",
+                  color: "#FFFFFF",
+                  fontWeight: 800,
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                {loading ? "Publicando..." : "Subir historia por 24h"}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* MODAL 4: Recuerdos / Archivo de Historias */}
+        {screen === "app" && memoriesModalOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 38,
+              backgroundColor: theme.surface,
+              color: theme.text,
+              padding: "16px",
+              display: "grid",
+              alignContent: "start",
+              gap: "12px",
+              overflowY: "auto",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong>Recuerdos y Archivo de Historias</strong>
+              <button
+                type="button"
+                onClick={() => setMemoriesModalOpen(false)}
+                style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ fontSize: "12px", color: theme.muted }}>
+              Todas tus historias quedan aquí. Las activas duran 24 horas en línea y puedes fijar cualquiera como Destacada.
+            </div>
+            {myMemoryStories.length === 0 ? (
+              <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
+                Aún no tienes historias en tus Recuerdos.
+              </div>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                {myMemoryStories.map((st) => {
+                  const isActive = st.expires_at > Date.now();
+                  return (
+                    <div
+                      key={st.id}
+                      style={{
+                        borderRadius: "12px",
+                        border: `1px solid ${theme.border}`,
+                        backgroundColor: theme.card,
+                        padding: "8px",
+                        display: "grid",
+                        gap: "6px",
+                      }}
+                    >
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: isActive ? "#10B981" : theme.muted }}>
+                        {isActive ? `En línea · ${formatTimeRemaining(st.expires_at)}` : "En Recuerdos (24h cumplidas)"}
+                      </div>
+                      {st.image_url ? (
+                        <img
+                          src={st.image_url}
+                          alt="Recuerdo"
+                          onClick={() => setStoryViewer(st)}
+                          style={{ width: "100%", height: "120px", objectFit: "cover", borderRadius: "8px", cursor: "pointer" }}
+                        />
+                      ) : (
+                        <div
+                          onClick={() => setStoryViewer(st)}
+                          style={{
+                            height: "120px",
+                            borderRadius: "8px",
+                            background: "linear-gradient(135deg, #4A235A, #EC4899)",
+                            color: "#FFFFFF",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            padding: "8px",
+                            textAlign: "center",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {st.text || "Historia"}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handlePinHighlight(st)}
+                        style={{
+                          padding: "5px 8px",
+                          borderRadius: "8px",
+                          border: "none",
+                          backgroundColor: theme.elevated,
+                          color: theme.text,
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        + Destacar en perfil
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* MODAL 5: Centro de Notificaciones */}
+        {screen === "app" && notificationsOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 38,
+              backgroundColor: theme.surface,
+              color: theme.text,
+              padding: "16px",
+              display: "grid",
+              alignContent: "start",
+              gap: "12px",
+              overflowY: "auto",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong>Notificaciones</strong>
+              <button
+                type="button"
+                onClick={() => setNotificationsOpen(false)}
+                style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+            {notifications.length === 0 ? (
+              <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
+                No tienes notificaciones todavía. Aquí aparecerán tus nuevos mensajes y actividad.
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: "8px" }}>
+                {notifications.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      if (n.actionType === "chat" && n.target) {
+                        setActiveChatHandle(n.target);
+                        setNavTab("home");
+                      }
+                    }}
+                    style={{
+                      padding: "10px",
+                      borderRadius: "12px",
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.card,
+                      color: theme.text,
+                      textAlign: "left",
+                      cursor: "pointer",
+                      display: "grid",
+                      gap: "2px",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+                      <strong>{n.title}</strong>
+                      <span style={{ color: theme.muted }}>{n.time}</span>
+                    </div>
+                    <div style={{ fontSize: "12px", color: theme.muted }}>{n.detail}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* MODAL 6: Nota rápida al tocar burbuja de nota */}
+        {screen === "app" && quickNoteModalOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 38,
+              backgroundColor: "rgba(0,0,0,0.8)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+            }}
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                mergeProfileCache(activeHandle, { note_bubble: noteBubble });
+                setQuickNoteModalOpen(false);
+                setInfoMsg("Nota actualizada en tu perfil.");
+              }}
+              style={{
+                width: "100%",
+                backgroundColor: theme.card,
+                border: `1px solid ${theme.border}`,
+                borderRadius: "16px",
+                padding: "16px",
+                display: "grid",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <strong>Comparte una nota (24h)</strong>
+                <button
+                  type="button"
+                  onClick={() => setQuickNoteModalOpen(false)}
+                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "16px", cursor: "pointer" }}
+                >
+                  ✕
+                </button>
+              </div>
+              <input
+                type="text"
+                maxLength={60}
+                value={noteBubble}
+                onChange={(e) => setNoteBubble(e.target.value)}
+                placeholder="¿Qué estás haciendo o escuchando?"
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  border: `1px solid ${theme.border}`,
+                  backgroundColor: theme.inputBg,
+                  color: theme.text,
+                  fontSize: "13px",
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  padding: "10px",
+                  borderRadius: "10px",
+                  border: "none",
+                  backgroundColor: theme.accentPurple,
+                  color: "#FFFFFF",
+                  fontWeight: 700,
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                Compartir nota
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* MODAL 7: Compartir tarjeta de perfil */}
+        {screen === "app" && shareModalOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 38,
+              backgroundColor: "rgba(0,0,0,0.85)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                backgroundColor: theme.card,
+                border: `1px solid ${theme.border}`,
+                borderRadius: "18px",
+                padding: "18px",
+                display: "grid",
+                gap: "12px",
+                textAlign: "center",
+                justifyItems: "center",
+              }}
+            >
+              <AvatarImage src={avatarUrl} label={activeDisplayName} size={74} ring={true} />
+              <div style={{ fontWeight: 900, fontSize: "16px" }}>@{activeHandle}</div>
+              <div style={{ fontSize: "12px", color: theme.muted }}>
+                {privateAccount ? "🔒 Cuenta Privada" : "🌐 Cuenta Pública"} · VICETAGRAM
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== "undefined" && navigator.clipboard) {
+                    navigator.clipboard.writeText(`@${activeHandle} en Vicetagram`).catch(() => {});
+                  }
+                  setShareModalOpen(false);
+                  setInfoMsg(`Usuario @${activeHandle} copiado al portapapeles.`);
+                }}
+                style={{
+                  width: "100%",
+                  padding: "10px",
+                  borderRadius: "10px",
+                  border: "none",
+                  backgroundColor: theme.accentPurple,
+                  color: "#FFFFFF",
+                  fontWeight: 700,
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                Copiar usuario y enlace
+              </button>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "12px", cursor: "pointer" }}
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL 8: Visor de Historia (24h o Recuerdo) */}
         {screen === "app" && storyViewer && (
           <div
             style={{
               position: "absolute",
               inset: 0,
-              zIndex: 30,
+              zIndex: 41,
               backgroundColor: "#09090B",
               color: "#FFFFFF",
               display: "flex",
@@ -1646,13 +2523,15 @@ export default function VicetagramPage() {
             }}
           >
             <div>
-              <div style={{ height: "2px", backgroundColor: "rgba(255,255,255,0.5)", borderRadius: "999px", marginBottom: "12px" }} />
+              <div style={{ height: "2px", backgroundColor: "rgba(255,255,255,0.6)", borderRadius: "999px", marginBottom: "12px" }} />
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <AvatarImage src={storyViewer.avatar_url} label={storyViewer.display_name || storyViewer.player_id} size={34} ring={false} />
-                  <div style={{ fontSize: "13px", fontWeight: 700 }}>
-                    {storyViewer.player_id}{" "}
-                    <span style={{ color: "#A1A1AA", fontWeight: 400 }}>20 h</span>
+                  <div>
+                    <div style={{ fontSize: "13px", fontWeight: 700 }}>{storyViewer.player_id}</div>
+                    <div style={{ fontSize: "11px", color: "#A1A1AA" }}>
+                      {storyViewer.expires_at ? formatTimeRemaining(storyViewer.expires_at) : "Historia activa"}
+                    </div>
                   </div>
                 </div>
                 <button
@@ -1666,9 +2545,17 @@ export default function VicetagramPage() {
             </div>
 
             <div style={{ textAlign: "center", display: "grid", gap: "12px", justifyItems: "center" }}>
-              <AvatarImage src={storyViewer.avatar_url} label={storyViewer.display_name || storyViewer.player_id} size={180} ring={true} />
-              <div style={{ fontSize: "14px", fontWeight: 700 }}>
-                {storyViewer.note_bubble || "Sin notas activas"}
+              {storyViewer.image_url ? (
+                <img
+                  src={storyViewer.image_url}
+                  alt="Historia"
+                  style={{ width: "100%", maxHeight: "420px", objectFit: "contain", borderRadius: "14px" }}
+                />
+              ) : (
+                <AvatarImage src={storyViewer.avatar_url} label={storyViewer.display_name || storyViewer.player_id} size={170} ring={true} />
+              )}
+              <div style={{ fontSize: "15px", fontWeight: 700 }}>
+                {storyViewer.text || storyViewer.note_bubble || "Historia"}
               </div>
             </div>
 
@@ -1692,7 +2579,7 @@ export default function VicetagramPage() {
                 type="text"
                 value={storyReply}
                 onChange={(e) => setStoryReply(e.target.value)}
-                placeholder="Haz un comentario..."
+                placeholder="Responde a esta historia..."
                 style={{
                   flex: 1,
                   background: "transparent",
@@ -1718,7 +2605,7 @@ export default function VicetagramPage() {
             style={{
               position: "absolute",
               inset: 0,
-              zIndex: 35,
+              zIndex: 43,
               backgroundColor: "#000000",
               color: "#FFFFFF",
               display: "flex",
@@ -1794,12 +2681,28 @@ export default function VicetagramPage() {
                           {inspectedUser.note_bubble}
                         </div>
                       )}
-                      <AvatarImage
-                        src={inspectedUser.avatar_url}
-                        label={inspectedUser.display_name || inspectedUser.player_id}
-                        size={74}
-                        ring={Boolean(inspectedUser.note_bubble)}
-                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (inspectedActiveStory) {
+                            setStoryViewer(inspectedActiveStory);
+                          } else {
+                            setEnlargedAvatar({
+                              url: inspectedUser.avatar_url,
+                              label: inspectedUser.display_name || inspectedUser.player_id,
+                              handle: inspectedUser.player_id,
+                            });
+                          }
+                        }}
+                        style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
+                      >
+                        <AvatarImage
+                          src={inspectedUser.avatar_url}
+                          label={inspectedUser.display_name || inspectedUser.player_id}
+                          size={74}
+                          ring={Boolean(inspectedActiveStory || inspectedUser.note_bubble)}
+                        />
+                      </button>
                     </div>
 
                     <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center" }}>
@@ -1844,7 +2747,7 @@ export default function VicetagramPage() {
                     )}
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px", gap: "6px" }}>
                     <button
                       type="button"
                       onClick={() => handleFollowOrAddUser(inspectedUser.player_id)}
@@ -1883,7 +2786,23 @@ export default function VicetagramPage() {
                         cursor: "pointer",
                       }}
                     >
-                      Ver / Enviar mensaje
+                      Mensaje
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleCloseFriend(inspectedUser.player_id)}
+                      title="Mejores Amigos"
+                      style={{
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: closeFriends.includes(inspectedUser.player_id) ? "#10B981" : theme.elevated,
+                        color: closeFriends.includes(inspectedUser.player_id) ? "#FFFFFF" : theme.text,
+                        fontWeight: 800,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ★
                     </button>
                   </div>
 
@@ -1923,9 +2842,14 @@ export default function VicetagramPage() {
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px" }}>
                       {inspectedPosts.map((p, idx) => (
-                        <div key={p.id || idx} style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated }}>
+                        <button
+                          key={p.id || idx}
+                          type="button"
+                          onClick={() => setViewedPost(p)}
+                          style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
+                        >
                           {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -1964,7 +2888,7 @@ export default function VicetagramPage() {
                           <AvatarImage src="" label={activeChatHandle} size={36} ring={false} />
                           <div>
                             <div style={{ fontWeight: 800, fontSize: "14px" }}>{activeChatHandle}</div>
-                            <div style={{ fontSize: "11px", color: theme.muted }}>Chat con amigo / seguidor</div>
+                            <div style={{ fontSize: "11px", color: theme.muted }}>Chat directo · Doble toque para ♥</div>
                           </div>
                         </button>
                       </div>
@@ -1994,6 +2918,7 @@ export default function VicetagramPage() {
                         (chatThreads[activeChatHandle] || []).map((m) => (
                           <div
                             key={m.id}
+                            onDoubleClick={() => toggleMessageLike(activeChatHandle, m.id)}
                             style={{
                               justifySelf: m.fromMe ? "end" : "start",
                               maxWidth: "78%",
@@ -2002,9 +2927,14 @@ export default function VicetagramPage() {
                               backgroundColor: m.fromMe ? theme.accentBubble : theme.elevated,
                               color: m.fromMe ? "#FFFFFF" : theme.text,
                               fontSize: "13px",
+                              cursor: "pointer",
                             }}
                           >
-                            {m.text}
+                            <div>{m.text}</div>
+                            <div style={{ fontSize: "10px", opacity: 0.75, marginTop: "2px", textAlign: "right" }}>
+                              {m.liked ? "❤️ " : ""}
+                              {m.time || ""}
+                            </div>
                           </div>
                         ))
                       )}
@@ -2077,29 +3007,12 @@ export default function VicetagramPage() {
                       }}
                     />
 
+                    {/* Barra de Historias de 24 horas + Notas */}
                     <div style={{ display: "flex", gap: "14px", overflowX: "auto", paddingBottom: "4px" }}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setStoryViewer({
-                            player_id: activeHandle,
-                            display_name: activeDisplayName,
-                            avatar_url: avatarUrl,
-                            note_bubble: noteBubble,
-                          })
-                        }
-                        style={{
-                          display: "grid",
-                          justifyItems: "center",
-                          gap: "4px",
-                          border: "none",
-                          background: "transparent",
-                          color: theme.text,
-                          cursor: "pointer",
-                          minWidth: "74px",
-                        }}
-                      >
-                        <div
+                      <div style={{ display: "grid", justifyItems: "center", gap: "4px", minWidth: "74px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setQuickNoteModalOpen(true)}
                           style={{
                             backgroundColor: theme.elevated,
                             border: `1px solid ${theme.border}`,
@@ -2111,50 +3024,79 @@ export default function VicetagramPage() {
                             whiteSpace: "nowrap",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
+                            cursor: "pointer",
                           }}
                         >
                           {noteBubble || "Nota..."}
-                        </div>
-                        <AvatarImage src={avatarUrl} label={activeDisplayName} size={56} ring={Boolean(noteBubble)} />
-                        <span style={{ fontSize: "11px" }}>Tu nota</span>
-                      </button>
-
-                      {otherRegisteredUsers.slice(0, 6).map((u) => (
+                        </button>
                         <button
-                          key={u.player_id}
                           type="button"
-                          onClick={() => setStoryViewer(u)}
-                          style={{
-                            display: "grid",
-                            justifyItems: "center",
-                            gap: "4px",
-                            border: "none",
-                            background: "transparent",
-                            color: theme.text,
-                            cursor: "pointer",
-                            minWidth: "74px",
+                          onClick={() => {
+                            if (myActiveStories.length > 0) {
+                              setStoryViewer(myActiveStories[0]);
+                            } else {
+                              setStoryComposerOpen(true);
+                            }
                           }}
+                          style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
                         >
-                          <div
+                          <AvatarImage
+                            src={avatarUrl}
+                            label={activeDisplayName}
+                            size={56}
+                            ring={myActiveStories.length > 0}
+                            greenRing={myActiveStories[0]?.close_friends}
+                          />
+                        </button>
+                        <span style={{ fontSize: "11px" }}>
+                          {myActiveStories.length > 0 ? "Tu historia (24h)" : "+ Historia"}
+                        </span>
+                      </div>
+
+                      {activeStoriesList
+                        .filter((s) => s.player_id !== activeHandle)
+                        .map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => setStoryViewer(st)}
                             style={{
-                              backgroundColor: theme.elevated,
-                              border: `1px solid ${theme.border}`,
-                              borderRadius: "10px",
-                              padding: "4px 6px",
-                              fontSize: "10px",
-                              color: theme.muted,
-                              maxWidth: "82px",
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
+                              display: "grid",
+                              justifyItems: "center",
+                              gap: "4px",
+                              border: "none",
+                              background: "transparent",
+                              color: theme.text,
+                              cursor: "pointer",
+                              minWidth: "74px",
                             }}
                           >
-                            {u.note_bubble || "Nuevo"}
-                          </div>
-                          <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={56} ring={Boolean(u.note_bubble)} />
-                          <span style={{ fontSize: "11px" }}>{u.player_id}</span>
-                        </button>
-                      ))}
+                            <div
+                              style={{
+                                backgroundColor: theme.elevated,
+                                border: `1px solid ${theme.border}`,
+                                borderRadius: "10px",
+                                padding: "4px 6px",
+                                fontSize: "10px",
+                                color: theme.muted,
+                                maxWidth: "82px",
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                            >
+                              {st.text || "24h"}
+                            </div>
+                            <AvatarImage
+                              src={st.avatar_url}
+                              label={st.display_name || st.player_id}
+                              size={56}
+                              ring={true}
+                              greenRing={st.close_friends}
+                            />
+                            <span style={{ fontSize: "11px" }}>{st.player_id}</span>
+                          </button>
+                        ))}
                     </div>
 
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -2335,9 +3277,23 @@ export default function VicetagramPage() {
                             >
                               @{p.player_id}
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => setViewedPost(p)}
+                              style={{ border: "none", background: "transparent", color: theme.muted, fontSize: "11px", cursor: "pointer" }}
+                            >
+                              Abrir foto
+                            </button>
                           </div>
 
-                          {p.image_url && <img src={p.image_url} alt="Captura" style={{ width: "100%", maxHeight: "380px", objectFit: "cover", display: "block" }} />}
+                          {p.image_url && (
+                            <img
+                              src={p.image_url}
+                              alt="Captura"
+                              onClick={() => setViewedPost(p)}
+                              style={{ width: "100%", maxHeight: "380px", objectFit: "cover", display: "block", cursor: "pointer" }}
+                            />
+                          )}
 
                           <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -2440,54 +3396,73 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "create" ? (
-                <form
-                  onSubmit={handlePublishCapture}
-                  style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
-                >
-                  <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva captura del juego</div>
-                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
-                  <input
-                    type="text"
-                    value={caption}
-                    onChange={(e) => setCaption(e.target.value)}
-                    placeholder="Descripción..."
-                    style={{
-                      padding: "10px 12px",
-                      borderRadius: "10px",
-                      border: `1px solid ${theme.border}`,
-                      backgroundColor: theme.inputBg,
-                      color: theme.text,
-                      fontSize: "13px",
-                    }}
-                  />
-                  {aiFilterEnabled && (
-                    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                      <input
-                        type="checkbox"
-                        checked={aiFilterApplied}
-                        disabled={!selectedFile}
-                        onChange={(e) => setAiFilterApplied(e.target.checked)}
-                      />
-                      Aplicar filtro visual IA (solo en capturas del juego)
-                    </label>
-                  )}
+                <div style={{ display: "grid", gap: "12px" }}>
+                  <form
+                    onSubmit={handlePublishCapture}
+                    style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
+                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <input
+                      type="text"
+                      value={caption}
+                      onChange={(e) => setCaption(e.target.value)}
+                      placeholder="Descripción..."
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: "10px",
+                        border: `1px solid ${theme.border}`,
+                        backgroundColor: theme.inputBg,
+                        color: theme.text,
+                        fontSize: "13px",
+                      }}
+                    />
+                    {aiFilterEnabled && (
+                      <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                        <input
+                          type="checkbox"
+                          checked={aiFilterApplied}
+                          disabled={!selectedFile}
+                          onChange={(e) => setAiFilterApplied(e.target.checked)}
+                        />
+                        Aplicar filtro visual IA (solo en capturas del juego)
+                      </label>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={loading || !selectedFile}
+                      style={{
+                        padding: "11px",
+                        borderRadius: "10px",
+                        border: "none",
+                        background: selectedFile ? "linear-gradient(90deg, #581C87 0%, #DB2777 100%)" : theme.elevated,
+                        color: selectedFile ? "#FFFFFF" : theme.muted,
+                        fontWeight: 800,
+                        fontSize: "13px",
+                        cursor: selectedFile && !loading ? "pointer" : "not-allowed",
+                      }}
+                    >
+                      {loading ? "Subiendo..." : "Publicar en perfil"}
+                    </button>
+                  </form>
+
                   <button
-                    type="submit"
-                    disabled={loading || !selectedFile}
+                    type="button"
+                    onClick={() => setStoryComposerOpen(true)}
                     style={{
                       padding: "11px",
-                      borderRadius: "10px",
-                      border: "none",
-                      background: selectedFile ? "linear-gradient(90deg, #581C87 0%, #DB2777 100%)" : theme.elevated,
-                      color: selectedFile ? "#FFFFFF" : theme.muted,
-                      fontWeight: 800,
+                      borderRadius: "12px",
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.card,
+                      color: theme.text,
+                      fontWeight: 700,
                       fontSize: "13px",
-                      cursor: selectedFile && !loading ? "pointer" : "not-allowed",
+                      cursor: "pointer",
                     }}
                   >
-                    {loading ? "Subiendo..." : "Publicar captura"}
+                    + Subir Historia de 24 horas (va a Recuerdos al expirar)
                   </button>
-                </form>
+                </div>
               ) : navTab === "search" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "8px" }}>
@@ -2645,7 +3620,8 @@ export default function VicetagramPage() {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <button
                       type="button"
-                      onClick={() => setNavTab("create")}
+                      onClick={() => setStoryComposerOpen(true)}
+                      title="Subir historia de 24 horas"
                       style={{ border: "none", background: "transparent", color: theme.text, fontSize: "22px", cursor: "pointer" }}
                     >
                       +
@@ -2661,19 +3637,20 @@ export default function VicetagramPage() {
                         borderRadius: "999px",
                         padding: "4px 10px",
                         fontWeight: 800,
-                        fontSize: "13px",
+                        fontSize: "12px",
                         cursor: "pointer",
                       }}
                     >
                       {privateAccount ? "🔒 Privada" : "🌐 Pública"} · {activeHandle}
                     </button>
-                    <div style={{ display: "flex", gap: "12px", alignItems: "center", fontSize: "16px" }}>
+                    <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
                       <button
                         type="button"
-                        onClick={() => setNavTab("home")}
-                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "15px", cursor: "pointer" }}
+                        onClick={() => setMemoriesModalOpen(true)}
+                        title="Recuerdos y Archivo de Historias"
+                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "14px", cursor: "pointer" }}
                       >
-                        @
+                        ↺
                       </button>
                       <button
                         type="button"
@@ -2689,7 +3666,7 @@ export default function VicetagramPage() {
                     <div style={{ position: "relative", flexShrink: 0 }}>
                       <button
                         type="button"
-                        onClick={() => setEditingProfile(true)}
+                        onClick={() => setQuickNoteModalOpen(true)}
                         style={{
                           position: "absolute",
                           top: "-18px",
@@ -2709,17 +3686,27 @@ export default function VicetagramPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          setStoryViewer({
-                            player_id: activeHandle,
-                            display_name: activeDisplayName,
-                            avatar_url: avatarUrl,
-                            note_bubble: noteBubble,
-                          })
-                        }
+                        onClick={() => {
+                          if (myActiveStories.length > 0) {
+                            setStoryViewer(myActiveStories[0]);
+                          } else {
+                            setEnlargedAvatar({
+                              url: avatarUrl,
+                              label: activeDisplayName,
+                              handle: activeHandle,
+                            });
+                          }
+                        }}
+                        title="Toca para ver historia activa o ampliar foto de perfil"
                         style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
                       >
-                        <AvatarImage src={avatarUrl} label={activeDisplayName} size={76} ring={Boolean(noteBubble)} />
+                        <AvatarImage
+                          src={avatarUrl}
+                          label={activeDisplayName}
+                          size={76}
+                          ring={myActiveStories.length > 0 || Boolean(noteBubble)}
+                          greenRing={myActiveStories[0]?.close_friends}
+                        />
                       </button>
                     </div>
 
@@ -2764,7 +3751,29 @@ export default function VicetagramPage() {
                       )}
                       <button
                         type="button"
-                        onClick={() => setEditingProfile(!editingProfile)}
+                        onClick={() => setMemoriesModalOpen(true)}
+                        style={{
+                          backgroundColor: theme.elevated,
+                          border: `1px solid ${theme.border}`,
+                          borderRadius: "10px",
+                          padding: "4px 9px",
+                          fontSize: "11px",
+                          color: theme.text,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Recuerdos ({myMemoryStories.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnlargedAvatar({
+                            url: avatarUrl,
+                            label: activeDisplayName,
+                            handle: activeHandle,
+                          })
+                        }
                         style={{
                           backgroundColor: theme.elevated,
                           border: `1px solid ${theme.border}`,
@@ -2775,7 +3784,7 @@ export default function VicetagramPage() {
                           cursor: "pointer",
                         }}
                       >
-                        + Agregar
+                        Ampliar foto
                       </button>
                     </div>
                   </div>
@@ -2857,7 +3866,7 @@ export default function VicetagramPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleTogglePrivacy()}
+                      onClick={() => setShareModalOpen(true)}
                       style={{
                         padding: "8px",
                         borderRadius: "10px",
@@ -2869,7 +3878,7 @@ export default function VicetagramPage() {
                         cursor: "pointer",
                       }}
                     >
-                      {privateAccount ? "Hacer pública" : "Hacer privada"}
+                      Compartir perfil
                     </button>
                     <button
                       type="button"
@@ -2889,10 +3898,11 @@ export default function VicetagramPage() {
                     </button>
                   </div>
 
-                  <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                  {/* Historias Destacadas + Nueva Historia 24h */}
+                  <div style={{ display: "flex", gap: "12px", alignItems: "center", overflowX: "auto" }}>
                     <button
                       type="button"
-                      onClick={() => setNavTab("create")}
+                      onClick={() => setStoryComposerOpen(true)}
                       style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer" }}
                     >
                       <div
@@ -2909,8 +3919,23 @@ export default function VicetagramPage() {
                       >
                         +
                       </div>
-                      <span style={{ fontSize: "11px" }}>Nueva</span>
+                      <span style={{ fontSize: "11px" }}>Historia 24h</span>
                     </button>
+
+                    {highlights.map((hl) => (
+                      <button
+                        key={hl.id}
+                        type="button"
+                        onClick={() => {
+                          const foundStory = myMemoryStories.find((s) => s.id === hl.story_id);
+                          if (foundStory) setStoryViewer(foundStory);
+                        }}
+                        style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer" }}
+                      >
+                        <AvatarImage src={hl.cover_url} label={hl.title} size={58} ring={true} />
+                        <span style={{ fontSize: "11px" }}>{hl.title}</span>
+                      </button>
+                    ))}
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", borderBottom: `1px solid ${theme.border}`, textAlign: "center" }}>
@@ -2964,9 +3989,15 @@ export default function VicetagramPage() {
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px" }}>
                       {displayedProfilePosts.map((p, idx) => (
-                        <div key={p.id || idx} style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated }}>
+                        <button
+                          key={p.id || idx}
+                          type="button"
+                          onClick={() => setViewedPost(p)}
+                          title="Toca para abrir esta imagen"
+                          style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
+                        >
                           {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}
