@@ -64,12 +64,20 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_email text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
-  v_confirmed text := coalesce(auth.jwt() ->> 'email_confirmed_at', '');
+  v_confirmed timestamptz;
   v_count integer;
   v_handle text;
 begin
-  if v_uid is null or v_email = '' or v_confirmed = '' then
-    raise exception 'Se requiere una sesión con correo verificado.';
+  if v_uid is null or v_email = '' then
+    raise exception 'Se requiere una sesión autenticada.';
+  end if;
+
+  select email_confirmed_at into v_confirmed
+  from auth.users
+  where id = v_uid and lower(trim(email)) = v_email;
+
+  if v_confirmed is null then
+    raise exception 'Se requiere una cuenta con correo verificado.';
   end if;
 
   select count(*) into v_count
