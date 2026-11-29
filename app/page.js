@@ -708,6 +708,28 @@ export default function VicetagramPage() {
       );
       if (!Array.isArray(rows)) return;
 
+      // El destinatario confirma entrega cuando su sesión sincroniza el mensaje.
+      const pendingDeliveryIds = rows
+        .filter((row) => row.recipient_id === forHandle && !row.delivered_at)
+        .map((row) => row.id);
+      if (pendingDeliveryIds.length > 0) {
+        try {
+          await sbFetch(
+            `/rest/v1/direct_messages?id=in.(${pendingDeliveryIds.join(",")})&recipient_id=eq.${encodeURIComponent(forHandle)}&delivered_at=is.null`,
+            {
+              method: "PATCH",
+              body: JSON.stringify({ delivered_at: new Date().toISOString() }),
+            }
+          );
+          const deliveredAt = new Date().toISOString();
+          for (const row of rows) {
+            if (pendingDeliveryIds.includes(row.id)) row.delivered_at = deliveredAt;
+          }
+        } catch (deliveryError) {
+          console.warn("No se pudo confirmar entrega de mensajes:", deliveryError?.message || deliveryError);
+        }
+      }
+
       const grouped = {};
       const seenIds = readLocalJson(`vicetagram_seen_dm_ids_${forHandle}`, []);
       const nextSeen = [...seenIds];
@@ -1558,7 +1580,7 @@ export default function VicetagramPage() {
         `/rest/v1/direct_messages?sender_id=eq.${encodeURIComponent(peerHandle)}&recipient_id=eq.${encodeURIComponent(activeHandle)}&read_at=is.null`,
         {
           method: "PATCH",
-          body: JSON.stringify({ read_at: new Date().toISOString() }),
+          body: JSON.stringify({ delivered_at: new Date().toISOString(), read_at: new Date().toISOString() }),
         }
       );
       await syncDirectMessages(activeHandle);
@@ -5163,7 +5185,7 @@ export default function VicetagramPage() {
                                 <span>{m.time || ""}</span>
                                 {isLastSent && (
                                   <span>
-                                    · {m.liked ? "Visto ♥" : m.delivered !== false ? "Enviado" : "Pendiente"}
+                                    · {m.read ? "Visto" : m.delivered ? "Entregado" : "Enviado"}
                                   </span>
                                 )}
                               </div>
