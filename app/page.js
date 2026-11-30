@@ -1726,6 +1726,7 @@ export default function VicetagramPage() {
   const activeStoriesList = allStories.filter((s) => s.expires_at > nowTs);
   const myActiveStories = activeStoriesList.filter((s) => s.player_id === activeHandle);
   const myMemoryStories = allStories.filter((s) => s.player_id === activeHandle);
+  const reelPosts = posts.filter((post) => post.media_type === "video" && post.video_url);
 
   async function handlePublishStory(e) {
     e.preventDefault();
@@ -2580,14 +2581,30 @@ export default function VicetagramPage() {
       return;
     }
 
-    if (aiFilterEnabled && !isInGameScreenshot(file)) {
+    const validImages = ["image/png", "image/jpeg", "image/webp"];
+    const validVideos = ["video/mp4", "video/webm"];
+    const isVideo = validVideos.includes(file.type);
+
+    if (isVideo && file.size > 100 * 1024 * 1024) {
+      setSelectedFile(null);
+      setErrorMsg("El Reel supera el límite de 100 MB.");
+      return;
+    }
+
+    if (!isVideo && !validImages.includes(file.type)) {
+      setSelectedFile(null);
+      setErrorMsg("Formato no admitido. Usa PNG, JPG, WEBP, MP4 o WEBM.");
+      return;
+    }
+
+    if (!isVideo && aiFilterEnabled && !isInGameScreenshot(file)) {
       setSelectedFile(null);
       setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
       return;
     }
 
     setSelectedFile(file);
-    setInfoMsg(`Captura validada: ${file.name}`);
+    setInfoMsg(isVideo ? "Video listo para publicar como Reel: " + file.name : "Captura validada: " + file.name);
   }
 
   async function handlePublishCapture(e) {
@@ -2597,47 +2614,48 @@ export default function VicetagramPage() {
     setInfoMsg("");
 
     if (!selectedFile) {
-      setErrorMsg("Selecciona una captura de pantalla del juego.");
+      setErrorMsg("Selecciona una captura o un video para tu Reel.");
       return;
     }
 
+    const isVideo = ["video/mp4", "video/webm"].includes(selectedFile.type);
     setLoading(true);
     try {
       const fileToUpload =
-        aiFilterEnabled && aiFilterApplied
+        !isVideo && aiFilterEnabled && aiFilterApplied
           ? await applyVisualAiFilterToFile(selectedFile)
           : selectedFile;
 
-      const safeName = `${activeHandle}/posts/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+      const bucket = isVideo ? "reels" : "captures";
+      const folder = isVideo ? "reels" : "posts";
+      const safeName = activeHandle + "/" + folder + "/" + Date.now() + "-" +
+        fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      await sbFetch("/storage/v1/object/" + bucket + "/" + safeName, {
         method: "POST",
         isUpload: true,
         body: fileToUpload,
       });
 
-      const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+      const publicMediaUrl = SUPABASE_URL + "/storage/v1/object/public/" + bucket + "/" + safeName;
+      const postPayload = {
+        player_id: activeHandle,
+        caption: caption.trim() || "",
+        image_url: isVideo ? "" : publicMediaUrl,
+        media_type: isVideo ? "video" : "image",
+        video_url: isVideo ? publicMediaUrl : null,
+        ai_filter_applied: Boolean(!isVideo && aiFilterEnabled && aiFilterApplied),
+      };
 
       try {
         await sbFetch("/rest/v1/posts", {
           method: "POST",
           headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
-          }),
+          body: JSON.stringify(postPayload),
         });
         await refreshAllData();
       } catch {
         setPosts((prev) => [
-          {
-            id: Date.now(),
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
-          },
+          { id: Date.now(), ...postPayload },
           ...prev,
         ]);
       }
@@ -2645,10 +2663,10 @@ export default function VicetagramPage() {
       setCaption("");
       setSelectedFile(null);
       setAiFilterApplied(false);
-      setInfoMsg("Publicación compartida en tu perfil y en el inicio.");
-      setNavTab("feed");
+      setInfoMsg(isVideo ? "Reel publicado en tu perfil." : "Publicación compartida en tu perfil y en el inicio.");
+      setNavTab(isVideo ? "reels" : "feed");
     } catch (err) {
-      setErrorMsg(`Error al subir captura: ${err?.message || "TypeError: Failed to fetch"}`);
+      setErrorMsg("Error al publicar el contenido: " + (err?.message || "TypeError: Failed to fetch"));
     } finally {
       setLoading(false);
     }
@@ -6040,8 +6058,8 @@ export default function VicetagramPage() {
                     onSubmit={handlePublishCapture}
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
-                    <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input id="vicetagram-field-28" type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación o Reel</div>
+                    <input id="vicetagram-field-28" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
                     <input id="vicetagram-field-29"
                       type="text"
                       value={caption}
@@ -6061,7 +6079,7 @@ export default function VicetagramPage() {
                         <input id="vicetagram-field-30"
                           type="checkbox"
                           checked={aiFilterApplied}
-                          disabled={!selectedFile}
+                          disabled={!selectedFile || selectedFile.type.startsWith("video/")}
                           onChange={(e) => setAiFilterApplied(e.target.checked)}
                         />
                         Aplicar filtro visual IA (solo en capturas del juego)
