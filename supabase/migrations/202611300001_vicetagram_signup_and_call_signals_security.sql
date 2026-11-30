@@ -59,8 +59,12 @@ begin
     nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
     v_handle
   );
-  -- El nivel de cuenta no se acepta desde metadatos controlados por el cliente.
-  v_account_type := 'cuenta básica';
+  -- Solo se aceptan las categorías funcionales conocidas; nunca un rol de propietario.
+  v_account_type := case
+    when new.raw_user_meta_data ->> 'account_type' in ('cuenta básica', 'creador de capturas')
+      then new.raw_user_meta_data ->> 'account_type'
+    else 'cuenta básica'
+  end;
 
   insert into public.profiles (
     player_id,
