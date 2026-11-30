@@ -30,6 +30,11 @@ const privateMediaMigration = await readFile(
   new URL("../supabase/migrations/202611300006_private_media_storage.sql", import.meta.url),
   "utf8"
 );
+const carouselMigration = await readFile(
+  new URL("../supabase/migrations/202611300007_post_carousels.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -139,6 +144,13 @@ assert.ok(privateMediaMigration.includes("can_view_vicetagram_profile"));
 assert.ok(page.includes("signStorageReference"));
 assert.ok(page.includes("storageObjectFromValue"));
 assert.ok(page.includes("/storage/v1/object/captures-private/"));
+assert.ok(carouselMigration.includes("create table if not exists public.post_media"));
+assert.ok(carouselMigration.includes("post_media_select_visible"));
+assert.ok(page.includes("multiple accept="));
+assert.ok(page.includes("/rest/v1/post_media"));
+assert.ok(page.includes("movePostCarousel"));
+assert.ok(page.includes("getPostMediaItems"));
+
 assert.ok(page.includes('const bucket = isVideo ? "reels-private" : "captures-private"'));
 
 
