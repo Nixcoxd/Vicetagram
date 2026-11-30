@@ -22,6 +22,11 @@ const notificationsMigration = await readFile(
   new URL("../supabase/migrations/202611300004_notifications.sql", import.meta.url),
   "utf8"
 );
+const reelsMigration = await readFile(
+  new URL("../supabase/migrations/202611300005_video_reels.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -116,6 +121,13 @@ assert.ok(notificationsMigration.includes("notify_vicetagram_friend_request"));
 assert.ok(notificationsMigration.includes("alter publication supabase_realtime add table public.notifications"));
 assert.ok(page.includes("syncNotifications"));
 assert.ok(page.includes("markAllNotificationsRead"));
+assert.ok(reelsMigration.includes("add column if not exists media_type"));
+assert.ok(reelsMigration.includes("create policy reels_authenticated_insert"));
+assert.ok(page.includes("video/mp4,video/webm"));
+assert.ok(page.includes('media_type: isVideo ? "video" : "image"'));
+assert.ok(page.includes("reelPosts.map"));
+assert.ok(page.includes("<video"));
+
 
 
 
