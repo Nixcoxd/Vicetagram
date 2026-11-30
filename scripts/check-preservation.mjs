@@ -197,6 +197,12 @@ assert.ok(page.includes("toggleCloseFriend"));
 assert.ok(page.includes("close_friends_only: Boolean(storyCloseFriendsOnly)"));
 assert.ok(closeFriendsMigration.includes("add column if not exists story_text text"));
 assert.ok(page.includes("story_text: storyTextDraft.trim()"));
+assert.ok(page.includes('const storyBucket = storyIsVideo ? "reels-private" : "captures-private"'));
+assert.ok(page.includes('media_type: storyIsVideo ? "video" : "image"'));
+assert.ok(page.includes('storyViewer.media_type === "video" && storyViewer.video_url'));
+assert.ok(page.includes('accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"'));
+assert.ok(page.includes('video_url: storyIsVideo ? uploadedStoryRef : null'));
+
 assert.ok(page.includes("Reaccionó a tu historia"));
 
 assert.ok(turnRoute.includes("createHmac"));
