@@ -217,6 +217,33 @@ with check (
   )
 );
 
+-- Permit an explicit database-owner bootstrap of the first owner badge.
+-- Authenticated clients still cannot update these columns (no column-level UPDATE grant).
+create or replace function public.protect_owner_badge()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $
+begin
+  if new.is_owner is distinct from old.is_owner
+     or new.role is distinct from old.role then
+    if current_user in ('postgres', 'supabase_admin') then
+      return new;
+    end if;
+
+    if coalesce(old.is_owner, false) or old.role = 'owner' then
+      return new;
+    end if;
+
+    new.is_owner := false;
+    new.role := 'user';
+  end if;
+
+  return new;
+end;
+$;
+
 -- Profiles: expose only public profile fields; never expose email or auth_user_id.
 alter table public.profiles enable row level security;
 drop policy if exists allow_all_profiles on public.profiles;
