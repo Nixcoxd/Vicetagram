@@ -2876,12 +2876,18 @@ export default function VicetagramPage() {
         method: "DELETE",
       });
 
-      const mediaUrl = postObj.media_type === "video" ? postObj.video_url : postObj.image_url;
-      const objectRef = storageObjectFromValue(mediaUrl);
-      if (objectRef) {
+      const mediaValues = postObj.media_type === "video"
+        ? [postObj.video_url]
+        : (Array.isArray(postObj.media_items) && postObj.media_items.length
+          ? postObj.media_items
+          : [postObj.image_url]);
+      const objectRefs = mediaValues.map(storageObjectFromValue).filter(Boolean);
+      await Promise.all(objectRefs.map(async (objectRef) => {
         const encodedPath = objectRef.path.split("/").map(encodeURIComponent).join("/");
-        await sbFetch("/storage/v1/object/" + objectRef.bucket + "/" + encodedPath, { method: "DELETE" });
-      }
+        try {
+          await sbFetch("/storage/v1/object/" + objectRef.bucket + "/" + encodedPath, { method: "DELETE" });
+        } catch {}
+      }));
     } catch {}
   }
 
