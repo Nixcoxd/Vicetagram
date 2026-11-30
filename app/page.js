@@ -528,6 +528,7 @@ export default function VicetagramPage() {
   const [storyReply, setStoryReply] = useState("");
 
   const [notifications, setNotifications] = useState([]);
+  const [notificationsSyncAvailable, setNotificationsSyncAvailable] = useState(false);
   const [closeFriends, setCloseFriends] = useState([]);
 
   const [inboxTab, setInboxTab] = useState("primary");
@@ -714,16 +715,20 @@ export default function VicetagramPage() {
       detail,
       actionType,
       target,
+      category,
+      actorHandle,
       read: false,
       createdAt: Date.now(),
       time: formatMessageTime(new Date()),
     };
 
-    setNotifications((prev) => {
-      const updated = [newNotif, ...prev].slice(0, 60);
-      writeLocalJson(`vicetagram_notifs_${activeHandle}`, updated);
-      return updated;
-    });
+    if (!notificationsSyncAvailable) {
+      setNotifications((prev) => {
+        const updated = [newNotif, ...prev].slice(0, 60);
+        writeLocalJson("vicetagram_notifs_" + activeHandle, updated);
+        return updated;
+      });
+    }
 
     if (!muteNotifications) {
       playNotificationTone(soundTone, soundVolume, false);
@@ -1096,6 +1101,44 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function syncNotifications(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        "/rest/v1/notifications?recipient_player=eq." + encodeURIComponent(forHandle) +
+          "&select=*&order=created_at.desc&limit=60"
+      );
+      if (!Array.isArray(rows)) return;
+
+      const normalized = rows
+        .filter((row) =>
+          (!row.actor_player || (!blockedUsers.includes(row.actor_player) && !mutedUsers.includes(row.actor_player))) &&
+          notifPrefs[row.category] !== false
+        )
+        .map((row) => {
+          const created = new Date(row.created_at);
+          return {
+            id: row.id,
+            title: row.title,
+            detail: row.detail || "",
+            actionType: row.action_type || "info",
+            target: row.target_id || "",
+            category: row.category,
+            actorHandle: row.actor_player || "",
+            read: Boolean(row.is_read),
+            createdAt: created.getTime(),
+            time: formatMessageTime(created),
+          };
+        });
+
+      setNotifications(normalized);
+      writeLocalJson("vicetagram_notifs_" + forHandle, normalized);
+      setNotificationsSyncAvailable(true);
+    } catch {
+      setNotificationsSyncAvailable(false);
+    }
+  }
+
   async function refreshAllData() {
     const localMap = readLocalJson("vicetagram_profiles_map", {});
     let remoteProfiles = [];
@@ -1134,6 +1177,7 @@ export default function VicetagramPage() {
 
     await syncPostLikes(activeHandle);
     await syncSavedPosts(activeHandle);
+    await syncNotifications(activeHandle);
 
     try {
       const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
@@ -1193,6 +1237,7 @@ export default function VicetagramPage() {
     setAllStories(readLocalJson("vicetagram_stories_global", []));
     setHighlights(readLocalJson(`vicetagram_highlights_${handle}`, []));
     setNotifications(readLocalJson(`vicetagram_notifs_${handle}`, []));
+    setNotificationsSyncAvailable(false);
     setCloseFriends(readLocalJson(`vicetagram_closefriends_${handle}`, []));
     setLikedPostIds(readLocalJson(`vicetagram_likes_${handle}`, []));
     setSavedPostIds(readLocalJson(`vicetagram_saved_${handle}`, []));
@@ -1278,6 +1323,13 @@ export default function VicetagramPage() {
           { event: "*", schema: "public", table: "post_likes" },
           () => {
             if (!disposed) void syncPostLikes(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncNotifications(activeHandle);
           }
         )
         .subscribe((status) => {
@@ -2750,6 +2802,28 @@ export default function VicetagramPage() {
 
   }
 
+  async function markAllNotificationsRead() {
+    if (notificationsSyncAvailable && activeHandle) {
+      try {
+        await sbFetch(
+          "/rest/v1/notifications?recipient_player=eq." + encodeURIComponent(activeHandle) + "&is_read=eq.false",
+          {
+            method: "PATCH",
+            body: JSON.stringify({ is_read: true }),
+          }
+        );
+        await syncNotifications(activeHandle);
+        return;
+      } catch {}
+    }
+
+    setNotifications((prev) => {
+      const marked = prev.map((notification) => ({ ...notification, read: true }));
+      writeLocalJson("vicetagram_notifs_" + activeHandle, marked);
+      return marked;
+    });
+  }
+
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
   const unreadDmCount = unreadPeers.length;
 
@@ -3131,11 +3205,7 @@ export default function VicetagramPage() {
                 type="button"
                 onClick={() => {
                   setNotificationsOpen(true);
-                  setNotifications((prev) => {
-                    const marked = prev.map((n) => ({ ...n, read: true }));
-                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
-                    return marked;
-                  });
+                  void markAllNotificationsRead();
                 }}
                 aria-label="Centro de notificaciones"
                 style={{
@@ -3198,11 +3268,7 @@ export default function VicetagramPage() {
                 type="button"
                 onClick={() => {
                   setNotificationsOpen(true);
-                  setNotifications((prev) => {
-                    const marked = prev.map((n) => ({ ...n, read: true }));
-                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
-                    return marked;
-                  });
+                  void markAllNotificationsRead();
                 }}
                 style={{
                   position: "relative",
@@ -4157,9 +4223,7 @@ export default function VicetagramPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const marked = notifications.map((n) => ({ ...n, read: true }));
-                    setNotifications(marked);
-                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
+                    void markAllNotificationsRead();
                   }}
                   style={{
                     border: `1px solid ${theme.border}`,
