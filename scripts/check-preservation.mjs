@@ -19,4 +19,12 @@ assert.match(page, /warningStars\}\/6/);
 assert.match(page, /stars >= 6/);
 assert.doesNotMatch(page, /warningStars\}\/5|max=\{5\}|count=\{5\}/);
 
-console.log("OK: fondo original, ruta de acceso, seis niveles y umbral de bloqueo preservados.");
+assert.ok(page.includes('import { createClient } from "@supabase/supabase-js";'));
+assert.ok(page.includes('.channel(channelName)'));
+assert.ok(page.includes('filter: `sender_id=eq.${activeHandle}`'));
+assert.ok(page.includes('filter: `recipient_id=eq.${activeHandle}`'));
+assert.ok(page.includes('void realtimeClient.removeChannel(channel)'));
+assert.ok(page.includes('const dmFallbackTimer = setInterval'));
+assert.ok(page.includes('}, 10000);'));
+
+console.log("OK: fondo original, seis niveles, umbral de bloqueo y sincronización Realtime preservados.");
