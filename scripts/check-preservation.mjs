@@ -4,10 +4,10 @@ import { readFile } from "node:fs/promises";
 
 const page = await readFile(new URL("../app/page.js", import.meta.url), "utf8");
 const loginBackground = await readFile(new URL("../public/login-bg.jpg", import.meta.url));
-const expectedBackgroundSha256 = "98122c77838c810e134ccead2397978679cdb237";
+const expectedBackgroundSha1 = "98122c77838c810e134ccead2397978679cdb237";
 
 assert.equal(
-  createHash("sha256").update(loginBackground).digest("hex"),
+  createHash("sha1").update(loginBackground).digest("hex"),
   expectedBackgroundSha256,
   "El fondo original de inicio de sesión cambió. No continúes con el despliegue."
 );
