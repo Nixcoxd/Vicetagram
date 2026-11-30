@@ -103,3 +103,13 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - La autenticación vigente permanece en Supabase Auth desde el cliente con JWT de sesión; no se cambió ni se reinició ninguna cuenta.
 - El script de preservación ahora verifica que ambos endpoints heredados permanezcan ausentes.
 - Estos cambios están únicamente en la rama Preview; no se publicaron en Production.
+
+
+## Corrección de estado de llamadas WebRTC (2026-11-30)
+
+- Se eliminó la transición automática a `connected` después de dos segundos.
+- La interfaz ahora distingue `ringing_out`, `ringing_in` y `connecting`; solo marca `connected` cuando `RTCPeerConnection.connectionState` confirma la conexión.
+- Se requiere permiso real de micrófono/cámara y soporte WebRTC; ya no se presenta una llamada simulada como una llamada activa.
+- Se agregó limpieza de la señalización si falla la creación de una llamada saliente y vista previa local para videollamadas.
+- Pendiente para producción: configurar TURN administrado, validar conectividad entre redes distintas y probar audio/video entre dos cuentas y navegadores. STUN por sí solo no garantiza conectividad en todas las redes.
+- El script de preservación comprueba que no se reintroduzcan estados simulados ni la conexión automática por temporizador.
