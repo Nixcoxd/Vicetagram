@@ -199,3 +199,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Se preparó `supabase/migrations/202611300008_story_views.sql`: una vista por cuenta/historia, RLS para que el espectador vea su propio recibo y el dueño vea todos los espectadores de sus historias activas.
 - Abrir una historia registra la visualización una sola vez; el dueño ve el contador y recibe actualizaciones Realtime.
 - La migración 008 de vistas está preparada y NO se ha ejecutado.
+
+
+## Bloqueos y reportes (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300009_blocks_and_reports.sql`: bloqueos persistentes, reportes con motivos y detalles, RLS y RPC de revisión exclusiva para el propietario.
+- Bloquear una cuenta restringe perfiles, publicaciones, historias, mensajes, presencia, llamadas y medios compartidos en ambas direcciones; se eliminan las solicitudes de seguimiento existentes.
+- El perfil permite bloquear/desbloquear y enviar reportes. La lista de bloqueos se sincroniza con Supabase y Realtime.
+- No se asigna el rol propietario. La revisión de reportes por RPC solo funciona después de que el propietario autorizado exista.
+- La migración 009 de bloqueos/reportes está preparada y NO se ha ejecutado.
