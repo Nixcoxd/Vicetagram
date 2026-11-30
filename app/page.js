@@ -913,6 +913,7 @@ export default function VicetagramPage() {
           ...s,
           image_url: await signStorageReference(s.image_url),
           close_friends: Boolean(s.close_friends_only),
+          text: s.story_text || s.text || "",
           viewers: viewsByStory[String(s.id)] || [],
           created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
           expires_at:
@@ -2048,6 +2049,7 @@ export default function VicetagramPage() {
           body: JSON.stringify({
             player_id: activeHandle,
             image_url: uploadedStoryRef,
+            story_text: storyTextDraft.trim() || null,
             close_friends_only: Boolean(storyCloseFriendsOnly),
             expires_at: new Date(expiresAt).toISOString(),
           }),
