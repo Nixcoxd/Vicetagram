@@ -2242,7 +2242,8 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      // Supabase Auth y el índice único del servidor validan el correo sin exponer perfiles.      const authResult = await sbFetch("/auth/v1/signup", {
+      // Supabase Auth y el índice único del servidor validan el correo sin exponer perfiles.
+      const authResult = await sbFetch("/auth/v1/signup", {
         method: "POST",
         body: JSON.stringify({
           email: cleanEmail,
