@@ -2741,62 +2741,103 @@ export default function VicetagramPage() {
     setInfoMsg("");
 
     if (!selectedFile) {
-      setErrorMsg("Selecciona una captura o un video para tu Reel.");
+      setErrorMsg("Selecciona una captura, varias imágenes o un video para tu Reel.");
       return;
     }
 
     const isVideo = ["video/mp4", "video/webm"].includes(selectedFile.type);
+    const uploadFiles = isVideo ? [selectedFile] : (selectedFiles.length ? selectedFiles : [selectedFile]);
     setLoading(true);
     try {
-      const fileToUpload =
-        !isVideo && aiFilterEnabled && aiFilterApplied
-          ? await applyVisualAiFilterToFile(selectedFile)
-          : selectedFile;
-
       const bucket = isVideo ? "reels-private" : "captures-private";
       const folder = isVideo ? "reels" : "posts";
-      const safeName = activeHandle + "/" + folder + "/" + Date.now() + "-" +
-        fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      await sbFetch("/storage/v1/object/" + bucket + "/" + safeName, {
-        method: "POST",
-        isUpload: true,
-        body: fileToUpload,
-      });
+      const mediaRefs = await Promise.all(uploadFiles.map(async (file, index) => {
+        const fileToUpload =
+          !isVideo && aiFilterEnabled && aiFilterApplied
+            ? await applyVisualAiFilterToFile(file)
+            : file;
+        const safeName = activeHandle + "/" + folder + "/" + Date.now() + "-" + index + "-" +
+          fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        await sbFetch("/storage/v1/object/" + bucket + "/" + safeName, {
+          method: "POST",
+          isUpload: true,
+          body: fileToUpload,
+        });
+        return bucket + "/" + safeName;
+      }));
+      const signedMediaUrls = await Promise.all(mediaRefs.map((reference) => signStorageReference(reference)));
 
-      const mediaRef = bucket + "/" + safeName;
-      const signedMediaUrl = await signStorageReference(mediaRef);
       const postPayload = {
         player_id: activeHandle,
         caption: caption.trim() || "",
-        image_url: isVideo ? "" : mediaRef,
+        image_url: isVideo ? "" : mediaRefs[0],
         media_type: isVideo ? "video" : "image",
-        video_url: isVideo ? mediaRef : null,
+        video_url: isVideo ? mediaRefs[0] : null,
         ai_filter_applied: Boolean(!isVideo && aiFilterEnabled && aiFilterApplied),
       };
 
+      let createdPost = null;
+      let carouselSaved = true;
       try {
-        await sbFetch("/rest/v1/posts", {
+        const insertedRows = await sbFetch("/rest/v1/posts", {
           method: "POST",
           headers: { Prefer: "return=representation" },
           body: JSON.stringify(postPayload),
         });
+        createdPost = Array.isArray(insertedRows) ? insertedRows[0] : insertedRows;
+
+        if (!isVideo && mediaRefs.length > 1 && createdPost?.id) {
+          const mediaRows = mediaRefs.map((reference, index) => ({
+            post_id: String(createdPost.id),
+            player_id: activeHandle,
+            media_url: reference,
+            media_order: index,
+            media_type: "image",
+          }));
+          try {
+            await sbFetch("/rest/v1/post_media", {
+              method: "POST",
+              body: JSON.stringify(mediaRows),
+            });
+          } catch {
+            carouselSaved = false;
+          }
+        }
         await refreshAllData();
+        if (!carouselSaved && createdPost?.id) {
+          setPosts((prev) => prev.map((post) => (
+            String(post.id) === String(createdPost.id)
+              ? { ...post, media_items: signedMediaUrls }
+              : post
+          )));
+        }
       } catch {
         setPosts((prev) => [
           {
             id: Date.now(),
             ...postPayload,
-            image_url: isVideo ? "" : signedMediaUrl,
-            video_url: isVideo ? signedMediaUrl : null,
+            image_url: isVideo ? "" : signedMediaUrls[0],
+            video_url: isVideo ? signedMediaUrls[0] : null,
+            media_items: isVideo ? [] : signedMediaUrls,
           },
           ...prev,
         ]);
+        carouselSaved = false;
       }
 
       setCaption("");
       setSelectedFile(null);
+      setSelectedFiles([]);
       setAiFilterApplied(false);
-      setInfoMsg(isVideo ? "Reel publicado en tu perfil." : "Publicación compartida en tu perfil y en el inicio.");
+      setInfoMsg(
+        isVideo
+          ? "Reel publicado en tu perfil."
+          : mediaRefs.length > 1 && !carouselSaved
+            ? "Publicación creada; el carrusel queda en este dispositivo hasta aplicar su migración."
+            : mediaRefs.length > 1
+              ? "Carrusel de " + mediaRefs.length + " imágenes publicado."
+              : "Publicación compartida en tu perfil y en el inicio."
+      );
       setNavTab(isVideo ? "reels" : "feed");
     } catch (err) {
       setErrorMsg("Error al publicar el contenido: " + (err?.message || "TypeError: Failed to fetch"));
