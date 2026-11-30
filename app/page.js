@@ -1038,6 +1038,40 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function syncPostLikes(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch("/rest/v1/post_likes?select=post_id,player_id");
+      if (!Array.isArray(rows)) return;
+      const counts = {};
+      const mine = [];
+      rows.forEach((row) => {
+        const id = String(row.post_id);
+        counts[id] = (counts[id] || 0) + 1;
+        if (row.player_id === forHandle) mine.push(id);
+      });
+      setLikedPostIds(mine);
+      writeLocalJson("vicetagram_likes_" + forHandle, mine);
+      setPosts((prev) => prev.map((post) => ({
+        ...post,
+        likes: counts[String(post.id)] || 0,
+      })));
+    } catch {}
+  }
+
+  async function syncSavedPosts(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        "/rest/v1/saved_posts?player_id=eq." + encodeURIComponent(forHandle) + "&select=post_id"
+      );
+      if (!Array.isArray(rows)) return;
+      const mine = rows.map((row) => String(row.post_id));
+      setSavedPostIds(mine);
+      writeLocalJson("vicetagram_saved_" + forHandle, mine);
+    } catch {}
+  }
+
   async function refreshAllData() {
     const localMap = readLocalJson("vicetagram_profiles_map", {});
     let remoteProfiles = [];
@@ -1073,6 +1107,9 @@ export default function VicetagramPage() {
       const postRows = await sbFetch("/rest/v1/posts?select=*&order=created_at.desc");
       if (Array.isArray(postRows)) setPosts(postRows);
     } catch {}
+
+    await syncPostLikes(activeHandle);
+    await syncSavedPosts(activeHandle);
 
     try {
       const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
@@ -1210,6 +1247,13 @@ export default function VicetagramPage() {
           { event: "*", schema: "public", table: "direct_message_presence", filter: `recipient_id=eq.${activeHandle}` },
           () => {
             if (!disposed && activeChatHandle) void refreshPeerTyping(activeChatHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "post_likes" },
+          () => {
+            if (!disposed) void syncPostLikes(activeHandle);
           }
         )
         .subscribe((status) => {
@@ -2555,17 +2599,58 @@ export default function VicetagramPage() {
     await sendRemoteDirectMessage(activeChatHandle, text);
   }
 
-  function toggleLikePost(pid, postAuthor = "") {
-    const isAlreadyLiked = likedPostIds.includes(pid);
+  function isPostLiked(pid) {
+    return likedPostIds.some((id) => String(id) === String(pid));
+  }
+
+  function isPostSaved(pid) {
+    return savedPostIds.some((id) => String(id) === String(pid));
+  }
+
+  async function toggleLikePost(pid, postAuthor = "") {
+    const postId = String(pid);
+    const isAlreadyLiked = isPostLiked(postId);
+
+    try {
+      if (isAlreadyLiked) {
+        await sbFetch(
+          "/rest/v1/post_likes?post_id=eq." + encodeURIComponent(postId) +
+            "&player_id=eq." + encodeURIComponent(activeHandle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/post_likes", {
+          method: "POST",
+          body: JSON.stringify({ post_id: postId, player_id: activeHandle }),
+        });
+      }
+    } catch (error) {
+      const next = isAlreadyLiked
+        ? likedPostIds.filter((id) => String(id) !== postId)
+        : [...likedPostIds.map(String), postId];
+      setLikedPostIds(next);
+      writeLocalJson("vicetagram_likes_" + activeHandle, next);
+      setInfoMsg("Me gusta guardado en este dispositivo; falta sincronizar la migración de interacciones.");
+      return;
+    }
+
     setLikedPostIds((prev) => {
-      const next = isAlreadyLiked ? prev.filter((x) => x !== pid) : [...prev, pid];
-      writeLocalJson(`vicetagram_likes_${activeHandle}`, next);
+      const next = isAlreadyLiked
+        ? prev.filter((id) => String(id) !== postId)
+        : [...prev.map(String), postId];
+      writeLocalJson("vicetagram_likes_" + activeHandle, next);
       return next;
     });
+    setPosts((prev) => prev.map((post) => (
+      String(post.id) === postId
+        ? { ...post, likes: Math.max(0, (Number(post.likes) || 0) + (isAlreadyLiked ? -1 : 1)) }
+        : post
+    )));
+
     if (!isAlreadyLiked && postAuthor && postAuthor !== activeHandle) {
       pushNotification(
-        `A @${activeHandle} le gustó tu publicación`,
-        `Interacción en publicación de @${postAuthor}`,
+        "A @" + activeHandle + " le gustó tu publicación",
+        "Interacción en publicación de @" + postAuthor,
         "post",
         pid,
         "likes",
@@ -2574,10 +2659,38 @@ export default function VicetagramPage() {
     }
   }
 
-  function toggleSavePost(pid) {
+  async function toggleSavePost(pid) {
+    const postId = String(pid);
+    const isAlreadySaved = isPostSaved(postId);
+
+    try {
+      if (isAlreadySaved) {
+        await sbFetch(
+          "/rest/v1/saved_posts?post_id=eq." + encodeURIComponent(postId) +
+            "&player_id=eq." + encodeURIComponent(activeHandle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/saved_posts", {
+          method: "POST",
+          body: JSON.stringify({ post_id: postId, player_id: activeHandle }),
+        });
+      }
+    } catch {
+      const next = isAlreadySaved
+        ? savedPostIds.filter((id) => String(id) !== postId)
+        : [...savedPostIds.map(String), postId];
+      setSavedPostIds(next);
+      writeLocalJson("vicetagram_saved_" + activeHandle, next);
+      setInfoMsg("Publicación guardada en este dispositivo; falta sincronizar la migración de interacciones.");
+      return;
+    }
+
     setSavedPostIds((prev) => {
-      const next = prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid];
-      writeLocalJson(`vicetagram_saved_${activeHandle}`, next);
+      const next = isAlreadySaved
+        ? prev.filter((id) => String(id) !== postId)
+        : [...prev.map(String), postId];
+      writeLocalJson("vicetagram_saved_" + activeHandle, next);
       return next;
     });
   }
@@ -2694,7 +2807,7 @@ export default function VicetagramPage() {
 
   const displayedProfilePosts =
     profileGridTab === "saved"
-      ? posts.filter((p) => savedPostIds.includes(p.id))
+      ? posts.filter((p) => isPostSaved(p.id))
       : profileGridTab === "repost"
       ? posts.filter((p) => repostedPostIds.includes(p.id))
       : myPosts;
@@ -3677,7 +3790,7 @@ export default function VicetagramPage() {
               {viewedPost.image_url && (
                 <div
                   onDoubleClick={() => {
-                    if (!likedPostIds.includes(viewedPost.id)) {
+                    if (!isPostLiked(viewedPost.id)) {
                       toggleLikePost(viewedPost.id, viewedPost.player_id);
                       setInfoMsg("Te gustó esta foto ♥");
                     }
@@ -3701,13 +3814,13 @@ export default function VicetagramPage() {
                       style={{
                         border: "none",
                         background: "transparent",
-                        color: likedPostIds.includes(viewedPost.id) ? "#EF4444" : theme.text,
+                        color: isPostLiked(viewedPost.id) ? "#EF4444" : theme.text,
                         fontSize: "20px",
                         cursor: "pointer",
                         padding: 0,
                       }}
                     >
-                      {likedPostIds.includes(viewedPost.id) ? "♥" : "♡"}
+                      {isPostLiked(viewedPost.id) ? "♥" : "♡"}
                     </button>
                     <button
                       type="button"
@@ -3730,7 +3843,7 @@ export default function VicetagramPage() {
                     style={{
                       border: "none",
                       background: "transparent",
-                      color: savedPostIds.includes(viewedPost.id) ? "#F59E0B" : theme.text,
+                      color: isPostSaved(viewedPost.id) ? "#F59E0B" : theme.text,
                       fontSize: "19px",
                       cursor: "pointer",
                       padding: 0,
@@ -5142,8 +5255,8 @@ export default function VicetagramPage() {
                       .filter((p) => !blockedUsers.includes(p.player_id))
                       .map((p, idx) => {
                         const pid = p.id || idx;
-                        const liked = likedPostIds.includes(pid);
-                        const saved = savedPostIds.includes(pid);
+                        const liked = isPostLiked(pid);
+                        const saved = isPostSaved(pid);
                         const reposted = repostedPostIds.includes(pid);
                         const commentsForPost = postComments[pid] || [];
                         const authorProf = directoryProfiles.find((u) => u.player_id === p.player_id);
