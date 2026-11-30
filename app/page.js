@@ -863,7 +863,7 @@ export default function VicetagramPage() {
     } catch {}
 
     try {
-      const commentRows = await sbFetch("/rest/v1/post_comments?select=*&order=created_at.asc");
+      const commentRows = await sbFetch("/rest/v1/comments?select=*&order=created_at.asc");
       if (Array.isArray(commentRows) && commentRows.length > 0) {
         const groupedComments = { ...readLocalJson("vicetagram_comments_global", {}) };
         for (const c of commentRows) {
@@ -875,7 +875,7 @@ export default function VicetagramPage() {
           if (!exists) {
             groupedComments[c.post_id].push({
               id: c.id,
-              author: c.author_id || "usuario",
+              author: c.player_id || "usuario",
               text: c.body,
             });
           }
@@ -890,16 +890,15 @@ export default function VicetagramPage() {
     if (!signalId || !candidateObj) return;
     try {
       const rows = await sbFetch(
-        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,caller_candidates,callee_candidates`
+        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,ice_candidates`
       );
       const current = Array.isArray(rows) ? rows[0] : null;
       if (!current) return;
-      const field = role === "caller" ? "caller_candidates" : "callee_candidates";
-      const existingList = Array.isArray(current[field]) ? current[field] : [];
-      const nextList = [...existingList, candidateObj];
+      const existingList = Array.isArray(current.ice_candidates) ? current.ice_candidates : [];
+      const nextList = [...existingList, { role, candidate: candidateObj }];
       await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
         method: "PATCH",
-        body: JSON.stringify({ [field]: nextList, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ ice_candidates: nextList, updated_at: new Date().toISOString() }),
       });
     } catch {}
   }
@@ -935,14 +934,11 @@ export default function VicetagramPage() {
         });
       }
 
-      const remoteCandidates =
-        role === "caller"
-          ? Array.isArray(sig.callee_candidates)
-            ? sig.callee_candidates
-            : []
-          : Array.isArray(sig.caller_candidates)
-          ? sig.caller_candidates
-          : [];
+      const remoteRole = role === "caller" ? "callee" : "caller";
+      const allCandidates = Array.isArray(sig.ice_candidates) ? sig.ice_candidates : [];
+      const remoteCandidates = allCandidates
+        .filter((item) => item?.role === remoteRole && item?.candidate)
+        .map((item) => item.candidate);
 
       if (pc.remoteDescription && remoteCandidates.length > addedRemoteIceCountRef.current) {
         const sliceToAdd = remoteCandidates.slice(addedRemoteIceCountRef.current);
@@ -1251,8 +1247,7 @@ export default function VicetagramPage() {
           callee_id: targetHandle,
           call_type: type,
           status: "ringing",
-          caller_candidates: [],
-          callee_candidates: [],
+          ice_candidates: [],
         }),
       });
       const row = Array.isArray(created) ? created[0] : created;
@@ -1519,11 +1514,7 @@ export default function VicetagramPage() {
           headers: { Prefer: "return=representation" },
           body: JSON.stringify({
             player_id: activeHandle,
-            display_name: activeDisplayName,
-            avatar_url: avatarUrl,
-            text: storyTextDraft.trim(),
             image_url: uploadedStoryUrl,
-            close_friends: storyCloseFriendsOnly,
             expires_at: new Date(expiresAt).toISOString(),
           }),
         });
@@ -2512,11 +2503,11 @@ export default function VicetagramPage() {
     });
 
     try {
-      await sbFetch("/rest/v1/post_comments", {
+      await sbFetch("/rest/v1/comments", {
         method: "POST",
         body: JSON.stringify({
           post_id: pid,
-          author_id: activeHandle,
+          player_id: activeHandle,
           body: cleanComment,
         }),
       });
