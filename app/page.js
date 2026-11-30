@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/^[\'"]|[\'"]$/g, "");
 const SUPABASE_ANON_KEY = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim().replace(/^[\'"]|[\'"]$/g, "");
@@ -1164,14 +1165,75 @@ export default function VicetagramPage() {
     });
   }, [activeHandle, soundTone, soundVolume, muteNotifications, notifPrefs]);
 
+  // Realtime para mensajes: la suscripción acelera la sincronización entre sesiones.
+  // El polling más lento se conserva como respaldo ante desconexiones del socket.
+  useEffect(() => {
+    if (screen !== "app" || !activeHandle || !SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+
+    let realtimeClient = null;
+    let channel = null;
+    let disposed = false;
+
+    try {
+      const accessToken = window.sessionStorage.getItem("vicetagram_access_token") || "";
+      if (!accessToken) return;
+
+      realtimeClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      realtimeClient.realtime.setAuth(accessToken);
+
+      const channelName = `vicetagram-dm-${activeHandle.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      channel = realtimeClient
+        .channel(channelName)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "direct_messages", filter: `sender_id=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncDirectMessages(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "direct_messages", filter: `recipient_id=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncDirectMessages(activeHandle);
+          }
+        )
+        .subscribe((status) => {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.warn("Realtime de mensajes no disponible; se mantiene la sincronización de respaldo.");
+          }
+        });
+    } catch (realtimeError) {
+      console.warn("No se pudo iniciar Realtime de mensajes:", realtimeError?.message || realtimeError);
+    }
+
+    return () => {
+      disposed = true;
+      if (realtimeClient && channel) {
+        void realtimeClient.removeChannel(channel);
+      }
+    };
+  }, [screen, activeHandle, blockedUsers]);
+
   useEffect(() => {
     if (screen !== "app" || !activeHandle) return;
     refreshAllData();
-    const timer = setInterval(() => {
-      syncDirectMessages(activeHandle);
+    const callSignalTimer = setInterval(() => {
       syncCallSignals(activeHandle);
     }, 2500);
-    return () => clearInterval(timer);
+    const dmFallbackTimer = setInterval(() => {
+      syncDirectMessages(activeHandle);
+    }, 10000);
+    return () => {
+      clearInterval(callSignalTimer);
+      clearInterval(dmFallbackTimer);
+    };
   }, [screen, activeHandle, callState.status, callState.signalId, blockedUsers]);
 
   useEffect(() => {
