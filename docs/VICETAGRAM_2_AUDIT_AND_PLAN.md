@@ -208,3 +208,10 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - El perfil permite bloquear/desbloquear y enviar reportes. La lista de bloqueos se sincroniza con Supabase y Realtime.
 - No se asigna el rol propietario. La revisión de reportes por RPC solo funciona después de que el propietario autorizado exista.
 - La migración 009 de bloqueos/reportes está preparada y NO se ha ejecutado.
+
+
+## Mejores Amigos persistentes (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300010_close_friends.sql`: lista privada `close_friends`, columna `stories.close_friends_only` y políticas de lectura para tabla y archivos.
+- La lista se sincroniza entre dispositivos y en Realtime. Las historias marcadas como solo Mejores Amigos se sirven únicamente al dueño y a los miembros de su lista; la regla se aplica también al objeto privado de Storage.
+- La migración 010 de Mejores Amigos está preparada y NO se ha ejecutado.
