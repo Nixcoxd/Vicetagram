@@ -121,3 +121,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Se conserva polling de respaldo, ahora cada 10 segundos en lugar de cada 1,6 segundos.
 - La suscripción se limpia y vuelve a crear al cambiar de cuenta o conversación.
 - Pendiente: validar en Preview con dos cuentas que `direct_message_presence` esté incluida en `supabase_realtime` y que sus políticas permitan los eventos necesarios.
+
+
+## Preparación de Auth y seguridad de llamadas (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300001_vicetagram_signup_and_call_signals_security.sql` para el esquema compartido: usa `profiles.player_id`, `email`, `display_name`, `account_type` y `auth_user_id`; no usa columnas heredadas `username`/`user_id`.
+- La migración crea perfiles nuevos al registrarse en Supabase Auth, sin vincular perfiles legados por correo antes de verificarlo. La vinculación de perfiles existentes continúa usando el RPC autenticado `claim_my_vicetagram_profile`.
+- La migración elimina la política abierta `allow_all_call_signals_dev`, limita la señalización a participantes y protege campos de identidad, SDP, candidatos ICE y transiciones de estado.
+- El cliente ya no consulta perfiles por correo antes del registro; Auth y el índice único del servidor resuelven la unicidad sin exponer correos.
+- La migración está preparada en el repositorio, pero NO se ha ejecutado. Antes de aplicarla manualmente hay que confirmar en Supabase que `call_signals.ice_candidates` es JSONB, que existen `duration_seconds` y las columnas de perfil esperadas, y que no hay otros triggers de alta de perfil que dupliquen la creación.
