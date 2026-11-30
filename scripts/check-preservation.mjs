@@ -50,6 +50,11 @@ const turnRoute = await readFile(
   new URL("../app/api/turn-credentials/route.js", import.meta.url),
   "utf8"
 );
+const postViewsMigration = await readFile(
+  new URL("../supabase/migrations/202611300011_post_views.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -195,6 +200,12 @@ assert.ok(turnRoute.includes("auth.getUser"));
 assert.ok(turnRoute.includes("TURN_SHARED_SECRET"));
 assert.ok(page.includes("async function getIceServers"));
 assert.ok(page.includes("iceServers: await getIceServers()"));
+assert.ok(postViewsMigration.includes("create table if not exists public.post_views"));
+assert.ok(postViewsMigration.includes("post_views_insert_self"));
+assert.ok(page.includes("recordPostView"));
+assert.ok(page.includes("/rest/v1/post_views"));
+assert.ok(page.includes("onPlay={() => { void recordPostView"));
+
 
 
 
