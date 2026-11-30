@@ -4470,12 +4470,12 @@ export default function VicetagramPage() {
                         <img
                           src={st.image_url}
                           alt="Recuerdo"
-                          onClick={() => setStoryViewer(st)}
+                          onClick={() => { void openStory(st); }}
                           style={{ width: "100%", height: "120px", objectFit: "cover", borderRadius: "8px", cursor: "pointer" }}
                         />
                       ) : (
                         <div
-                          onClick={() => setStoryViewer(st)}
+                          onClick={() => { void openStory(st); }}
                           style={{
                             height: "120px",
                             borderRadius: "8px",
@@ -5309,7 +5309,7 @@ export default function VicetagramPage() {
                         type="button"
                         onClick={() => {
                           if (inspectedActiveStory) {
-                            setStoryViewer(inspectedActiveStory);
+                            void openStory(inspectedActiveStory);
                           } else {
                             setEnlargedAvatar({
                               url: inspectedUser.avatar_url,
@@ -5488,7 +5488,7 @@ export default function VicetagramPage() {
                       type="button"
                       onClick={() => {
                         if (myActiveStories.length > 0) {
-                          setStoryViewer(myActiveStories[0]);
+                          void openStory(myActiveStories[0]);
                         } else {
                           setStoryComposerOpen(true);
                         }
@@ -5544,7 +5544,7 @@ export default function VicetagramPage() {
                         <button
                           key={st.id}
                           type="button"
-                          onClick={() => setStoryViewer(st)}
+                          onClick={() => { void openStory(st); }}
                           style={{
                             display: "grid",
                             justifyItems: "center",
@@ -6713,7 +6713,7 @@ export default function VicetagramPage() {
                         type="button"
                         onClick={() => {
                           if (myActiveStories.length > 0) {
-                            setStoryViewer(myActiveStories[0]);
+                            void openStory(myActiveStories[0]);
                           } else {
                             setEnlargedAvatar({
                               url: avatarUrl,
@@ -6980,7 +6980,7 @@ export default function VicetagramPage() {
                         type="button"
                         onClick={() => {
                           const foundStory = myMemoryStories.find((s) => s.id === hl.story_id);
-                          if (foundStory) setStoryViewer(foundStory);
+                          if (foundStory) void openStory(foundStory);
                         }}
                         style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer", padding: 0 }}
                       >
