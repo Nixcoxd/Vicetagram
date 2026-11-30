@@ -1206,6 +1206,20 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function syncCloseFriends(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        "/rest/v1/close_friends?owner_player=eq." + encodeURIComponent(forHandle) + "&select=friend_player"
+      );
+      if (Array.isArray(rows)) {
+        const handles = rows.map((row) => row.friend_player).filter(Boolean);
+        setCloseFriends(handles);
+        writeLocalJson("vicetagram_closefriends_" + forHandle, handles);
+      }
+    } catch {}
+  }
+
   async function syncBlockedUsers(forHandle = activeHandle) {
     if (!forHandle) return;
     try {
@@ -1336,6 +1350,7 @@ export default function VicetagramPage() {
     await syncSavedPosts(activeHandle);
     await syncNotifications(activeHandle);
     await syncBlockedUsers(activeHandle);
+    await syncCloseFriends(activeHandle);
 
     try {
       const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
@@ -1504,6 +1519,13 @@ export default function VicetagramPage() {
           { event: "*", schema: "public", table: "user_blocks", filter: `blocker_player=eq.${activeHandle}` },
           () => {
             if (!disposed) void syncBlockedUsers(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "close_friends", filter: `owner_player=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncCloseFriends(activeHandle);
           }
         )
         .subscribe((status) => {
