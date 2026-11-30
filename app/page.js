@@ -1852,20 +1852,18 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      try {
-        await sbFetch("/auth/v1/recover", {
-          method: "POST",
-          body: JSON.stringify({
-            email: cleanEmail,
-            redirect_to: typeof window !== "undefined" ? window.location.origin : undefined,
-          }),
-        });
-      } catch {}
-
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      setRecoverCodeGenerated(code);
+      await sbFetch("/auth/v1/recover", {
+        method: "POST",
+        body: JSON.stringify({
+          email: cleanEmail,
+          redirect_to: typeof window !== "undefined" ? window.location.origin : undefined,
+        }),
+      });
+      setRecoverCodeInput("");
       setRecoverStep("reset");
-      setInfoMsg(`Solicitud enviada a ${cleanEmail}. Código de verificación: ${code}`);
+      setInfoMsg("Te enviamos un código de recuperación a tu correo. Revisa también la carpeta de spam.");
+    } catch (err) {
+      setErrorMsg(err?.message || "No se pudo enviar el correo de recuperación. Inténtalo nuevamente.");
     } finally {
       setLoading(false);
     }
@@ -1876,8 +1874,9 @@ export default function VicetagramPage() {
     setErrorMsg("");
     setInfoMsg("");
 
-    if (recoverCodeInput.trim() !== recoverCodeGenerated) {
-      setErrorMsg("El código de recuperación no coincide.");
+    const recoveryCode = recoverCodeInput.trim();
+    if (!recoveryCode) {
+      setErrorMsg("Ingresa el código recibido por correo.");
       return;
     }
     if (!newPasswordValid) {
@@ -1892,16 +1891,45 @@ export default function VicetagramPage() {
     setLoading(true);
     try {
       const cleanEmail = recoverEmail.trim().toLowerCase();
-      setEmail(cleanEmail);
-      setPassword(newPassword);
+      const verification = await sbFetch("/auth/v1/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          email: cleanEmail,
+          token: recoveryCode,
+          type: "recovery",
+        }),
+      });
 
+      if (!verification?.access_token) {
+        throw new Error("El código no generó una sesión de recuperación válida. Solicita un código nuevo.");
+      }
+
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem("vicetagram_access_token", verification.access_token);
+        if (verification.refresh_token) {
+          window.sessionStorage.setItem("vicetagram_refresh_token", verification.refresh_token);
+        }
+      }
+
+      await sbFetch("/auth/v1/user", {
+        method: "PUT",
+        body: JSON.stringify({ password: newPassword }),
+      });
+
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("vicetagram_access_token");
+        window.sessionStorage.removeItem("vicetagram_refresh_token");
+      }
+      setPassword("");
       setRecoverCodeInput("");
       setNewPassword("");
       setConfirmPassword("");
       setRecoverStep("request");
       setAuthTab("login");
       setScreen("auth");
-      setInfoMsg(`Contraseña actualizada para ${cleanEmail}. Ya puedes iniciar sesión.`);
+      setInfoMsg("Tu contraseña fue actualizada correctamente. Ya puedes iniciar sesión.");
+    } catch (err) {
+      setErrorMsg(err?.message || "No se pudo actualizar la contraseña. Comprueba el código e inténtalo de nuevo.");
     } finally {
       setLoading(false);
     }
