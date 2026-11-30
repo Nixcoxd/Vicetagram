@@ -2000,9 +2000,10 @@ export default function VicetagramPage() {
     setErrorMsg("");
 
     if (!storyTextDraft.trim() && !storyImageFile) {
-      setErrorMsg("Agrega una foto o escribe un texto para tu historia de 24 horas.");
+      setErrorMsg("Agrega una foto, un video o escribe un texto para tu historia de 24 horas.");
       return;
     }
+
     const storyIsVideo = Boolean(storyImageFile && ["video/mp4", "video/webm"].includes(storyImageFile.type));
     const storyImageTypes = ["image/png", "image/jpeg", "image/webp"];
     if (storyImageFile && (
@@ -2017,9 +2018,8 @@ export default function VicetagramPage() {
     }
 
     setLoading(true);
+    let uploadedStoryRef = "";
     try {
-      let uploadedStoryRef = "";
-      let uploadedStoryUrl = "";
       if (storyImageFile) {
         const storyBucket = storyIsVideo ? "reels-private" : "captures-private";
         const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
@@ -2029,46 +2029,51 @@ export default function VicetagramPage() {
           body: storyImageFile,
         });
         uploadedStoryRef = storyBucket + "/" + safeName;
-        uploadedStoryUrl = await signStorageReference(uploadedStoryRef);
       }
 
-      const createdAt = Date.now();
-      const expiresAt = createdAt + TWENTY_FOUR_HOURS_MS;
-      const newStory = {
-        id: createdAt,
+      const expiresAt = new Date(Date.now() + TWENTY_FOUR_HOURS_MS).toISOString();
+      const storyPayload = {
+        player_id: activeHandle,
+        image_url: storyIsVideo ? null : (uploadedStoryRef || null),
+        media_type: storyIsVideo ? "video" : "image",
+        video_url: storyIsVideo ? uploadedStoryRef : null,
+        story_text: storyTextDraft.trim() || null,
+        close_friends_only: Boolean(storyCloseFriendsOnly),
+        expires_at: expiresAt,
+      };
+      const inserted = await sbFetch("/rest/v1/stories", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(storyPayload),
+      });
+      const row = Array.isArray(inserted) ? inserted[0] : inserted;
+      if (!row?.id) throw new Error("Supabase no devolvió el ID de la historia.");
+
+      const mediaReference = storyIsVideo ? row.video_url : row.image_url;
+      const signedMediaUrl = mediaReference ? await signStorageReference(mediaReference) : "";
+      const createdAt = Date.parse(row.created_at) || Date.now();
+      const normalizedStory = {
+        ...row,
+        id: row.id,
         player_id: activeHandle,
         display_name: activeDisplayName,
         avatar_url: avatarUrl,
-        text: storyTextDraft.trim(),
-        image_url: storyIsVideo ? "" : uploadedStoryUrl,
-        video_url: storyIsVideo ? uploadedStoryUrl : "",
-        media_type: storyIsVideo ? "video" : "image",
-        close_friends: storyCloseFriendsOnly,
-        close_friends_only: storyCloseFriendsOnly,
+        text: row.story_text || "",
+        image_url: storyIsVideo ? "" : signedMediaUrl,
+        video_url: storyIsVideo ? signedMediaUrl : "",
+        media_type: row.media_type || (storyIsVideo ? "video" : "image"),
+        close_friends: Boolean(row.close_friends_only),
+        close_friends_only: Boolean(row.close_friends_only),
         created_at: createdAt,
-        expires_at: expiresAt,
+        expires_at: Date.parse(row.expires_at) || Date.parse(expiresAt),
         viewers: [],
       };
 
-      const nextStories = [newStory, ...allStories];
-      setAllStories(nextStories);
-      writeLocalJson("vicetagram_stories_global", nextStories);
-
-      try {
-        await sbFetch("/rest/v1/stories", {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            image_url: storyIsVideo ? null : uploadedStoryRef,
-            media_type: storyIsVideo ? "video" : "image",
-            video_url: storyIsVideo ? uploadedStoryRef : null,
-            story_text: storyTextDraft.trim() || null,
-            close_friends_only: Boolean(storyCloseFriendsOnly),
-            expires_at: new Date(expiresAt).toISOString(),
-          }),
-        });
-      } catch {}
+      setAllStories((prev) => {
+        const next = [normalizedStory, ...prev.filter((story) => String(story.id) !== String(row.id))];
+        writeLocalJson("vicetagram_stories_global", next);
+        return next;
+      });
 
       setStoryTextDraft("");
       setStoryImageFile(null);
@@ -2076,7 +2081,16 @@ export default function VicetagramPage() {
       setStoryComposerOpen(false);
       setInfoMsg("Historia publicada por 24 horas. Luego quedará en tus Recuerdos.");
     } catch (err) {
-      setErrorMsg(`No se pudo subir la historia: ${err?.message || "Error"}`);
+      if (uploadedStoryRef) {
+        const objectRef = storageObjectFromValue(uploadedStoryRef);
+        if (objectRef) {
+          const encodedPath = objectRef.path.split("/").map(encodeURIComponent).join("/");
+          try {
+            await sbFetch("/storage/v1/object/" + objectRef.bucket + "/" + encodedPath, { method: "DELETE" });
+          } catch {}
+        }
+      }
+      setErrorMsg(`No se pudo publicar la historia: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
     }
