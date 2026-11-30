@@ -4802,6 +4802,11 @@ export default function VicetagramPage() {
                     <div style={{ fontSize: "11px", color: "#A1A1AA" }}>
                       {storyViewer.expires_at ? formatTimeRemaining(storyViewer.expires_at) : "Historia activa"}
                     </div>
+                    {storyViewer.player_id === activeHandle && (
+                      <div style={{ fontSize: "11px", color: "#F9A8D4" }}>
+                        {(storyViewer.viewers || []).length} visualizaciones
+                      </div>
+                    )}
                   </div>
                 </div>
                 <button
