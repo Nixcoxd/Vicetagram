@@ -158,3 +158,11 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - El cliente sincroniza los Me gusta, sus contadores y publicaciones guardadas con Supabase; los Me gusta reciben actualizaciones Realtime. En el primer inicio de sesión después de aplicar la migración, intenta importar los IDs locales con inserción idempotente para evitar duplicados. Si la migración todavía no está aplicada, la interfaz conserva el respaldo local e informa que la sincronización está pendiente.
 - Las notificaciones de Me gusta/comentarios/respuestas de historia que se mostraban al propio autor fueron retiradas; el sistema de notificaciones persistentes para el destinatario sigue pendiente. Las alertas locales de mensajes y llamadas se conservan.
 - La migración 003 de interacciones está preparada y NO se ha ejecutado en Supabase.
+
+
+## Notificaciones persistentes (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300004_notifications.sql`: tabla privada por destinatario y notificaciones generadas por eventos de likes, comentarios, solicitudes/seguimientos, mensajes y llamadas.
+- El cliente sincroniza el Centro de notificaciones con Supabase Realtime, aplica las preferencias y filtros locales de cuentas bloqueadas/silenciadas y marca todas como leídas en el servidor.
+- Si la migración todavía no se aplica, las alertas locales de mensajes y llamadas conservan su respaldo en el navegador.
+- La migración 004 de notificaciones está preparada y NO se ha ejecutado.
