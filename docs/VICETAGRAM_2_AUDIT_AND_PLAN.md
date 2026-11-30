@@ -224,3 +224,10 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Configuración manual pendiente en Vercel (`vicetagram-9wtu` y Preview): `TURN_URL` (una o varias URLs TURN separadas por comas), `TURN_SHARED_SECRET` (secreto coturn, solo servidor), opcional `TURN_TTL_SECONDS` (300–86400, predeterminado 3600) y `STUN_URLS` opcional. No usar prefijo `NEXT_PUBLIC_` para el secreto.
 - Si existe `SUPABASE_SERVICE_ROLE_KEY` solo en el entorno servidor, el endpoint también comprueba que el perfil exista y no esté suspendido; nunca expone esa clave.
 - No se incluye un servidor TURN ni credenciales de proveedor; la conexión seguirá usando STUN hasta configurar un servicio TURN compatible.
+
+
+## Visualizaciones de Reels (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300011_post_views.sql`: una visualización única por cuenta/Reel, visible para el espectador y contador completo para el dueño; limpieza al eliminar el post y publicación Realtime.
+- La app registra la primera reproducción real del video, no la simple aparición de una miniatura.
+- La migración 011 de vistas de Reels está preparada y NO se ha ejecutado.
