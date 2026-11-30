@@ -1504,7 +1504,7 @@ export default function VicetagramPage() {
         await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(prev.signalId)}`, {
           method: "PATCH",
           body: JSON.stringify({
-            status: prev.status === "connected" || prev.status === "connecting" ? "ended" : "declined",
+            status: prev.status === "ringing_in" ? "declined" : "ended",
             duration_seconds: prev.seconds,
             updated_at: new Date().toISOString(),
           }),
