@@ -80,6 +80,11 @@ for insert to authenticated
 with check (
   player_id = public.current_vicetagram_player_id()
   and exists (
+    select 1 from public.profiles p
+    where p.player_id = public.current_vicetagram_player_id()
+      and coalesce(p.is_banned, false) = false
+  )
+  and exists (
     select 1
     from public.posts p
     where p.id::text = saved_posts.post_id
