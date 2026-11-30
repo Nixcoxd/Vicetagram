@@ -5582,6 +5582,8 @@ export default function VicetagramPage() {
                       .filter((p) => !blockedUsers.includes(p.player_id))
                       .map((p, idx) => {
                         const pid = p.id || idx;
+                        const mediaItems = getPostMediaItems(p);
+                        const mediaIndex = getPostCarouselIndex(pid, mediaItems.length);
                         const liked = isPostLiked(pid);
                         const saved = isPostSaved(pid);
                         const reposted = repostedPostIds.includes(pid);
@@ -5639,17 +5641,37 @@ export default function VicetagramPage() {
                                   style={{ width: "100%", maxHeight: "520px", backgroundColor: "#000000", display: "block" }}
                                 />
                               </div>
-                            ) : p.image_url ? (
+                            ) : mediaItems.length > 0 ? (
                               <div
                                 onDoubleClick={() => {
                                   if (!liked) toggleLikePost(pid, p.player_id);
                                 }}
+                                style={{ position: "relative" }}
                               >
                                 <img
-                                  src={p.image_url}
-                                  alt="Captura"
+                                  src={mediaItems[mediaIndex] || mediaItems[0]}
+                                  alt="Captura " + (mediaIndex + 1)
                                   style={{ width: "100%", maxHeight: "420px", objectFit: "cover", display: "block", cursor: "pointer" }}
                                 />
+                                {mediaItems.length > 1 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      aria-label="Imagen anterior"
+                                      onClick={(event) => { event.stopPropagation(); movePostCarousel(pid, -1, mediaItems.length); }}
+                                      style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "32px", height: "32px", backgroundColor: "rgba(0,0,0,.55)", color: "#FFFFFF", cursor: "pointer" }}
+                                    >‹</button>
+                                    <button
+                                      type="button"
+                                      aria-label="Imagen siguiente"
+                                      onClick={(event) => { event.stopPropagation(); movePostCarousel(pid, 1, mediaItems.length); }}
+                                      style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "32px", height: "32px", backgroundColor: "rgba(0,0,0,.55)", color: "#FFFFFF", cursor: "pointer" }}
+                                    >›</button>
+                                    <div style={{ position: "absolute", bottom: "10px", left: "50%", transform: "translateX(-50%)", padding: "3px 9px", borderRadius: "20px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", fontSize: "11px" }}>
+                                      {mediaIndex + 1}/{mediaItems.length}
+                                    </div>
+                                  </>
+                                )}
                               </div>
                             ) : null}
 
