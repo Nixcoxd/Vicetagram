@@ -29,5 +29,13 @@ assert.ok(page.includes('}, 10000);'));
 
 await assert.rejects(readFile(new URL("../app/api/auth-2fa/route.js", import.meta.url)));
 await assert.rejects(readFile(new URL("../app/api/verify-capture/route.js", import.meta.url)));
+assert.ok(page.includes('pc.onconnectionstatechange'));
+assert.ok(page.includes('pc.connectionState === "connected"'));
+assert.ok(page.includes('status: "connecting"'));
+assert.ok(page.includes('role: "caller"'));
+assert.ok(page.includes('role: "callee"'));
+assert.doesNotMatch(page, /mediaMode: "simulated"/);
+assert.doesNotMatch(page, /setTimeout\(\(\) =>[\s\S]{0,220}status: "connected"/);
 
-console.log("OK: fondo, seis estrellas, Realtime y retirada de endpoints heredados inseguros verificados.");
+
+console.log("OK: fondo, seis estrellas, Realtime, WebRTC no simulado y endpoints heredados seguros verificados.");
