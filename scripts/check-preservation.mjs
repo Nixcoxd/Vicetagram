@@ -46,6 +46,11 @@ const closeFriendsMigration = await readFile(
   new URL("../supabase/migrations/202611300010_close_friends.sql", import.meta.url),
   "utf8"
 );
+const turnRoute = await readFile(
+  new URL("../app/api/turn-credentials/route.js", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -185,6 +190,12 @@ assert.ok(closeFriendsMigration.includes("private.is_vicetagram_close_friend"));
 assert.ok(page.includes("syncCloseFriends"));
 assert.ok(page.includes("toggleCloseFriend"));
 assert.ok(page.includes("close_friends_only: Boolean(storyCloseFriendsOnly)"));
+assert.ok(turnRoute.includes("createHmac"));
+assert.ok(turnRoute.includes("auth.getUser"));
+assert.ok(turnRoute.includes("TURN_SHARED_SECRET"));
+assert.ok(page.includes("async function getIceServers"));
+assert.ok(page.includes("iceServers: await getIceServers()"));
+
 
 
 
