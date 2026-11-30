@@ -4861,6 +4861,71 @@ export default function VicetagramPage() {
           </div>
         )}
 
+        {screen === "app" && reportModalOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 85,
+              backgroundColor: "rgba(0,0,0,.72)",
+              display: "grid",
+              placeItems: "center",
+              padding: "18px",
+            }}
+          >
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                await submitUserReport();
+              }}
+              style={{
+                width: "min(100%, 420px)",
+                backgroundColor: theme.card,
+                color: theme.text,
+                border: "1px solid " + theme.border,
+                borderRadius: "18px",
+                padding: "18px",
+                display: "grid",
+                gap: "12px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                <strong>Reportar a @{reportTargetHandle}</strong>
+                <button type="button" onClick={() => setReportModalOpen(false)} style={{ border: "none", background: "transparent", color: theme.text, cursor: "pointer", fontSize: "18px" }}>✕</button>
+              </div>
+              <label style={{ display: "grid", gap: "6px", fontSize: "12px", color: theme.muted }}>
+                Motivo del reporte
+                <select
+                  value={reportReason}
+                  onChange={(event) => setReportReason(event.target.value)}
+                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid " + theme.border, backgroundColor: theme.elevated, color: theme.text }}
+                >
+                  <option value="spam">Spam o estafa</option>
+                  <option value="harassment">Acoso o amenazas</option>
+                  <option value="impersonation">Suplantación de identidad</option>
+                  <option value="inappropriate_content">Contenido inapropiado</option>
+                  <option value="cheating">Trampas o conducta abusiva</option>
+                  <option value="other">Otro motivo</option>
+                </select>
+              </label>
+              <label style={{ display: "grid", gap: "6px", fontSize: "12px", color: theme.muted }}>
+                Detalles (opcional)
+                <textarea
+                  value={reportDetails}
+                  onChange={(event) => setReportDetails(event.target.value.slice(0, 1000))}
+                  rows={4}
+                  placeholder="Describe brevemente lo ocurrido..."
+                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid " + theme.border, backgroundColor: theme.elevated, color: theme.text, resize: "vertical" }}
+                />
+              </label>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                <button type="button" onClick={() => setReportModalOpen(false)} style={{ padding: "9px 12px", borderRadius: "10px", border: "1px solid " + theme.border, backgroundColor: "transparent", color: theme.text, cursor: "pointer" }}>Cancelar</button>
+                <button type="submit" disabled={!reportTargetHandle} style={{ padding: "9px 12px", borderRadius: "10px", border: "none", backgroundColor: "#4F46E5", color: "#FFFFFF", fontWeight: 700, cursor: "pointer" }}>Enviar reporte</button>
+              </div>
+            </form>
+          </div>
+        )}
+
         {screen === "app" && storyViewer && (
           <div
             style={{
