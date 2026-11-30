@@ -265,6 +265,8 @@ create trigger guard_call_signal_update
 before update on public.call_signals
 for each row execute function public.guard_call_signal_update();
 
+revoke all on function public.guard_call_signal_update() from public, anon, authenticated;
+
 revoke all on table public.call_signals from public, anon, authenticated;
 grant select, insert, update on table public.call_signals to authenticated;
 
