@@ -3070,6 +3070,9 @@ export default function VicetagramPage() {
     });
   }
 
+  const viewedMediaItems = viewedPost ? getPostMediaItems(viewedPost) : [];
+  const viewedMediaIndex = viewedPost ? getPostCarouselIndex(viewedPost.id, viewedMediaItems.length) : 0;
+
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
   const unreadDmCount = unreadPeers.length;
 
@@ -4119,7 +4122,7 @@ export default function VicetagramPage() {
                     style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", display: "block" }}
                   />
                 </div>
-              ) : viewedPost.image_url ? (
+              ) : viewedMediaItems.length > 0 ? (
                 <div
                   onDoubleClick={() => {
                     if (!isPostLiked(viewedPost.id)) {
@@ -4127,13 +4130,32 @@ export default function VicetagramPage() {
                       setInfoMsg("Te gustó esta foto ♥");
                     }
                   }}
-                  style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}
+                  style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center", position: "relative" }}
                 >
                   <img
-                    src={viewedPost.image_url}
-                    alt="Captura completa"
-                    style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
+                    src={viewedMediaItems[viewedMediaIndex] || viewedMediaItems[0]}
+                    alt={"Captura " + (viewedMediaIndex + 1)}
+                    style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", display: "block" }}
                   />
+                  {viewedMediaItems.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Imagen anterior"
+                        onClick={() => movePostCarousel(viewedPost.id, -1, viewedMediaItems.length)}
+                        style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "36px", height: "36px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", cursor: "pointer" }}
+                      >‹</button>
+                      <button
+                        type="button"
+                        aria-label="Imagen siguiente"
+                        onClick={() => movePostCarousel(viewedPost.id, 1, viewedMediaItems.length)}
+                        style={{ position: "absolute", right: "12px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "36px", height: "36px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", cursor: "pointer" }}
+                      >›</button>
+                      <div style={{ position: "absolute", bottom: "12px", left: "50%", transform: "translateX(-50%)", padding: "4px 10px", borderRadius: "20px", backgroundColor: "rgba(0,0,0,.65)", color: "#FFFFFF", fontSize: "12px" }}>
+                        {viewedMediaIndex + 1}/{viewedMediaItems.length}
+                      </div>
+                    </>
+                  )}
                 </div>
               ) : null}
 
