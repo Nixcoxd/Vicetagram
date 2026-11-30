@@ -72,6 +72,20 @@ alter table public.stories
 
 grant insert (close_friends_only, story_text) on table public.stories to authenticated;
 
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'stories_story_text_length_check'
+      and conrelid = 'public.stories'::regclass
+  ) then
+    alter table public.stories
+      add constraint stories_story_text_length_check
+      check (story_text is null or char_length(story_text) <= 1000);
+  end if;
+end
+$;
+
 drop policy if exists stories_select_visible on public.stories;
 create policy stories_select_visible
 on public.stories
