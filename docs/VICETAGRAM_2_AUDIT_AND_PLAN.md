@@ -231,3 +231,9 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Se preparó `supabase/migrations/202611300011_post_views.sql`: una visualización única por cuenta/Reel, visible para el espectador y contador completo para el dueño; limpieza al eliminar el post y publicación Realtime.
 - La app registra la primera reproducción real del video, no la simple aparición de una miniatura.
 - La migración 011 de vistas de Reels está preparada y NO se ha ejecutado.
+
+
+## Texto y reacciones de historias (2026-11-30)
+
+- La migración 010 también persiste `stories.story_text` (máximo 1000 caracteres), para que las historias de texto/caption se sincronicen entre dispositivos.
+- El visor permite respuestas y reacciones rápidas (❤️ 😂 🔥 😍 👏), enviadas como mensajes directos persistentes al autor de la historia.
