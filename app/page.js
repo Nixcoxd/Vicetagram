@@ -1203,16 +1203,22 @@ export default function VicetagramPage() {
   async function refreshAllData() {
     const localMap = readLocalJson("vicetagram_profiles_map", {});
     let remoteProfiles = [];
+    let remoteProfilesLoaded = false;
 
     try {
       const rows = await sbFetch("/rest/v1/profiles?select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role");
-      if (Array.isArray(rows)) remoteProfiles = rows;
+      if (Array.isArray(rows)) {
+        remoteProfiles = rows;
+        remoteProfilesLoaded = true;
+      }
     } catch {}
 
     const combinedByHandle = new Map();
-    Object.values(localMap).forEach((p) => {
-      if (p?.player_id) combinedByHandle.set(p.player_id, p);
-    });
+    if (!remoteProfilesLoaded) {
+      Object.values(localMap).forEach((p) => {
+        if (p?.player_id) combinedByHandle.set(p.player_id, p);
+      });
+    }
     remoteProfiles.forEach((p) => {
       if (p?.player_id) {
         const prev = combinedByHandle.get(p.player_id) || {};
