@@ -889,7 +889,7 @@ export default function VicetagramPage() {
   async function syncStoriesAndComments() {
     try {
       const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
-      if (Array.isArray(storyRows) && storyRows.length > 0) {
+      if (Array.isArray(storyRows)) {
         const normalized = await Promise.all(storyRows.map(async (s) => ({
           ...s,
           image_url: await signStorageReference(s.image_url),
