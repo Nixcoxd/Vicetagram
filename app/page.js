@@ -2838,25 +2838,19 @@ export default function VicetagramPage() {
       resolvedDisplay = userMeta.display_name || resolvedId; 
       resolvedType = userMeta.account_type || resolvedType;
 
-      // Vincula el perfil al UUID inmutable de auth.uid() usando el correo
-      // verificado del JWT. La función RPC valida el correo directamente en auth.users.
-      const claimedProfile = await sbFetch("/rest/v1/rpc/claim_my_vicetagram_profile", {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
-      if (!claimedProfile?.player_id) {
-        throw new Error("No se pudo vincular de forma segura tu perfil. Verifica que la migración de mensajería esté aplicada.");
+      // El trigger seguro de Supabase crea y vincula el perfil durante el registro.
+      // En el inicio de sesión solo leemos el perfil propio; no invocamos RPC privilegiadas.
+      if (!resolvedId) {
+        throw new Error("La cuenta autenticada no contiene un identificador de jugador. Contacta al administrador.");
       }
-
-      // El handle devuelto por la función segura es la identidad del perfil.
       const matchingProfiles = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(claimedProfile.player_id)}&select=player_id,display_name,account_type&limit=2`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(resolvedId)}&select=player_id,display_name,account_type&limit=2`
       );
       if (!Array.isArray(matchingProfiles) || matchingProfiles.length !== 1) {
         throw new Error(
           matchingProfiles?.length > 1
-            ? "Hay más de un perfil para este correo. Contacta al administrador."
-            : "La autenticación fue correcta, pero no existe un perfil asociado a este correo."
+            ? "Hay más de un perfil para este identificador. Contacta al administrador."
+            : "La autenticación fue correcta, pero no se encontró tu perfil vinculado. Contacta al administrador."
         );
       }
       const profile = matchingProfiles[0];
