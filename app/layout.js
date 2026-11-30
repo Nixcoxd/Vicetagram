@@ -18,6 +18,11 @@ export const metadata = {
   applicationName: 'Vicetagram',
   description: 'Red social móvil de capturas reales de GTA VI Online',
   manifest: '/manifest.json',
+  icons: {
+    icon: '/vicetagram-logo.webp',
+    shortcut: '/vicetagram-logo.webp',
+    apple: '/vicetagram-logo.webp'
+  },
   appleWebApp: {
     capable: true,
     title: 'Vicetagram',
