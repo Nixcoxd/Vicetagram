@@ -47,8 +47,8 @@ grant execute on function public.current_vicetagram_player_id() to authenticated
 grant execute on function public.can_view_vicetagram_profile(text) to authenticated;
 
 -- Banned accounts may read their own state but cannot send messages or typing presence.
-drop policy if exists direct_messages_insert_participant on public.direct_messages;
-create policy direct_messages_insert_participant
+drop policy if exists dm_sender_insert on public.direct_messages;
+create policy dm_sender_insert
 on public.direct_messages
 for insert to authenticated
 with check (
@@ -66,8 +66,8 @@ with check (
   )
 );
 
-drop policy if exists direct_message_presence_insert_sender on public.direct_message_presence;
-create policy direct_message_presence_insert_sender
+drop policy if exists dm_presence_insert_sender on public.direct_message_presence;
+create policy dm_presence_insert_sender
 on public.direct_message_presence
 for insert to authenticated
 with check (
@@ -83,8 +83,8 @@ with check (
   )
 );
 
-drop policy if exists direct_message_presence_update_sender on public.direct_message_presence;
-create policy direct_message_presence_update_sender
+drop policy if exists dm_presence_update_sender on public.direct_message_presence;
+create policy dm_presence_update_sender
 on public.direct_message_presence
 for update to authenticated
 using (
