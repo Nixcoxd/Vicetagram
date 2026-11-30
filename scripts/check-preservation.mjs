@@ -235,4 +235,4 @@ assert.ok(page.includes('const bucket = isVideo ? "reels-private" : "captures-pr
 
 
 
-console.log("OK: fondo, seis estrellas, Auth, Realtime, WebRTC, perfiles privados, RLS, Storage y endpoints heredados seguros verificados.");
+console.log("OK: fondo, seis estrellas, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
