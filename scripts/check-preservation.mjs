@@ -139,7 +139,7 @@ assert.ok(privateMediaMigration.includes("can_view_vicetagram_profile"));
 assert.ok(page.includes("signStorageReference"));
 assert.ok(page.includes("storageObjectFromValue"));
 assert.ok(page.includes("/storage/v1/object/captures-private/"));
-assert.ok(page.includes("/storage/v1/object/reels-private/"));
+assert.ok(page.includes('const bucket = isVideo ? "reels-private" : "captures-private"'));
 
 
 
