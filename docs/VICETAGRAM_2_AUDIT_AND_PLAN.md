@@ -245,3 +245,23 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Las historias de video se guardan en `reels-private` con referencia privada `video_url`, y las imágenes en `captures-private`. El campo `media_type` identifica el contenido.
 - Se corrigieron delimitadores dollar-quoted de PostgreSQL en migraciones 003, 009 y 010. Antes de la corrección, esas funciones/bloques DO no eran SQL válido.
 - Se añadió cobertura de preservación para la publicación y visualización de historias de video.
+
+
+## Estado de ejecución — 30-11-2026 (actualizado)
+
+### Supabase definitivo: aplicado
+Se aplicaron en el proyecto `Vicetagram` (`hbxfbyrwdsuvxjaftmzg`, región `us-east-1`) las migraciones de producto 001–011, el puente de compatibilidad de esquema, la retirada de políticas RLS permisivas heredadas, el bloqueo de la tabla antigua `post_comments`, la eliminación del índice redundante y la retirada del trigger duplicado de Auth. La tabla `comments` es la usada por la interfaz. Se verificó que queda un único trigger de alta de usuario y que Supabase no reporta hallazgos críticos.
+
+### Vercel: variables corregidas; despliegue pendiente
+En el proyecto `vicetagram-9wtu` se corrigieron `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` para que apunten al proyecto Supabase definitivo `hbxfbyrwdsuvxjaftmzg`, en Preview, Production y Development. Los despliegues ya existentes conservan sus variables de compilación anteriores hasta una nueva compilación. Vercel rechazó el siguiente despliegue por el límite diario gratuito de 100 despliegues (reintento disponible en 24 horas); no se cambió el plan ni se promovió Production.
+
+### Validación
+El commit `d529423b03b48afd561c3f6178ba4d4672a66a1b` completó las dos comprobaciones de GitHub Actions con SUCCESS. La cabeza posterior `72ec7c70eb6715fdad10000892af97fe32eaf668` tiene una nueva ejecución CI en curso al momento de este registro.
+
+### Pendiente manual antes de Production
+- Esperar el restablecimiento de la cuota Vercel y desplegar la cabeza más reciente como Preview; validar que conecta al Supabase correcto.
+- Ejecutar pruebas de registro/login y flujos entre dos cuentas, especialmente mensajería, recibos, privacidad, historias, Reels, reportes y llamadas.
+- Configurar un proveedor TURN y cargar `TURN_URL` y `TURN_SHARED_SECRET` como variables privadas de servidor.
+- Copiar los medios históricos de los buckets públicos `captures` y `reels` a los buckets privados y actualizar referencias; los buckets antiguos permanecen públicos temporalmente para no romper enlaces existentes.
+- Completar edición avanzada de Reels y pruebas físicas en móvil/tablet/escritorio.
+- Tras las validaciones, fusionar PR #3 (repair a main) y luego PR #4 (feature a repair), o resolver conflictos si GitHub los mantiene.
