@@ -4588,7 +4588,7 @@ export default function VicetagramPage() {
               <input id="vicetagram-field-15"
                 type="text"
                 value={storyTextDraft}
-                onChange={(e) => setStoryTextDraft(e.target.value)}
+                onChange={(e) => setStoryTextDraft(e.target.value.slice(0, 1000))}
                 placeholder="Texto o estado de tu historia..."
                 style={{
                   padding: "10px 12px",
