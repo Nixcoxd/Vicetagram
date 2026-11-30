@@ -27,4 +27,7 @@ assert.ok(page.includes('void realtimeClient.removeChannel(channel)'));
 assert.ok(page.includes('const dmFallbackTimer = setInterval'));
 assert.ok(page.includes('}, 10000);'));
 
-console.log("OK: fondo original, seis niveles, umbral de bloqueo y sincronización Realtime preservados.");
+await assert.rejects(readFile(new URL("../app/api/auth-2fa/route.js", import.meta.url)));
+await assert.rejects(readFile(new URL("../app/api/verify-capture/route.js", import.meta.url)));
+
+console.log("OK: fondo, seis estrellas, Realtime y retirada de endpoints heredados inseguros verificados.");
