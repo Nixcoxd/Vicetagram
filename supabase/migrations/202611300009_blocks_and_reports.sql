@@ -47,6 +47,23 @@ using (blocker_player = public.current_vicetagram_player_id());
 create index if not exists user_blocks_blocked_player_idx
   on public.user_blocks (blocked_player, blocker_player);
 
+create or replace function public.is_vicetagram_blocked(p_other_player_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1 from public.user_blocks b
+    where (b.blocker_player = public.current_vicetagram_player_id() and b.blocked_player = p_other_player_id)
+       or (b.blocker_player = p_other_player_id and b.blocked_player = public.current_vicetagram_player_id())
+  )
+$;
+
+revoke all on function public.is_vicetagram_blocked(text) from public, anon;
+grant execute on function public.is_vicetagram_blocked(text) to authenticated;
+
 create table if not exists public.user_reports (
   id uuid primary key default gen_random_uuid(),
   reporter_player text not null,
@@ -107,11 +124,7 @@ as $$
     from public.profiles p
     where p.player_id = p_target_player_id
       and coalesce(p.is_banned, false) = false
-      and not exists (
-        select 1 from public.user_blocks b
-        where (b.blocker_player = public.current_vicetagram_player_id() and b.blocked_player = p.player_id)
-           or (b.blocker_player = p.player_id and b.blocked_player = public.current_vicetagram_player_id())
-      )
+      and not public.is_vicetagram_blocked(p.player_id)
       and (
         coalesce(p.is_private, false) = false
         or p.player_id = public.current_vicetagram_player_id()
@@ -135,11 +148,7 @@ on public.profiles
 for select to authenticated
 using (
   (coalesce(is_banned, false) = false or player_id = public.current_vicetagram_player_id())
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = public.current_vicetagram_player_id() and b.blocked_player = profiles.player_id)
-       or (b.blocker_player = profiles.player_id and b.blocked_player = public.current_vicetagram_player_id())
-  )
+  and not public.is_vicetagram_blocked(profiles.player_id)
 );
 
 -- A block prevents follow requests and messaging in either direction.
@@ -152,10 +161,11 @@ using (
     from_player = public.current_vicetagram_player_id()
     or to_player = public.current_vicetagram_player_id()
   )
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = friend_requests.from_player and b.blocked_player = friend_requests.to_player)
-       or (b.blocker_player = friend_requests.to_player and b.blocked_player = friend_requests.from_player)
+  and not public.is_vicetagram_blocked(
+    case
+      when friend_requests.from_player = public.current_vicetagram_player_id() then friend_requests.to_player
+      else friend_requests.from_player
+    end
   )
 );
 
@@ -167,11 +177,7 @@ with check (
   from_player = public.current_vicetagram_player_id()
   and from_player <> to_player
   and status in ('pending', 'accepted')
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = from_player and b.blocked_player = to_player)
-       or (b.blocker_player = to_player and b.blocked_player = from_player)
-  )
+  and not public.is_vicetagram_blocked(to_player)
   and exists (
     select 1 from public.profiles target
     where target.player_id = to_player
@@ -191,10 +197,11 @@ for update to authenticated
 using (
   to_player = public.current_vicetagram_player_id()
   and status = 'pending'
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = friend_requests.from_player and b.blocked_player = friend_requests.to_player)
-       or (b.blocker_player = friend_requests.to_player and b.blocked_player = friend_requests.from_player)
+  and not public.is_vicetagram_blocked(
+    case
+      when friend_requests.from_player = public.current_vicetagram_player_id() then friend_requests.to_player
+      else friend_requests.from_player
+    end
   )
 )
 with check (
@@ -208,10 +215,11 @@ on public.direct_messages
 for select to authenticated
 using (
   (sender_id = public.current_vicetagram_player_id() or recipient_id = public.current_vicetagram_player_id())
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = direct_messages.sender_id and b.blocked_player = direct_messages.recipient_id)
-       or (b.blocker_player = direct_messages.recipient_id and b.blocked_player = direct_messages.sender_id)
+  and not public.is_vicetagram_blocked(
+    case
+      when direct_messages.sender_id = public.current_vicetagram_player_id() then direct_messages.recipient_id
+      else direct_messages.sender_id
+    end
   )
 );
 
@@ -221,11 +229,7 @@ on public.direct_messages
 for insert to authenticated
 with check (
   sender_id = public.current_vicetagram_player_id()
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = sender_id and b.blocked_player = recipient_id)
-       or (b.blocker_player = recipient_id and b.blocked_player = sender_id)
-  )
+  and not public.is_vicetagram_blocked(recipient_id)
   and exists (
     select 1 from public.profiles sender
     where sender.player_id = sender_id
@@ -244,18 +248,20 @@ on public.direct_messages
 for update to authenticated
 using (
   (sender_id = public.current_vicetagram_player_id() or recipient_id = public.current_vicetagram_player_id())
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = direct_messages.sender_id and b.blocked_player = direct_messages.recipient_id)
-       or (b.blocker_player = direct_messages.recipient_id and b.blocked_player = direct_messages.sender_id)
+  and not public.is_vicetagram_blocked(
+    case
+      when direct_messages.sender_id = public.current_vicetagram_player_id() then direct_messages.recipient_id
+      else direct_messages.sender_id
+    end
   )
 )
 with check (
   (sender_id = public.current_vicetagram_player_id() or recipient_id = public.current_vicetagram_player_id())
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = direct_messages.sender_id and b.blocked_player = direct_messages.recipient_id)
-       or (b.blocker_player = direct_messages.recipient_id and b.blocked_player = direct_messages.sender_id)
+  and not public.is_vicetagram_blocked(
+    case
+      when direct_messages.sender_id = public.current_vicetagram_player_id() then direct_messages.recipient_id
+      else direct_messages.sender_id
+    end
   )
 );
 
@@ -265,10 +271,11 @@ on public.direct_message_presence
 for select to authenticated
 using (
   (sender_id = public.current_vicetagram_player_id() or recipient_id = public.current_vicetagram_player_id())
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = direct_message_presence.sender_id and b.blocked_player = direct_message_presence.recipient_id)
-       or (b.blocker_player = direct_message_presence.recipient_id and b.blocked_player = direct_message_presence.sender_id)
+  and not public.is_vicetagram_blocked(
+    case
+      when direct_message_presence.sender_id = public.current_vicetagram_player_id() then direct_message_presence.recipient_id
+      else direct_message_presence.sender_id
+    end
   )
 );
 
@@ -278,11 +285,7 @@ on public.direct_message_presence
 for insert to authenticated
 with check (
   sender_id = public.current_vicetagram_player_id()
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = sender_id and b.blocked_player = recipient_id)
-       or (b.blocker_player = recipient_id and b.blocked_player = sender_id)
-  )
+  and not public.is_vicetagram_blocked(recipient_id)
   and exists (
     select 1 from public.profiles sender
     where sender.player_id = sender_id
@@ -300,19 +303,11 @@ on public.direct_message_presence
 for update to authenticated
 using (
   sender_id = public.current_vicetagram_player_id()
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = sender_id and b.blocked_player = recipient_id)
-       or (b.blocker_player = recipient_id and b.blocked_player = sender_id)
-  )
+  and not public.is_vicetagram_blocked(recipient_id)
 )
 with check (
   sender_id = public.current_vicetagram_player_id()
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = sender_id and b.blocked_player = recipient_id)
-       or (b.blocker_player = recipient_id and b.blocked_player = sender_id)
-  )
+  and not public.is_vicetagram_blocked(recipient_id)
 );
 
 drop policy if exists dm_media_read_participant on storage.objects;
@@ -325,10 +320,12 @@ using (
     (storage.foldername(name))[1] = public.current_vicetagram_player_id()
     or (storage.foldername(name))[2] = public.current_vicetagram_player_id()
   )
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = (storage.foldername(name))[1] and b.blocked_player = (storage.foldername(name))[2])
-       or (b.blocker_player = (storage.foldername(name))[2] and b.blocked_player = (storage.foldername(name))[1])
+  and not public.is_vicetagram_blocked(
+    case
+      when (storage.foldername(name))[1] = public.current_vicetagram_player_id()
+        then (storage.foldername(name))[2]
+      else (storage.foldername(name))[1]
+    end
   )
 );
 
@@ -339,10 +336,12 @@ for insert to authenticated
 with check (
   bucket_id = 'dm-media'
   and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_player = (storage.foldername(name))[1] and b.blocked_player = (storage.foldername(name))[2])
-       or (b.blocker_player = (storage.foldername(name))[2] and b.blocked_player = (storage.foldername(name))[1])
+  and not public.is_vicetagram_blocked(
+    case
+      when (storage.foldername(name))[1] = public.current_vicetagram_player_id()
+        then (storage.foldername(name))[2]
+      else (storage.foldername(name))[1]
+    end
   )
   and exists (
     select 1 from public.profiles sender
@@ -365,11 +364,7 @@ using (
   and (
     (
       (storage.foldername(name))[2] = 'avatars'
-      and not exists (
-        select 1 from public.user_blocks b
-        where (b.blocker_player = public.current_vicetagram_player_id() and b.blocked_player = (storage.foldername(name))[1])
-           or (b.blocker_player = (storage.foldername(name))[1] and b.blocked_player = public.current_vicetagram_player_id())
-      )
+      and not public.is_vicetagram_blocked((storage.foldername(name))[1])
     )
     or public.can_view_vicetagram_profile((storage.foldername(name))[1])
   )
