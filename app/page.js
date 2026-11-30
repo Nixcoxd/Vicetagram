@@ -3212,7 +3212,7 @@ export default function VicetagramPage() {
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-01"> setEmail(e.target.value)}
                     placeholder="Correo electrónico"
                     style={{
                       width: "100%",
@@ -3228,7 +3228,7 @@ export default function VicetagramPage() {
                   <input
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-02"> setPassword(e.target.value)}
                     placeholder="Contraseña"
                     style={{
                       width: "100%",
@@ -3286,7 +3286,7 @@ export default function VicetagramPage() {
                   <input
                     type="text"
                     value={playerId}
-                    onChange={(e) => setPlayerId(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-03"> setPlayerId(e.target.value)}
                     placeholder="Usuario único (ej. NixcoxD)"
                     style={{
                       width: "100%",
@@ -3302,7 +3302,7 @@ export default function VicetagramPage() {
                   <input
                     type="text"
                     value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-04"> setDisplayName(e.target.value)}
                     placeholder="Nombre visible en el perfil"
                     style={{
                       width: "100%",
@@ -3318,7 +3318,7 @@ export default function VicetagramPage() {
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-05"> setEmail(e.target.value)}
                     placeholder="Correo electrónico"
                     style={{
                       width: "100%",
@@ -3334,7 +3334,7 @@ export default function VicetagramPage() {
                   <input
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-06"> setPassword(e.target.value)}
                     placeholder="Contraseña (8+ letras, 1 mayúscula, 1 número)"
                     style={{
                       width: "100%",
@@ -3354,7 +3354,7 @@ export default function VicetagramPage() {
                   </div>
                   <select
                     value={accountType}
-                    onChange={(e) => setAccountType(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-07"> setAccountType(e.target.value)}
                     style={{
                       width: "100%",
                       padding: "10px 12px",
@@ -3426,7 +3426,7 @@ export default function VicetagramPage() {
                 <input
                   type="email"
                   value={recoverEmail}
-                  onChange={(e) => setRecoverEmail(e.target.value)}
+                  onChange={(e) = id="vicetagram-form-field-08"> setRecoverEmail(e.target.value)}
                   placeholder="tu-correo@ejemplo.com"
                   style={{
                     width: "100%",
@@ -3465,7 +3465,7 @@ export default function VicetagramPage() {
                   type="text"
                   maxLength={6}
                   value={recoverCodeInput}
-                  onChange={(e) => setRecoverCodeInput(e.target.value)}
+                  onChange={(e) = id="vicetagram-form-field-09"> setRecoverCodeInput(e.target.value)}
                   placeholder="Código de 6 dígitos"
                   style={{
                     width: "100%",
@@ -3482,7 +3482,7 @@ export default function VicetagramPage() {
                 <input
                   type="password"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(e) = id="vicetagram-form-field-10"> setNewPassword(e.target.value)}
                   placeholder="Nueva contraseña (8+ letras, 1 mayúscula, 1 número)"
                   style={{
                     width: "100%",
@@ -3498,7 +3498,7 @@ export default function VicetagramPage() {
                 <input
                   type="password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) = id="vicetagram-form-field-11"> setConfirmPassword(e.target.value)}
                   placeholder="Confirmar nueva contraseña"
                   style={{
                     width: "100%",
@@ -3541,7 +3541,7 @@ export default function VicetagramPage() {
               type="text"
               maxLength={6}
               value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value)}
+              onChange={(e) = id="vicetagram-form-field-12"> setCodeInput(e.target.value)}
               placeholder="123456"
               style={{
                 width: "100%",
@@ -3712,7 +3712,7 @@ export default function VicetagramPage() {
                     <input
                       type="text"
                       value={commentDraft}
-                      onChange={(e) => setCommentDraft(e.target.value)}
+                      onChange={(e) = id="vicetagram-form-field-13"> setCommentDraft(e.target.value)}
                       placeholder="Agrega un comentario..."
                       style={{
                         flex: 1,
@@ -3812,13 +3812,13 @@ export default function VicetagramPage() {
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
+                onChange={(e) = id="vicetagram-form-field-14"> setStoryImageFile(e.target.files?.[0] || null)}
                 style={{ fontSize: "12px", color: theme.text }}
               />
               <input
                 type="text"
                 value={storyTextDraft}
-                onChange={(e) => setStoryTextDraft(e.target.value)}
+                onChange={(e) = id="vicetagram-form-field-15"> setStoryTextDraft(e.target.value)}
                 placeholder="Texto o estado de tu historia..."
                 style={{
                   padding: "10px 12px",
@@ -3833,7 +3833,7 @@ export default function VicetagramPage() {
                 <input
                   type="checkbox"
                   checked={storyCloseFriendsOnly}
-                  onChange={(e) => setStoryCloseFriendsOnly(e.target.checked)}
+                  onChange={(e) = id="vicetagram-form-field-16"> setStoryCloseFriendsOnly(e.target.checked)}
                 />
                 Solo Mejores Amigos (aro verde)
               </label>
@@ -4100,7 +4100,7 @@ export default function VicetagramPage() {
                 type="text"
                 maxLength={60}
                 value={noteBubble}
-                onChange={(e) => setNoteBubble(e.target.value)}
+                onChange={(e) = id="vicetagram-form-field-17"> setNoteBubble(e.target.value)}
                 placeholder="¿Qué estás haciendo o escuchando?"
                 style={{
                   padding: "10px 12px",
@@ -4278,7 +4278,7 @@ export default function VicetagramPage() {
               <input
                 type="text"
                 value={storyReply}
-                onChange={(e) => setStoryReply(e.target.value)}
+                onChange={(e) = id="vicetagram-form-field-18"> setStoryReply(e.target.value)}
                 placeholder="Responde a esta historia..."
                 style={{
                   flex: 1,
@@ -4365,7 +4365,7 @@ export default function VicetagramPage() {
                     <span>Tono de notificación (Web Audio)</span>
                     <select
                       value={soundTone}
-                      onChange={(e) => {
+                      onChange={(e) = id="vicetagram-form-field-19"> {
                         setSoundTone(e.target.value);
                         playNotificationTone(e.target.value, soundVolume, true);
                       }}
@@ -4386,7 +4386,7 @@ export default function VicetagramPage() {
                       max="1"
                       step="0.05"
                       value={soundVolume}
-                      onChange={(e) => setSoundVolume(parseFloat(e.target.value))}
+                      onChange={(e) = id="vicetagram-form-field-20"> setSoundVolume(parseFloat(e.target.value))}
                     />
                   </label>
 
@@ -4426,7 +4426,7 @@ export default function VicetagramPage() {
                       <input
                         type="checkbox"
                         checked={notifPrefs[item.key]}
-                        onChange={(e) => setNotifPrefs((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                        onChange={(e) = id="vicetagram-form-field-21"> setNotifPrefs((prev) => ({ ...prev, [item.key]: e.target.checked }))}
                       />
                     </label>
                   ))}
@@ -4582,7 +4582,7 @@ export default function VicetagramPage() {
                   <input
                     type="text"
                     value={helpInput}
-                    onChange={(e) => setHelpInput(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-22"> setHelpInput(e.target.value)}
                     placeholder="Escribe tu duda sobre Vicetagram..."
                     style={{ flex: 1, padding: "9px 10px", borderRadius: "8px", backgroundColor: "#1C1C1E", color: "#FFFFFF", border: "1px solid #3F3F46", fontSize: "12px" }}
                   />
@@ -4599,7 +4599,7 @@ export default function VicetagramPage() {
                   <input
                     type="text"
                     value={commandInput}
-                    onChange={(e) => setCommandInput(e.target.value)}
+                    onChange={(e) = id="vicetagram-form-field-23"> setCommandInput(e.target.value)}
                     placeholder="/ayuda, /privacidad privada, /dm usuario msg"
                     style={{ flex: 1, padding: "9px 10px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#1C1C1E", color: "#FFFFFF", fontFamily: "monospace", fontSize: "12px" }}
                   />
@@ -5215,7 +5215,7 @@ export default function VicetagramPage() {
                                     <input
                                       type="text"
                                       value={commentDraft}
-                                      onChange={(e) => setCommentDraft(e.target.value)}
+                                      onChange={(e) = id="vicetagram-form-field-24"> setCommentDraft(e.target.value)}
                                       placeholder="Agrega un comentario..."
                                       style={{ flex: 1, padding: "7px 9px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                                     />
@@ -5428,7 +5428,7 @@ export default function VicetagramPage() {
                     )}
                     <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                       <input ref={chatPhotoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
-                        onChange={(e) => {
+                        onChange={(e) = id="vicetagram-form-field-25"> {
                           const file = e.target.files?.[0];
                           if (file) sendChatMediaFile(file, "image");
                           e.target.value = "";
@@ -5451,7 +5451,7 @@ export default function VicetagramPage() {
                       <input
                         type="text"
                         value={chatInput}
-                        onChange={(e) => {
+                        onChange={(e) = id="vicetagram-form-field-26"> {
                           const value = e.target.value;
                           setChatInput(value);
                           if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
@@ -5543,7 +5543,7 @@ export default function VicetagramPage() {
                     <input
                       type="text"
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={(e) = id="vicetagram-form-field-27"> setSearchQuery(e.target.value)}
                       placeholder="Buscar en mensajes..."
                       style={{
                         width: "100%",
@@ -5788,11 +5788,11 @@ export default function VicetagramPage() {
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
                     <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} / id="vicetagram-form-field-28">
                     <input
                       type="text"
                       value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
+                      onChange={(e) = id="vicetagram-form-field-29"> setCaption(e.target.value)}
                       placeholder="Escribe un pie de foto..."
                       style={{
                         padding: "10px 12px",
@@ -5809,7 +5809,7 @@ export default function VicetagramPage() {
                           type="checkbox"
                           checked={aiFilterApplied}
                           disabled={!selectedFile}
-                          onChange={(e) => setAiFilterApplied(e.target.checked)}
+                          onChange={(e) = id="vicetagram-form-field-30"> setAiFilterApplied(e.target.checked)}
                         />
                         Aplicar filtro visual IA (solo en capturas del juego)
                       </label>
@@ -5855,7 +5855,7 @@ export default function VicetagramPage() {
                     <input
                       type="text"
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={(e) = id="vicetagram-form-field-31"> setSearchQuery(e.target.value)}
                       placeholder="Buscar persona registrada..."
                       style={{
                         flex: 1,
@@ -6240,28 +6240,28 @@ export default function VicetagramPage() {
                       <input
                         type="text"
                         value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
+                        onChange={(e) = id="vicetagram-form-field-32"> setDisplayName(e.target.value)}
                         placeholder="Nombre visible"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
                       <textarea
                         rows={2}
                         value={bioText}
-                        onChange={(e) => setBioText(e.target.value)}
+                        onChange={(e) = id="vicetagram-form-field-33"> setBioText(e.target.value)}
                         placeholder="Biografía (opcional)"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
                       <input
                         type="text"
                         value={noteBubble}
-                        onChange={(e) => setNoteBubble(e.target.value)}
+                        onChange={(e) = id="vicetagram-form-field-34"> setNoteBubble(e.target.value)}
                         placeholder="Nota / estado (opcional)"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
                       <input
                         type="text"
                         value={musicTrack}
-                        onChange={(e) => setMusicTrack(e.target.value)}
+                        onChange={(e) = id="vicetagram-form-field-35"> setMusicTrack(e.target.value)}
                         placeholder="Música del perfil (opcional)"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
@@ -6269,7 +6269,7 @@ export default function VicetagramPage() {
                         <span>Estado de cuenta</span>
                         <select
                           value={privateAccount ? "privada" : "publica"}
-                          onChange={(e) => setPrivateAccount(e.target.value === "privada")}
+                          onChange={(e) = id="vicetagram-form-field-36"> setPrivateAccount(e.target.value === "privada")}
                           style={{ padding: "4px 8px", borderRadius: "6px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                         >
                           <option value="publica">Pública</option>
@@ -6278,7 +6278,7 @@ export default function VicetagramPage() {
                       </label>
                       <label style={{ fontSize: "11px", color: theme.muted }}>
                         Foto de perfil:
-                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
+                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} / id="vicetagram-form-field-37">
                       </label>
                       <button
                         type="submit"
@@ -6469,7 +6469,7 @@ export default function VicetagramPage() {
                     <input
                       type="text"
                       value={settingsSearch}
-                      onChange={(e) => setSettingsSearch(e.target.value)}
+                      onChange={(e) = id="vicetagram-form-field-38"> setSettingsSearch(e.target.value)}
                       placeholder="Buscar en configuración..."
                       style={{
                         width: "100%",
