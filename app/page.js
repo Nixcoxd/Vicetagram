@@ -2723,16 +2723,7 @@ export default function VicetagramPage() {
       });
     } catch {}
 
-    if (postAuthor && postAuthor !== activeHandle) {
-      pushNotification(
-        `@${activeHandle} comentó en tu publicación`,
-        cleanComment,
-        "post",
-        pid,
-        "comments",
-        postAuthor
-      );
-    }
+
   }
 
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
@@ -4436,14 +4427,7 @@ export default function VicetagramPage() {
                   `Respondió a tu historia: ${storyReply.trim()}`
                 );
                 if (storyViewer.player_id !== activeHandle) {
-                  pushNotification(
-                    `@${activeHandle} respondió a tu historia`,
-                    storyReply.trim(),
-                    "chat",
-                    activeHandle,
-                    "stories",
-                    activeHandle
-                  );
+                  
                 }
                 setInfoMsg(`Respuesta enviada a @${storyViewer.player_id}.`);
                 setStoryReply("");
