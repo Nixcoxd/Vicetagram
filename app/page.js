@@ -1247,11 +1247,31 @@ export default function VicetagramPage() {
     try {
       const postRows = await sbFetch("/rest/v1/posts?select=*&order=created_at.desc");
       if (Array.isArray(postRows)) {
-        const signedPosts = await Promise.all(postRows.map(async (post) => ({
-          ...post,
-          image_url: await signStorageReference(post.image_url),
-          video_url: await signStorageReference(post.video_url),
-        })));
+        const mediaByPost = {};
+        try {
+          const mediaRows = await sbFetch("/rest/v1/post_media?select=*&order=media_order.asc");
+          if (Array.isArray(mediaRows)) {
+            const signedMediaRows = await Promise.all(mediaRows.map(async (media) => ({
+              ...media,
+              media_url: await signStorageReference(media.media_url),
+            })));
+            signedMediaRows.forEach((media) => {
+              const key = String(media.post_id);
+              if (!mediaByPost[key]) mediaByPost[key] = [];
+              mediaByPost[key].push(media.media_url);
+            });
+          }
+        } catch {}
+
+        const signedPosts = await Promise.all(postRows.map(async (post) => {
+          const imageUrl = await signStorageReference(post.image_url);
+          return {
+            ...post,
+            image_url: imageUrl,
+            video_url: await signStorageReference(post.video_url),
+            media_items: mediaByPost[String(post.id)] || (imageUrl ? [imageUrl] : []),
+          };
+        }));
         setPosts(signedPosts);
       }
     } catch {}
