@@ -81,7 +81,8 @@ assert.ok(coreRlsMigration.includes("drop policy if exists allow_all_stories"));
 assert.ok(coreRlsMigration.includes("drop policy if exists allow_all_friend_requests"));
 assert.ok(coreRlsMigration.includes("captures_authenticated_insert"));
 assert.ok(coreRlsMigration.includes("admin_set_profile_moderation"));
-assert.ok(coreRlsMigration.includes("direct_messages_insert_participant"));
+assert.ok(coreRlsMigration.includes("dm_sender_insert"));
+assert.ok(coreRlsMigration.includes("dm_presence_insert_sender"));
 
 
 
