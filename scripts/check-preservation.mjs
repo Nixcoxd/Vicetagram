@@ -26,6 +26,9 @@ assert.ok(page.includes('filter: `recipient_id=eq.${activeHandle}`'));
 assert.ok(page.includes('void realtimeClient.removeChannel(channel)'));
 assert.ok(page.includes('const dmFallbackTimer = setInterval'));
 assert.ok(page.includes('}, 10000);'));
+assert.ok(page.includes('table: "direct_message_presence"'));
+assert.ok(page.includes('const presenceTimer = setInterval(() => refreshPeerTyping(activeChatHandle), 10000);'));
+
 
 await assert.rejects(readFile(new URL("../app/api/auth-2fa/route.js", import.meta.url)));
 await assert.rejects(readFile(new URL("../app/api/verify-capture/route.js", import.meta.url)));
@@ -38,4 +41,4 @@ assert.doesNotMatch(page, /mediaMode: "simulated"/);
 assert.doesNotMatch(page, /setTimeout\(\(\) =>[\s\S]{0,220}status: "connected"/);
 
 
-console.log("OK: fondo, seis estrellas, Realtime, WebRTC no simulado y endpoints heredados seguros verificados.");
+console.log("OK: fondo, seis estrellas, Realtime de DM/presencia, WebRTC y endpoints heredados seguros verificados.");
