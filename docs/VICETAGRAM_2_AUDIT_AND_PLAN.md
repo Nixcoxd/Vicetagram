@@ -94,3 +94,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Se amplió `scripts/check-preservation.mjs` para verificar ambas suscripciones, limpieza del canal y polling de respaldo.
 - Commit de código: `262c3e4c2aaeb34fc4ef03f5e662b9cdc656a486`. Preview de ese commit completó el build Next.js correctamente.
 - Pendiente: prueba funcional con dos cuentas conectadas al proyecto Supabase objetivo; verificar permisos Realtime y entrega/lectura desde navegador.
+
+
+## Endurecimiento de endpoints heredados (2026-11-30)
+
+- Se retiró `app/api/auth-2fa/route.js`: no tenía referencias desde la interfaz, guardaba contraseñas en texto plano, confiaba en un identificador del cliente y contenía una URL de Supabase ajena/incorrecta.
+- Se retiró `app/api/verify-capture/route.js`: no tenía referencias desde la interfaz, aceptaba el handle desde el cliente, podía usar service_role sin autenticar la solicitud y escribía columnas incompatibles con el esquema confirmado.
+- La autenticación vigente permanece en Supabase Auth desde el cliente con JWT de sesión; no se cambió ni se reinició ninguna cuenta.
+- El script de preservación ahora verifica que ambos endpoints heredados permanezcan ausentes.
+- Estos cambios están únicamente en la rama Preview; no se publicaron en Production.
