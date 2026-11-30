@@ -9,6 +9,22 @@ create unique index if not exists profiles_auth_user_id_unique
   on public.profiles (auth_user_id)
   where auth_user_id is not null;
 
+create or replace function public.current_vicetagram_player_id()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select p.player_id
+  from public.profiles p
+  where p.auth_user_id = (select auth.uid())
+  limit 1
+$;
+
+revoke all on function public.current_vicetagram_player_id() from public, anon;
+grant execute on function public.current_vicetagram_player_id() to authenticated;
+
 do $$
 begin
   if exists (
@@ -109,12 +125,8 @@ create policy call_signals_read_participant
 on public.call_signals
 for select to authenticated
 using (
-  exists (
-    select 1
-    from public.profiles p
-    where p.auth_user_id = (select auth.uid())
-      and p.player_id in (caller_id, callee_id)
-  )
+  caller_id = public.current_vicetagram_player_id()
+  or callee_id = public.current_vicetagram_player_id()
 );
 
 create policy call_signals_insert_caller
@@ -122,19 +134,20 @@ on public.call_signals
 for insert to authenticated
 with check (
   status = 'ringing'
+  and caller_id = public.current_vicetagram_player_id()
   and caller_id <> callee_id
   and offer_sdp is null
   and answer_sdp is null
   and coalesce(ice_candidates, '[]'::jsonb) = '[]'::jsonb
   and exists (
     select 1 from public.profiles p
-    where p.auth_user_id = (select auth.uid())
-      and p.player_id = caller_id
+    where p.player_id = caller_id
       and coalesce(p.is_banned, false) = false
   )
   and exists (
     select 1 from public.profiles p
     where p.player_id = callee_id
+      and coalesce(p.is_banned, false) = false
   )
 );
 
@@ -142,24 +155,18 @@ create policy call_signals_update_participant
 on public.call_signals
 for update to authenticated
 using (
-  exists (
-    select 1 from public.profiles p
-    where p.auth_user_id = (select auth.uid())
-      and p.player_id in (caller_id, callee_id)
-  )
+  caller_id = public.current_vicetagram_player_id()
+  or callee_id = public.current_vicetagram_player_id()
 )
 with check (
-  exists (
-    select 1 from public.profiles p
-    where p.auth_user_id = (select auth.uid())
-      and p.player_id in (caller_id, callee_id)
-  )
+  caller_id = public.current_vicetagram_player_id()
+  or callee_id = public.current_vicetagram_player_id()
 );
 
 create or replace function public.guard_call_signal_update()
 returns trigger
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
