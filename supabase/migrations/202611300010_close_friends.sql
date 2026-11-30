@@ -67,9 +67,10 @@ revoke all on function private.is_vicetagram_close_friend(text) from public, ano
 grant execute on function private.is_vicetagram_close_friend(text) to authenticated;
 
 alter table public.stories
-  add column if not exists close_friends_only boolean not null default false;
+  add column if not exists close_friends_only boolean not null default false,
+  add column if not exists story_text text;
 
-grant insert (close_friends_only) on table public.stories to authenticated;
+grant insert (close_friends_only, story_text) on table public.stories to authenticated;
 
 drop policy if exists stories_select_visible on public.stories;
 create policy stories_select_visible
