@@ -4358,6 +4358,7 @@ export default function VicetagramPage() {
                     controls
                     autoPlay
                     playsInline
+                    onPlay={() => { void recordPostView(viewedPost); }}
                     style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", display: "block" }}
                   />
                 </div>
@@ -4450,6 +4451,11 @@ export default function VicetagramPage() {
                   <strong>@{viewedPost.player_id}</strong>{" "}
                   <span style={{ color: theme.muted }}>{viewedPost.caption || "Sin descripción"}</span>
                 </div>
+                {viewedPost.media_type === "video" && viewedPost.player_id === activeHandle && (
+                  <div style={{ fontSize: "11px", color: theme.muted }}>
+                    {viewedPost.views_count || 0} visualizaciones
+                  </div>
+                )}
 
                 <div style={{ display: "grid", gap: "6px", borderTop: `1px solid ${theme.border}`, paddingTop: "8px" }}>
                   <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>Comentarios</div>
@@ -6005,6 +6011,7 @@ export default function VicetagramPage() {
                                   controls
                                   playsInline
                                   preload="metadata"
+                                  onPlay={() => { void recordPostView(p); }}
                                   style={{ width: "100%", maxHeight: "520px", backgroundColor: "#000000", display: "block" }}
                                 />
                               </div>
@@ -6692,6 +6699,11 @@ export default function VicetagramPage() {
                             }}
                           >
                             @{p.player_id}
+                            {p.player_id === activeHandle && (
+                              <div style={{ marginTop: "3px", fontSize: "10px", opacity: 0.9 }}>
+                                {p.views_count || 0} visualizaciones
+                              </div>
+                            )}
                           </div>
                         </button>
                       ))}
