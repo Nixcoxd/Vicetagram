@@ -2016,18 +2016,36 @@ export default function VicetagramPage() {
     setInfoMsg(`Agregada a Destacadas: "${title}"`);
   }
 
-  function toggleCloseFriend(targetHandle) {
-    const isCf = closeFriends.includes(targetHandle);
-    const nextCf = isCf
-      ? closeFriends.filter((h) => h !== targetHandle)
-      : [...closeFriends, targetHandle];
-    setCloseFriends(nextCf);
-    writeLocalJson(`vicetagram_closefriends_${activeHandle}`, nextCf);
-    setInfoMsg(
-      isCf
-        ? `@${targetHandle} quitado de Mejores Amigos.`
-        : `@${targetHandle} agregado a Mejores Amigos.`
-    );
+  async function toggleCloseFriend(targetHandle) {
+    const handle = String(targetHandle || "").trim();
+    if (!handle || handle === activeHandle) return;
+    const isCf = closeFriends.includes(handle);
+
+    try {
+      if (isCf) {
+        await sbFetch(
+          "/rest/v1/close_friends?owner_player=eq." + encodeURIComponent(activeHandle) +
+            "&friend_player=eq." + encodeURIComponent(handle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/close_friends", {
+          method: "POST",
+          body: JSON.stringify({ owner_player: activeHandle, friend_player: handle }),
+        });
+      }
+      await syncCloseFriends(activeHandle);
+      setInfoMsg(isCf
+        ? "@" + handle + " quitado de Mejores Amigos."
+        : "@" + handle + " agregado a Mejores Amigos.");
+    } catch {
+      setCloseFriends((prev) => {
+        const next = isCf ? prev.filter((item) => item !== handle) : [...prev, handle];
+        writeLocalJson("vicetagram_closefriends_" + activeHandle, next);
+        return next;
+      });
+      setInfoMsg("Lista de Mejores Amigos actualizada solo en este dispositivo; falta sincronizar la migración.");
+    }
   }
 
   async function toggleBlockUser(targetHandle) {
