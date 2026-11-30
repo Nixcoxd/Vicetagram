@@ -5413,8 +5413,8 @@ export default function VicetagramPage() {
                         >
                           {p.media_type === "video" && p.video_url ? (
                             <video src={p.video_url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          ) : p.image_url ? (
-                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : getPostMediaItems(p).length ? (
+                            <img src={getPostMediaItems(p)[0]} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                           ) : null}
                         </button>
                       ))}
@@ -6989,8 +6989,8 @@ export default function VicetagramPage() {
                         >
                           {p.media_type === "video" && p.video_url ? (
                             <video src={p.video_url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          ) : p.image_url ? (
-                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : getPostMediaItems(p).length ? (
+                            <img src={getPostMediaItems(p)[0]} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                           ) : null}
                         </button>
                       ))}
