@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 const page = await readFile(new URL("../app/page.js", import.meta.url), "utf8");
+const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+
 const loginBackground = await readFile(new URL("../public/login-bg.jpg", import.meta.url));
 const signupCallsMigration = await readFile(
   new URL("../supabase/migrations/202611300001_vicetagram_signup_and_call_signals_security.sql", import.meta.url),
@@ -56,5 +58,9 @@ assert.ok(!signupCallsMigration.includes("username"));
 assert.ok(!signupCallsMigration.includes("id, user_id, username"));
 assert.ok(!signupCallsMigration.includes("caller_candidates"));
 assert.ok(!signupCallsMigration.includes("callee_candidates"));
+assert.equal(packageJson.dependencies.next, "16.4.6");
+assert.equal(packageJson.dependencies.react, "19.3.1");
+assert.equal(packageJson.dependencies["react-dom"], "19.3.1");
+
 
 console.log("OK: fondo, seis estrellas, Realtime de DM/presencia, registro Auth, seguridad de llamadas, WebRTC y endpoints heredados seguros verificados.");
