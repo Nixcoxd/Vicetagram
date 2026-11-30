@@ -291,6 +291,10 @@ function VicetagramWordmark({ dark = true }) {
   return (
     <span
       style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "9px",
         fontFamily: "'Georgia', 'Times New Roman', serif",
         fontStyle: "italic",
         fontWeight: 700,
@@ -301,7 +305,15 @@ function VicetagramWordmark({ dark = true }) {
         userSelect: "none",
       }}
     >
-      Vicetagram
+      <img
+        src="/vicetagram-logo.webp"
+        alt=""
+        aria-hidden="true"
+        width="38"
+        height="38"
+        style={{ width: "38px", height: "38px", objectFit: "cover", borderRadius: "11px", flexShrink: 0 }}
+      />
+      <span>Vicetagram</span>
     </span>
   );
 }
