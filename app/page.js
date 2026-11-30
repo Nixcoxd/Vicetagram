@@ -892,9 +892,22 @@ export default function VicetagramPage() {
     try {
       const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
       if (Array.isArray(storyRows)) {
+        let viewsByStory = {};
+        try {
+          const viewRows = await sbFetch("/rest/v1/story_views?select=story_id,viewer_player");
+          if (Array.isArray(viewRows)) {
+            viewRows.forEach((view) => {
+              const key = String(view.story_id);
+              if (!viewsByStory[key]) viewsByStory[key] = [];
+              if (!viewsByStory[key].includes(view.viewer_player)) viewsByStory[key].push(view.viewer_player);
+            });
+          }
+        } catch {}
+
         const normalized = await Promise.all(storyRows.map(async (s) => ({
           ...s,
           image_url: await signStorageReference(s.image_url),
+          viewers: viewsByStory[String(s.id)] || [],
           created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
           expires_at:
             typeof s.expires_at === "number"
@@ -902,6 +915,10 @@ export default function VicetagramPage() {
               : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
         })));
         setAllStories(normalized);
+        setStoryViewer((current) => {
+          if (!current || current.player_id !== activeHandle) return current;
+          return normalized.find((story) => String(story.id) === String(current.id)) || current;
+        });
         writeLocalJson("vicetagram_stories_global", normalized);
       }
     } catch {}
@@ -928,6 +945,27 @@ export default function VicetagramPage() {
         writeLocalJson("vicetagram_comments_global", groupedComments);
       }
     } catch {}
+  }
+
+  async function openStory(story) {
+    if (!story) return;
+    setStoryViewer(story);
+    if (!story.id || story.player_id === activeHandle || !activeHandle) return;
+
+    const storyId = String(story.id);
+    try {
+      await sbFetch("/rest/v1/story_views?on_conflict=story_id,viewer_player", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates" },
+        body: JSON.stringify({ story_id: storyId, viewer_player: activeHandle }),
+      });
+    } catch {}
+
+    setAllStories((prev) => prev.map((item) => (
+      String(item.id) === storyId
+        ? { ...item, viewers: Array.from(new Set([...(item.viewers || []), activeHandle])) }
+        : item
+    )));
   }
 
   async function appendIceCandidateToSignal(signalId, role, candidateObj) {
