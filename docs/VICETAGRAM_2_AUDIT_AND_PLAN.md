@@ -75,3 +75,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - No se borran tablas, registros ni buckets.
 - No se usan claves service_role en cliente.
 - Ninguna función se marca completa solo por existir su interfaz.
+
+## Ejecución posterior a la autorización (2026-11-30)
+
+- Se intentó leer el proyecto Supabase objetivo `tmqnjnkgefzgrmlxkplg` con las herramientas de gestión; todas las operaciones de lectura devolvieron `You do not have permission to perform this action`.
+- La enumeración de organizaciones/proyectos solo devuelve la organización `Vicetagram` y el proyecto antiguo `Vicetagram` (`hbxfbyrwdsuvxjaftmzg`). No devuelve `Vicetagram2.0`. Por seguridad, no se usó ni modificó el proyecto antiguo.
+- Se añadió `scripts/check-preservation.mjs`, que valida el hash Git blob SHA-1 del fondo original, la ruta de acceso, la presentación de seis estrellas y el umbral de bloqueo.
+- `npm run build` ejecuta primero esa verificación de preservación y solo después `next build`.
+- El despliegue Preview con la versión de estos checks está en cola: `dpl_2bcuXjLNjxw2M9zmdjgjbmW8M9n9`. No se ha publicado en Production.
+- La siguiente etapa de Supabase queda bloqueada hasta que la conexión de Supabase conceda acceso al proyecto `tmqnjnkgefzgrmlxkplg`. No ejecutar migraciones ni cambiar RLS mientras ese acceso no esté disponible.
