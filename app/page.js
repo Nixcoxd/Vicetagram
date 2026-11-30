@@ -479,6 +479,10 @@ export default function VicetagramPage() {
   });
   const [settingsSearch, setSettingsSearch] = useState("");
   const [activeSubModal, setActiveSubModal] = useState(null);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportTargetHandle, setReportTargetHandle] = useState("");
+  const [reportReason, setReportReason] = useState("spam");
+  const [reportDetails, setReportDetails] = useState("");
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [restrictedUsers, setRestrictedUsers] = useState([]);
   const [mutedUsers, setMutedUsers] = useState([]);
@@ -1202,6 +1206,20 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function syncBlockedUsers(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        "/rest/v1/user_blocks?blocker_player=eq." + encodeURIComponent(forHandle) + "&select=blocked_player"
+      );
+      if (Array.isArray(rows)) {
+        const handles = rows.map((row) => row.blocked_player).filter(Boolean);
+        setBlockedUsers(handles);
+        writeLocalJson("vicetagram_blocked_" + forHandle, handles);
+      }
+    } catch {}
+  }
+
   async function syncNotifications(forHandle = activeHandle) {
     if (!forHandle) return;
     try {
@@ -1317,6 +1335,7 @@ export default function VicetagramPage() {
     await syncPostLikes(activeHandle);
     await syncSavedPosts(activeHandle);
     await syncNotifications(activeHandle);
+    await syncBlockedUsers(activeHandle);
 
     try {
       const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
@@ -1478,6 +1497,13 @@ export default function VicetagramPage() {
           { event: "*", schema: "public", table: "story_views" },
           () => {
             if (!disposed) void syncStoriesAndComments();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "user_blocks", filter: `blocker_player=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncBlockedUsers(activeHandle);
           }
         )
         .subscribe((status) => {
