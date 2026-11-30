@@ -127,6 +127,7 @@ using (
 
 -- Storage must enforce the same audience as the story row, not just profile privacy.
 drop policy if exists captures_private_select_visible on storage.objects;
+drop policy if exists reels_private_select_visible on storage.objects;
 create policy reels_private_select_visible
 on storage.objects
 for select to authenticated
