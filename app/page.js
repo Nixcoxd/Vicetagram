@@ -1818,6 +1818,10 @@ export default function VicetagramPage() {
       setErrorMsg("Agrega una foto o escribe un texto para tu historia de 24 horas.");
       return;
     }
+    if (storyImageFile && (!["image/png", "image/jpeg", "image/webp"].includes(storyImageFile.type) || storyImageFile.size > 20 * 1024 * 1024)) {
+      setErrorMsg("La historia debe ser PNG, JPG o WEBP y pesar máximo 20 MB.");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -2627,6 +2631,10 @@ export default function VicetagramPage() {
   async function handleAvatarUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 20 * 1024 * 1024) {
+      setErrorMsg("La foto de perfil debe ser PNG, JPG o WEBP y pesar máximo 20 MB.");
+      return;
+    }
     setLoading(true);
     setErrorMsg("");
     try {
@@ -2672,6 +2680,12 @@ export default function VicetagramPage() {
     if (isVideo && file.size > 100 * 1024 * 1024) {
       setSelectedFile(null);
       setErrorMsg("El Reel supera el límite de 100 MB.");
+      return;
+    }
+
+    if (!isVideo && file.size > 20 * 1024 * 1024) {
+      setSelectedFile(null);
+      setErrorMsg("La captura supera el límite de 20 MB.");
       return;
     }
 
