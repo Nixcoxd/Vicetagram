@@ -5099,49 +5099,66 @@ export default function VicetagramPage() {
               </div>
             </div>
 
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!storyReply.trim()) return;
-                await sendRemoteDirectMessage(
-                  storyViewer.player_id,
-                  `Respondió a tu historia: ${storyReply.trim()}`
-                );
-                if (storyViewer.player_id !== activeHandle) {
-                  
-                }
-                setInfoMsg(`Respuesta enviada a @${storyViewer.player_id}.`);
-                setStoryReply("");
-              }}
-              style={{
-                backgroundColor: "#27272A",
-                borderRadius: "14px",
-                padding: "8px 12px",
-                display: "flex",
-                gap: "8px",
-              }}
-            >
-              <input id="vicetagram-field-18"
-                type="text"
-                value={storyReply}
-                onChange={(e) => setStoryReply(e.target.value)}
-                placeholder="Responde a esta historia..."
-                style={{
-                  flex: 1,
-                  background: "transparent",
-                  border: "none",
-                  color: "#FFFFFF",
-                  fontSize: "13px",
-                  outline: "none",
-                }}
-              />
-              <button
-                type="submit"
-                style={{ border: "none", background: "transparent", color: "#F472B6", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-              >
-                Enviar
-              </button>
-            </form>
+            {storyViewer.player_id !== activeHandle && (
+              <>
+                <div style={{ display: "flex", justifyContent: "center", gap: "12px" }}>
+                  {["❤️", "😂", "🔥", "😍", "👏"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-label={"Reaccionar " + emoji}
+                      onClick={async () => {
+                        await sendRemoteDirectMessage(storyViewer.player_id, "Reaccionó a tu historia " + emoji);
+                        setInfoMsg("Reacción " + emoji + " enviada a @" + storyViewer.player_id + ".");
+                      }}
+                      style={{ border: "1px solid rgba(255,255,255,.18)", backgroundColor: "#27272A", borderRadius: "999px", padding: "8px 11px", fontSize: "18px", cursor: "pointer" }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!storyReply.trim()) return;
+                    await sendRemoteDirectMessage(
+                      storyViewer.player_id,
+                      "Respondió a tu historia: " + storyReply.trim()
+                    );
+                    setInfoMsg("Respuesta enviada a @" + storyViewer.player_id + ".");
+                    setStoryReply("");
+                  }}
+                  style={{
+                    backgroundColor: "#27272A",
+                    borderRadius: "14px",
+                    padding: "8px 12px",
+                    display: "flex",
+                    gap: "8px",
+                  }}
+                >
+                  <input id="vicetagram-field-18"
+                    type="text"
+                    value={storyReply}
+                    onChange={(e) => setStoryReply(e.target.value)}
+                    placeholder="Responde a esta historia..."
+                    style={{
+                      flex: 1,
+                      background: "transparent",
+                      border: "none",
+                      color: "#FFFFFF",
+                      fontSize: "13px",
+                      outline: "none",
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    style={{ border: "none", background: "transparent", color: "#F472B6", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                  >
+                    Enviar
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         )}
 
