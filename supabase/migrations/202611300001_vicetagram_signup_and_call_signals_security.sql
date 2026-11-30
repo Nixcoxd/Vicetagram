@@ -121,6 +121,9 @@ for insert to authenticated
 with check (
   status = 'ringing'
   and caller_id <> callee_id
+  and offer_sdp is null
+  and answer_sdp is null
+  and coalesce(ice_candidates, '[]'::jsonb) = '[]'::jsonb
   and exists (
     select 1 from public.profiles p
     where p.auth_user_id = (select auth.uid())
@@ -194,7 +197,8 @@ begin
   end if;
 
   if new.ice_candidates is distinct from old.ice_candidates then
-    if jsonb_typeof(v_old_candidates) <> 'array'
+    if new.ice_candidates is null
+       or jsonb_typeof(v_old_candidates) <> 'array'
        or jsonb_typeof(v_new_candidates) <> 'array' then
       raise exception 'La lista ICE debe ser un arreglo JSON.';
     end if;
