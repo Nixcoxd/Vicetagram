@@ -2704,7 +2704,7 @@ export default function VicetagramPage() {
           ? await applyVisualAiFilterToFile(selectedFile)
           : selectedFile;
 
-      const bucket = isVideo ? "reels" : "captures";
+      const bucket = isVideo ? "reels-private" : "captures-private";
       const folder = isVideo ? "reels" : "posts";
       const safeName = activeHandle + "/" + folder + "/" + Date.now() + "-" +
         fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -2714,13 +2714,14 @@ export default function VicetagramPage() {
         body: fileToUpload,
       });
 
-      const publicMediaUrl = SUPABASE_URL + "/storage/v1/object/public/" + bucket + "/" + safeName;
+      const mediaRef = bucket + "/" + safeName;
+      const signedMediaUrl = await signStorageReference(mediaRef);
       const postPayload = {
         player_id: activeHandle,
         caption: caption.trim() || "",
-        image_url: isVideo ? "" : publicMediaUrl,
+        image_url: isVideo ? "" : mediaRef,
         media_type: isVideo ? "video" : "image",
-        video_url: isVideo ? publicMediaUrl : null,
+        video_url: isVideo ? mediaRef : null,
         ai_filter_applied: Boolean(!isVideo && aiFilterEnabled && aiFilterApplied),
       };
 
@@ -2733,7 +2734,12 @@ export default function VicetagramPage() {
         await refreshAllData();
       } catch {
         setPosts((prev) => [
-          { id: Date.now(), ...postPayload },
+          {
+            id: Date.now(),
+            ...postPayload,
+            image_url: isVideo ? "" : signedMediaUrl,
+            video_url: isVideo ? signedMediaUrl : null,
+          },
           ...prev,
         ]);
       }
