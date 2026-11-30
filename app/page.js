@@ -2630,6 +2630,11 @@ export default function VicetagramPage() {
         : [...likedPostIds.map(String), postId];
       setLikedPostIds(next);
       writeLocalJson("vicetagram_likes_" + activeHandle, next);
+      setPosts((prev) => prev.map((post) => (
+        String(post.id) === postId
+          ? { ...post, likes: Math.max(0, (Number(post.likes) || 0) + (isAlreadyLiked ? -1 : 1)) }
+          : post
+      )));
       setInfoMsg("Me gusta guardado en este dispositivo; falta sincronizar la migración de interacciones.");
       return;
     }
@@ -2647,16 +2652,6 @@ export default function VicetagramPage() {
         : post
     )));
 
-    if (!isAlreadyLiked && postAuthor && postAuthor !== activeHandle) {
-      pushNotification(
-        "A @" + activeHandle + " le gustó tu publicación",
-        "Interacción en publicación de @" + postAuthor,
-        "post",
-        pid,
-        "likes",
-        postAuthor
-      );
-    }
   }
 
   async function toggleSavePost(pid) {
