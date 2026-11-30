@@ -10,6 +10,11 @@ const signupCallsMigration = await readFile(
   new URL("../supabase/migrations/202611300001_vicetagram_signup_and_call_signals_security.sql", import.meta.url),
   "utf8"
 );
+const coreRlsMigration = await readFile(
+  new URL("../supabase/migrations/202611300002_vicetagram_core_rls_storage.sql", import.meta.url),
+  "utf8"
+);
+
 
 const expectedBackgroundSha1 = "98122c77838c810e134ccead2397978679cdb237";
 
@@ -61,6 +66,23 @@ assert.ok(!signupCallsMigration.includes("callee_candidates"));
 assert.equal(packageJson.dependencies.next, "16.4.6");
 assert.equal(packageJson.dependencies.react, "19.3.1");
 assert.equal(packageJson.dependencies["react-dom"], "19.3.1");
+assert.ok(page.includes("Solicitudes de seguimiento"));
+assert.ok(page.includes("respondToFriendRequest"));
+assert.ok(page.includes("/rest/v1/rpc/admin_set_profile_moderation"));
+assert.ok(page.includes("${activeHandle}/avatars/"));
+assert.ok(page.includes("${activeHandle}/stories/"));
+assert.ok(page.includes("${activeHandle}/posts/"));
+assert.ok(!page.includes("/rest/v1/profiles?select=*"));
+assert.ok(!page.includes("profiles?email=ilike"));
+assert.ok(coreRlsMigration.includes("drop policy if exists allow_all_profiles"));
+assert.ok(coreRlsMigration.includes("drop policy if exists allow_all_posts"));
+assert.ok(coreRlsMigration.includes("drop policy if exists allow_all_comments"));
+assert.ok(coreRlsMigration.includes("drop policy if exists allow_all_stories"));
+assert.ok(coreRlsMigration.includes("drop policy if exists allow_all_friend_requests"));
+assert.ok(coreRlsMigration.includes("captures_authenticated_insert"));
+assert.ok(coreRlsMigration.includes("admin_set_profile_moderation"));
+assert.ok(coreRlsMigration.includes("direct_messages_insert_participant"));
 
 
-console.log("OK: fondo, seis estrellas, Realtime de DM/presencia, registro Auth, seguridad de llamadas, WebRTC y endpoints heredados seguros verificados.");
+
+console.log("OK: fondo, seis estrellas, Auth, Realtime, WebRTC, perfiles privados, RLS, Storage y endpoints heredados seguros verificados.");
