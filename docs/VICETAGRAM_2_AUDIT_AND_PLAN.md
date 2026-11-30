@@ -113,3 +113,11 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Se agregó limpieza de la señalización si falla la creación de una llamada saliente y vista previa local para videollamadas.
 - Pendiente para producción: configurar TURN administrado, validar conectividad entre redes distintas y probar audio/video entre dos cuentas y navegadores. STUN por sí solo no garantiza conectividad en todas las redes.
 - El script de preservación comprueba que no se reintroduzcan estados simulados ni la conexión automática por temporizador.
+
+
+## Presencia de escritura en tiempo real (2026-11-30)
+
+- Se añadió suscripción Realtime a `direct_message_presence` para actualizar el indicador de escritura al recibir eventos dirigidos a la sesión activa.
+- Se conserva polling de respaldo, ahora cada 10 segundos en lugar de cada 1,6 segundos.
+- La suscripción se limpia y vuelve a crear al cambiar de cuenta o conversación.
+- Pendiente: validar en Preview con dos cuentas que `direct_message_presence` esté incluida en `supabase_realtime` y que sus políticas permitan los eventos necesarios.
