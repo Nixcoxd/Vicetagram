@@ -47,6 +47,15 @@ grant execute on function public.current_vicetagram_player_id() to authenticated
 grant execute on function public.can_view_vicetagram_profile(text) to authenticated;
 
 -- Banned accounts may read their own state but cannot send messages or typing presence.
+drop policy if exists dm_participants_select on public.direct_messages;
+create policy dm_participants_select
+on public.direct_messages
+for select to authenticated
+using (
+  sender_id = public.current_vicetagram_player_id()
+  or recipient_id = public.current_vicetagram_player_id()
+);
+
 drop policy if exists dm_sender_insert on public.direct_messages;
 create policy dm_sender_insert
 on public.direct_messages
@@ -55,8 +64,7 @@ with check (
   sender_id = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles sender
-    where sender.auth_user_id = (select auth.uid())
-      and sender.player_id = sender_id
+    where sender.player_id = sender_id
       and coalesce(sender.is_banned, false) = false
   )
   and exists (
@@ -64,6 +72,81 @@ with check (
     where recipient.player_id = recipient_id
       and coalesce(recipient.is_banned, false) = false
   )
+);
+
+drop policy if exists dm_participant_update on public.direct_messages;
+create policy dm_participant_update
+on public.direct_messages
+for update to authenticated
+using (
+  sender_id = public.current_vicetagram_player_id()
+  or recipient_id = public.current_vicetagram_player_id()
+)
+with check (
+  sender_id = public.current_vicetagram_player_id()
+  or recipient_id = public.current_vicetagram_player_id()
+);
+
+drop policy if exists dm_sender_delete on public.direct_messages;
+create policy dm_sender_delete
+on public.direct_messages
+for delete to authenticated
+using (sender_id = public.current_vicetagram_player_id());
+
+create or replace function public.guard_direct_message_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_handle text;
+begin
+  v_handle := public.current_vicetagram_player_id();
+  if v_handle is null then
+    raise exception 'Perfil no vinculado a la sesión.';
+  end if;
+
+  if new.sender_id is distinct from old.sender_id
+     or new.recipient_id is distinct from old.recipient_id
+     or new.body is distinct from old.body
+     or new.media_type is distinct from old.media_type
+     or new.media_path is distinct from old.media_path
+     or new.media_mime_type is distinct from old.media_mime_type
+     or new.media_size_bytes is distinct from old.media_size_bytes
+     or new.duration_seconds is distinct from old.duration_seconds
+     or new.reply_to_id is distinct from old.reply_to_id
+     or new.client_message_id is distinct from old.client_message_id
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Los campos del mensaje no se pueden modificar después del envío.';
+  end if;
+
+  if new.read_at is distinct from old.read_at and v_handle <> old.recipient_id then
+    raise exception 'Solo el destinatario puede marcar un mensaje como leído.';
+  end if;
+
+  if new.delivered_at is distinct from old.delivered_at and v_handle <> old.recipient_id then
+    raise exception 'Solo el destinatario puede marcar un mensaje como entregado.';
+  end if;
+
+  if new.liked is distinct from old.liked
+     and v_handle not in (old.sender_id, old.recipient_id) then
+    raise exception 'Solo los participantes pueden reaccionar al mensaje.';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function public.guard_direct_message_update() from public, anon, authenticated;
+
+drop policy if exists dm_presence_select_participants on public.direct_message_presence;
+create policy dm_presence_select_participants
+on public.direct_message_presence
+for select to authenticated
+using (
+  sender_id = public.current_vicetagram_player_id()
+  or recipient_id = public.current_vicetagram_player_id()
 );
 
 drop policy if exists dm_presence_insert_sender on public.direct_message_presence;
@@ -74,7 +157,7 @@ with check (
   sender_id = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles sender
-    where sender.auth_user_id = (select auth.uid())
+    where sender.player_id = sender_id
       and coalesce(sender.is_banned, false) = false
   )
   and exists (
@@ -91,7 +174,7 @@ using (
   sender_id = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles sender
-    where sender.auth_user_id = (select auth.uid())
+    where sender.player_id = sender_id
       and coalesce(sender.is_banned, false) = false
   )
 )
@@ -99,8 +182,20 @@ with check (
   sender_id = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles sender
-    where sender.auth_user_id = (select auth.uid())
+    where sender.player_id = sender_id
       and coalesce(sender.is_banned, false) = false
+  )
+);
+
+drop policy if exists dm_media_read_participant on storage.objects;
+create policy dm_media_read_participant
+on storage.objects
+for select to authenticated
+using (
+  bucket_id = 'dm-media'
+  and (
+    (storage.foldername(name))[1] = public.current_vicetagram_player_id()
+    or (storage.foldername(name))[2] = public.current_vicetagram_player_id()
   )
 );
 
@@ -113,7 +208,7 @@ with check (
   and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles sender
-    where sender.auth_user_id = (select auth.uid())
+    where sender.player_id = public.current_vicetagram_player_id()
       and coalesce(sender.is_banned, false) = false
   )
   and exists (
@@ -165,11 +260,11 @@ create policy profiles_update_self
 on public.profiles
 for update to authenticated
 using (
-  auth_user_id = (select auth.uid())
+  player_id = public.current_vicetagram_player_id()
   and coalesce(is_banned, false) = false
 )
 with check (
-  auth_user_id = (select auth.uid())
+  player_id = public.current_vicetagram_player_id()
   and coalesce(is_banned, false) = false
 );
 
@@ -200,7 +295,7 @@ with check (
   player_id = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles p
-    where p.auth_user_id = (select auth.uid())
+    where p.player_id = public.current_vicetagram_player_id()
       and coalesce(p.is_banned, false) = false
   )
 );
@@ -350,7 +445,7 @@ with check (
   )
   and exists (
     select 1 from public.profiles requester
-    where requester.auth_user_id = (select auth.uid())
+    where requester.player_id = public.current_vicetagram_player_id()
       and coalesce(requester.is_banned, false) = false
   )
 );
@@ -476,7 +571,7 @@ with check (
   and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles owner
-    where owner.auth_user_id = (select auth.uid())
+    where owner.player_id = public.current_vicetagram_player_id()
       and coalesce(owner.is_banned, false) = false
   )
 );
@@ -489,7 +584,7 @@ using (
   and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles owner
-    where owner.auth_user_id = (select auth.uid())
+    where owner.player_id = public.current_vicetagram_player_id()
       and coalesce(owner.is_banned, false) = false
   )
 )
