@@ -34,6 +34,11 @@ const carouselMigration = await readFile(
   new URL("../supabase/migrations/202611300007_post_carousels.sql", import.meta.url),
   "utf8"
 );
+const storyViewsMigration = await readFile(
+  new URL("../supabase/migrations/202611300008_story_views.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -150,6 +155,13 @@ assert.ok(page.includes("multiple accept="));
 assert.ok(page.includes("/rest/v1/post_media"));
 assert.ok(page.includes("movePostCarousel"));
 assert.ok(page.includes("getPostMediaItems"));
+assert.ok(storyViewsMigration.includes("create table if not exists public.story_views"));
+assert.ok(storyViewsMigration.includes("story_views_select_owner_or_viewer"));
+assert.ok(storyViewsMigration.includes("story_views_insert_self"));
+assert.ok(page.includes("openStory(story)"));
+assert.ok(page.includes("/rest/v1/story_views"));
+assert.ok(page.includes("visualizaciones"));
+
 
 assert.ok(page.includes('const bucket = isVideo ? "reels-private" : "captures-private"'));
 
