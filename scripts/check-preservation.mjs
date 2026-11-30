@@ -18,6 +18,11 @@ const socialInteractionsMigration = await readFile(
   new URL("../supabase/migrations/202611300003_social_interactions.sql", import.meta.url),
   "utf8"
 );
+const notificationsMigration = await readFile(
+  new URL("../supabase/migrations/202611300004_notifications.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -104,6 +109,14 @@ assert.ok(page.includes("syncSavedPosts"));
 assert.ok(page.includes("/rest/v1/post_likes"));
 assert.ok(page.includes("/rest/v1/saved_posts"));
 assert.ok(page.includes("resolution=ignore-duplicates"));
+assert.ok(notificationsMigration.includes("create table if not exists public.notifications"));
+assert.ok(notificationsMigration.includes("notify_vicetagram_direct_message"));
+assert.ok(notificationsMigration.includes("notify_vicetagram_post_like"));
+assert.ok(notificationsMigration.includes("notify_vicetagram_friend_request"));
+assert.ok(notificationsMigration.includes("alter publication supabase_realtime add table public.notifications"));
+assert.ok(page.includes("syncNotifications"));
+assert.ok(page.includes("markAllNotificationsRead"));
+
 
 
 
