@@ -215,3 +215,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Se preparó `supabase/migrations/202611300010_close_friends.sql`: lista privada `close_friends`, columna `stories.close_friends_only` y políticas de lectura para tabla y archivos.
 - La lista se sincroniza entre dispositivos y en Realtime. Las historias marcadas como solo Mejores Amigos se sirven únicamente al dueño y a los miembros de su lista; la regla se aplica también al objeto privado de Storage.
 - La migración 010 de Mejores Amigos está preparada y NO se ha ejecutado.
+
+
+## TURN para llamadas WebRTC (2026-11-30)
+
+- Se añadió `app/api/turn-credentials/route.js`: verifica el JWT de Supabase y, si TURN está configurado, genera credenciales coturn temporales con HMAC-SHA1; nunca envía el secreto compartido al navegador.
+- Las llamadas de audio y video solicitan la lista ICE al endpoint; si TURN no está configurado o no responde, conservan el fallback STUN.
+- Configuración manual pendiente en Vercel (`vicetagram-9wtu` y Preview): `TURN_URL` (una o varias URLs TURN separadas por comas), `TURN_SHARED_SECRET` (secreto coturn, solo servidor), opcional `TURN_TTL_SECONDS` (300–86400, predeterminado 3600) y `STUN_URLS` opcional. No usar prefijo `NEXT_PUBLIC_` para el secreto.
+- Si existe `SUPABASE_SERVICE_ROLE_KEY` solo en el entorno servidor, el endpoint también comprueba que el perfil exista y no esté suspendido; nunca expone esa clave.
+- No se incluye un servidor TURN ni credenciales de proveedor; la conexión seguirá usando STUN hasta configurar un servicio TURN compatible.
