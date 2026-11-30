@@ -2109,6 +2109,20 @@ export default function VicetagramPage() {
     const clamped = Math.max(0, Math.min(6, newStarCount));
     const bannedFlag = clamped >= 6;
 
+    try {
+      await sbFetch("/rest/v1/rpc/admin_set_profile_moderation", {
+        method: "POST",
+        body: JSON.stringify({
+          p_target_player_id: targetHandle,
+          p_warning_stars: clamped,
+          p_is_banned: bannedFlag,
+        }),
+      });
+    } catch (error) {
+      setErrorMsg("No se pudo cambiar la moderación: " + (error?.message || "se requieren permisos de propietario") + ".");
+      return { clamped, bannedFlag, updated: false };
+    }
+
     mergeProfileCache(targetHandle, {
       warning_stars: clamped,
       is_banned: bannedFlag,
@@ -2137,17 +2151,7 @@ export default function VicetagramPage() {
       );
     }
 
-    try {
-      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(targetHandle)}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          warning_stars: clamped,
-          is_banned: bannedFlag,
-        }),
-      });
-    } catch {}
-
-    return { clamped, bannedFlag };
+    return { clamped, bannedFlag, updated: true };
   }
 
   async function handleRunCommand(e) {
