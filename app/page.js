@@ -2033,6 +2033,7 @@ export default function VicetagramPage() {
         if (activeChatHandle === handle) setActiveChatHandle(null);
       }
       await syncBlockedUsers(activeHandle);
+      if (!alreadyBlocked && inspectedUser?.player_id === handle) setInspectedUser(null);
       setInfoMsg(alreadyBlocked ? "Cuenta desbloqueada." : "Cuenta bloqueada. Se ocultaron sus publicaciones y se restringieron mensajes.");
     } catch {
       setBlockedUsers((prev) => {
