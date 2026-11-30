@@ -192,3 +192,10 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - El feed y el detalle de publicación permiten navegar las imágenes anterior/siguiente; las cuadrículas de perfil muestran la primera imagen.
 - Los medios del carrusel se guardan en `captures-private` y usan URLs firmadas.
 - La migración 007 de carruseles está preparada y NO se ha ejecutado.
+
+
+## Visualizaciones de historias (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300008_story_views.sql`: una vista por cuenta/historia, RLS para que el espectador vea su propio recibo y el dueño vea todos los espectadores de sus historias activas.
+- Abrir una historia registra la visualización una sola vez; el dueño ve el contador y recibe actualizaciones Realtime.
+- La migración 008 de vistas está preparada y NO se ha ejecutado.
