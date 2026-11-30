@@ -42,6 +42,11 @@ const blocksReportsMigration = await readFile(
   new URL("../supabase/migrations/202611300009_blocks_and_reports.sql", import.meta.url),
   "utf8"
 );
+const closeFriendsMigration = await readFile(
+  new URL("../supabase/migrations/202611300010_close_friends.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -174,6 +179,13 @@ assert.ok(page.includes("syncBlockedUsers"));
 assert.ok(page.includes("toggleBlockUser"));
 assert.ok(page.includes("submitUserReport"));
 assert.ok(page.includes("reportModalOpen"));
+assert.ok(closeFriendsMigration.includes("create table if not exists public.close_friends"));
+assert.ok(closeFriendsMigration.includes("close_friends_only"));
+assert.ok(closeFriendsMigration.includes("private.is_vicetagram_close_friend"));
+assert.ok(page.includes("syncCloseFriends"));
+assert.ok(page.includes("toggleCloseFriend"));
+assert.ok(page.includes("close_friends_only: Boolean(storyCloseFriendsOnly)"));
+
 
 
 
