@@ -2668,43 +2668,70 @@ export default function VicetagramPage() {
     setErrorMsg("");
     setInfoMsg("");
     setAiFilterApplied(false);
-    const file = e.target.files?.[0] || null;
+    const files = Array.from(e.target.files || []);
 
-    if (!file) {
+    if (!files.length) {
       setSelectedFile(null);
+      setSelectedFiles([]);
       return;
     }
 
     const validImages = ["image/png", "image/jpeg", "image/webp"];
     const validVideos = ["video/mp4", "video/webm"];
-    const isVideo = validVideos.includes(file.type);
+    const firstIsVideo = validVideos.includes(files[0].type);
 
-    if (isVideo && file.size > 100 * 1024 * 1024) {
-      setSelectedFile(null);
-      setErrorMsg("El Reel supera el límite de 100 MB.");
+    if (firstIsVideo) {
+      if (files.length !== 1) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("Un Reel debe contener un solo video.");
+        return;
+      }
+      if (files[0].size > 100 * 1024 * 1024) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("El Reel supera el límite de 100 MB.");
+        return;
+      }
+      setSelectedFile(files[0]);
+      setSelectedFiles(files);
+      setInfoMsg("Video listo para publicar como Reel: " + files[0].name);
       return;
     }
 
-    if (!isVideo && file.size > 20 * 1024 * 1024) {
+    if (files.length > 10) {
       setSelectedFile(null);
-      setErrorMsg("La captura supera el límite de 20 MB.");
+      setSelectedFiles([]);
+      setErrorMsg("Puedes agregar hasta 10 imágenes por publicación.");
       return;
     }
 
-    if (!isVideo && !validImages.includes(file.type)) {
-      setSelectedFile(null);
-      setErrorMsg("Formato no admitido. Usa PNG, JPG, WEBP, MP4 o WEBM.");
-      return;
+    for (const file of files) {
+      if (!validImages.includes(file.type)) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("No mezcles videos e imágenes. Usa PNG, JPG o WEBP para un carrusel.");
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("Cada imagen debe pesar máximo 20 MB.");
+        return;
+      }
+      if (aiFilterEnabled && !isInGameScreenshot(file)) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
+        return;
+      }
     }
 
-    if (!isVideo && aiFilterEnabled && !isInGameScreenshot(file)) {
-      setSelectedFile(null);
-      setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
-      return;
-    }
-
-    setSelectedFile(file);
-    setInfoMsg(isVideo ? "Video listo para publicar como Reel: " + file.name : "Captura validada: " + file.name);
+    setSelectedFile(files[0]);
+    setSelectedFiles(files);
+    setInfoMsg(files.length > 1
+      ? "Carrusel listo: " + files.length + " imágenes seleccionadas."
+      : "Captura validada: " + files[0].name);
   }
 
   async function handlePublishCapture(e) {
@@ -6222,7 +6249,7 @@ export default function VicetagramPage() {
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
                     <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación o Reel</div>
-                    <input id="vicetagram-field-28" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <input id="vicetagram-field-28" type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
                     <input id="vicetagram-field-29"
                       type="text"
                       value={caption}
