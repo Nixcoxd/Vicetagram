@@ -47,11 +47,14 @@ assert.doesNotMatch(page, /setTimeout\(\(\) =>[\s\S]{0,220}status: "connected"/)
 
 
 
-assert.doesNotMatch(page, /profiles\\?email=ilike/);
+assert.ok(!page.includes("profiles?email=ilike"));
 assert.ok(signupCallsMigration.includes("create trigger on_auth_user_created_vicetagram_profile"));
 assert.ok(signupCallsMigration.includes("drop policy if exists allow_all_call_signals_dev"));
 assert.ok(signupCallsMigration.includes("guard_call_signal_update"));
 assert.ok(signupCallsMigration.includes("auth_user_id"));
-assert.doesNotMatch(signupCallsMigration, /\\busername\\b|\\buser_id\\b|\\bcaller_candidates\\b|\\bcallee_candidates\\b/);
+assert.ok(!signupCallsMigration.includes("username"));
+assert.ok(!signupCallsMigration.includes("user_id"));
+assert.ok(!signupCallsMigration.includes("caller_candidates"));
+assert.ok(!signupCallsMigration.includes("callee_candidates"));
 
 console.log("OK: fondo, seis estrellas, Realtime de DM/presencia, registro Auth, seguridad de llamadas, WebRTC y endpoints heredados seguros verificados.");
