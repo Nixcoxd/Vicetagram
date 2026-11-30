@@ -38,6 +38,11 @@ const storyViewsMigration = await readFile(
   new URL("../supabase/migrations/202611300008_story_views.sql", import.meta.url),
   "utf8"
 );
+const blocksReportsMigration = await readFile(
+  new URL("../supabase/migrations/202611300009_blocks_and_reports.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -161,6 +166,15 @@ assert.ok(storyViewsMigration.includes("story_views_insert_self"));
 assert.ok(page.includes("openStory(story)"));
 assert.ok(page.includes("/rest/v1/story_views"));
 assert.ok(page.includes("visualizaciones"));
+assert.ok(blocksReportsMigration.includes("create table if not exists public.user_blocks"));
+assert.ok(blocksReportsMigration.includes("create table if not exists public.user_reports"));
+assert.ok(blocksReportsMigration.includes("private.is_vicetagram_blocked"));
+assert.ok(blocksReportsMigration.includes("admin_list_user_reports"));
+assert.ok(page.includes("syncBlockedUsers"));
+assert.ok(page.includes("toggleBlockUser"));
+assert.ok(page.includes("submitUserReport"));
+assert.ok(page.includes("reportModalOpen"));
+
 
 
 assert.ok(page.includes('const bucket = isVideo ? "reels-private" : "captures-private"'));
