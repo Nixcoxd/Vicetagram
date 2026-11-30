@@ -202,6 +202,10 @@ assert.ok(page.includes('media_type: storyIsVideo ? "video" : "image"'));
 assert.ok(page.includes('storyViewer.media_type === "video" && storyViewer.video_url'));
 assert.ok(page.includes('accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"'));
 assert.ok(page.includes('video_url: storyIsVideo ? uploadedStoryRef : null'));
+assert.ok(page.includes('const row = Array.isArray(inserted) ? inserted[0] : inserted'));
+assert.ok(page.includes('if (!row?.id) throw new Error("Supabase no devolvió el ID de la historia.")'));
+assert.ok(page.includes('await sbFetch("/storage/v1/object/" + objectRef.bucket + "/" + encodedPath, { method: "DELETE" })'));
+
 
 assert.ok(page.includes("Reaccionó a tu historia"));
 
