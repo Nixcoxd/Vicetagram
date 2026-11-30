@@ -2678,9 +2678,19 @@ export default function VicetagramPage() {
     setViewedPost(null);
     setInfoMsg("Publicación eliminada.");
     try {
-      await sbFetch(`/rest/v1/posts?id=eq.${encodeURIComponent(pid)}`, {
+      await sbFetch("/rest/v1/posts?id=eq." + encodeURIComponent(pid), {
         method: "DELETE",
       });
+
+      const bucket = postObj.media_type === "video" ? "reels" : "captures";
+      const mediaUrl = postObj.media_type === "video" ? postObj.video_url : postObj.image_url;
+      const marker = "/storage/v1/object/public/" + bucket + "/";
+      const markerIndex = typeof mediaUrl === "string" ? mediaUrl.indexOf(marker) : -1;
+      if (markerIndex >= 0) {
+        const objectPath = mediaUrl.slice(markerIndex + marker.length);
+        const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+        await sbFetch("/storage/v1/object/" + bucket + "/" + encodedPath, { method: "DELETE" });
+      }
     } catch {}
   }
 
