@@ -183,3 +183,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Las nuevas subidas de avatares, publicaciones, historias y Reels se guardan como referencias de objeto, no como URL pública. El cliente solicita URLs firmadas con expiración de 24 horas al cargar el contenido.
 - Las URLs públicas antiguas de `captures`/`reels` siguen funcionando para no romper contenido existente. Esos archivos antiguos no quedan protegidos hasta copiarlos a los buckets privados y actualizar sus referencias; la migración no borra ni mueve archivos.
 - La migración 006 de medios privados está preparada y NO se ha ejecutado.
+
+
+## Publicaciones en carrusel (2026-11-30)
+
+- El compositor permite seleccionar hasta 10 imágenes PNG/JPG/WEBP para una publicación, o un único video MP4/WEBM.
+- Se preparó `supabase/migrations/202611300007_post_carousels.sql`: tabla `post_media`, orden de medios, RLS de propietario/visibilidad y limpieza al eliminar la publicación.
+- El feed y el detalle de publicación permiten navegar las imágenes anterior/siguiente; las cuadrículas de perfil muestran la primera imagen.
+- Los medios del carrusel se guardan en `captures-private` y usan URLs firmadas.
+- La migración 007 de carruseles está preparada y NO se ha ejecutado.
