@@ -55,13 +55,13 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.user_blocks b
     where (b.blocker_player = public.current_vicetagram_player_id() and b.blocked_player = p_other_player_id)
        or (b.blocker_player = p_other_player_id and b.blocked_player = public.current_vicetagram_player_id())
   )
-$;
+$$;
 
 revoke all on function private.is_vicetagram_blocked(text) from public, anon;
 grant execute on function private.is_vicetagram_blocked(text) to authenticated;
@@ -117,7 +117,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $$$
   select exists (
     select 1
     from public.profiles p
@@ -443,7 +443,7 @@ returns table (
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $$$
 begin
   if not exists (
     select 1 from public.profiles p
@@ -464,7 +464,7 @@ $$;
 revoke all on function public.admin_list_user_reports(integer) from public, anon;
 grant execute on function public.admin_list_user_reports(integer) to authenticated;
 
-do $$
+do $$$
 begin
   if not exists (
     select 1 from pg_publication_tables
