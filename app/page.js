@@ -1041,6 +1041,18 @@ export default function VicetagramPage() {
   async function syncPostLikes(forHandle = activeHandle) {
     if (!forHandle) return;
     try {
+      const localLikes = readLocalJson("vicetagram_likes_" + forHandle, []);
+      if (Array.isArray(localLikes) && localLikes.length) {
+        await Promise.all(localLikes.map(async (id) => {
+          try {
+            await sbFetch("/rest/v1/post_likes?on_conflict=post_id,player_id", {
+              method: "POST",
+              headers: { Prefer: "resolution=ignore-duplicates" },
+              body: JSON.stringify({ post_id: String(id), player_id: forHandle }),
+            });
+          } catch {}
+        }));
+      }
       const rows = await sbFetch("/rest/v1/post_likes?select=post_id,player_id");
       if (!Array.isArray(rows)) return;
       const counts = {};
@@ -1062,6 +1074,18 @@ export default function VicetagramPage() {
   async function syncSavedPosts(forHandle = activeHandle) {
     if (!forHandle) return;
     try {
+      const localSaved = readLocalJson("vicetagram_saved_" + forHandle, []);
+      if (Array.isArray(localSaved) && localSaved.length) {
+        await Promise.all(localSaved.map(async (id) => {
+          try {
+            await sbFetch("/rest/v1/saved_posts?on_conflict=post_id,player_id", {
+              method: "POST",
+              headers: { Prefer: "resolution=ignore-duplicates" },
+              body: JSON.stringify({ post_id: String(id), player_id: forHandle }),
+            });
+          } catch {}
+        }));
+      }
       const rows = await sbFetch(
         "/rest/v1/saved_posts?player_id=eq." + encodeURIComponent(forHandle) + "&select=post_id"
       );
