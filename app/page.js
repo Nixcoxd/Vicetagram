@@ -5950,7 +5950,7 @@ export default function VicetagramPage() {
                               >
                                 <img
                                   src={mediaItems[mediaIndex] || mediaItems[0]}
-                                  alt="Captura " + (mediaIndex + 1)
+                                  alt={"Captura " + (mediaIndex + 1)}
                                   style={{ width: "100%", maxHeight: "420px", objectFit: "cover", display: "block", cursor: "pointer" }}
                                 />
                                 {mediaItems.length > 1 && (
