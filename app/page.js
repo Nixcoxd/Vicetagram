@@ -2242,16 +2242,7 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      // La unicidad también está protegida por el índice de Supabase; esta consulta
-      // ofrece un mensaje claro antes de intentar crear la identidad Auth.
-      const existingProfiles = await sbFetch(
-        `/rest/v1/profiles?email=ilike.${encodeURIComponent(cleanEmail)}&select=player_id&limit=1`
-      );
-      if (Array.isArray(existingProfiles) && existingProfiles.length > 0) {
-        throw new Error("Este correo ya está asociado a una cuenta. Inicia sesión o recupera tu contraseña.");
-      }
-
-      const authResult = await sbFetch("/auth/v1/signup", {
+      // Supabase Auth y el índice único del servidor validan el correo sin exponer perfiles.      const authResult = await sbFetch("/auth/v1/signup", {
         method: "POST",
         body: JSON.stringify({
           email: cleanEmail,
