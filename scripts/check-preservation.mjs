@@ -4,6 +4,11 @@ import { readFile } from "node:fs/promises";
 
 const page = await readFile(new URL("../app/page.js", import.meta.url), "utf8");
 const loginBackground = await readFile(new URL("../public/login-bg.jpg", import.meta.url));
+const signupCallsMigration = await readFile(
+  new URL("../supabase/migrations/202611300001_vicetagram_signup_and_call_signals_security.sql", import.meta.url),
+  "utf8"
+);
+
 const expectedBackgroundSha1 = "98122c77838c810e134ccead2397978679cdb237";
 
 assert.equal(
@@ -41,4 +46,12 @@ assert.doesNotMatch(page, /mediaMode: "simulated"/);
 assert.doesNotMatch(page, /setTimeout\(\(\) =>[\s\S]{0,220}status: "connected"/);
 
 
-console.log("OK: fondo, seis estrellas, Realtime de DM/presencia, WebRTC y endpoints heredados seguros verificados.");
+
+assert.doesNotMatch(page, /profiles\\?email=ilike/);
+assert.ok(signupCallsMigration.includes("create trigger on_auth_user_created_vicetagram_profile"));
+assert.ok(signupCallsMigration.includes("drop policy if exists allow_all_call_signals_dev"));
+assert.ok(signupCallsMigration.includes("guard_call_signal_update"));
+assert.ok(signupCallsMigration.includes("auth_user_id"));
+assert.doesNotMatch(signupCallsMigration, /\\busername\\b|\\buser_id\\b|\\bcaller_candidates\\b|\\bcallee_candidates\\b/);
+
+console.log("OK: fondo, seis estrellas, Realtime de DM/presencia, registro Auth, seguridad de llamadas, WebRTC y endpoints heredados seguros verificados.");
