@@ -68,9 +68,34 @@ grant execute on function private.is_vicetagram_close_friend(text) to authentica
 
 alter table public.stories
   add column if not exists close_friends_only boolean not null default false,
-  add column if not exists story_text text;
+  add column if not exists story_text text,
+  add column if not exists media_type text not null default 'image',
+  add column if not exists video_url text;
 
-grant insert (close_friends_only, story_text) on table public.stories to authenticated;
+grant insert (close_friends_only, story_text, media_type, video_url) on table public.stories to authenticated;
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'stories_media_type_check'
+      and conrelid = 'public.stories'::regclass
+  ) then
+    alter table public.stories
+      add constraint stories_media_type_check
+      check (media_type in ('image', 'video'));
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'stories_video_url_check'
+      and conrelid = 'public.stories'::regclass
+  ) then
+    alter table public.stories
+      add constraint stories_video_url_check
+      check (media_type <> 'video' or video_url is not null);
+  end if;
+end
+$;
+
 
 do $
 begin
@@ -102,6 +127,26 @@ using (
 
 -- Storage must enforce the same audience as the story row, not just profile privacy.
 drop policy if exists captures_private_select_visible on storage.objects;
+create policy reels_private_select_visible
+on storage.objects
+for select to authenticated
+using (
+  bucket_id = 'reels-private'
+  and public.can_view_vicetagram_profile((storage.foldername(name))[1])
+  and (
+    (storage.foldername(name))[2] <> 'stories'
+    or exists (
+      select 1 from public.stories s
+      where s.video_url = 'reels-private/' || storage.objects.name
+        and (
+          coalesce(s.close_friends_only, false) = false
+          or s.player_id = public.current_vicetagram_player_id()
+          or private.is_vicetagram_close_friend(s.player_id)
+        )
+    )
+  )
+);
+
 create policy captures_private_select_visible
 on storage.objects
 for select to authenticated
