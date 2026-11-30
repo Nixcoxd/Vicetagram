@@ -3881,7 +3881,17 @@ export default function VicetagramPage() {
                 )}
               </div>
 
-              {viewedPost.image_url && (
+              {viewedPost.media_type === "video" && viewedPost.video_url ? (
+                <div style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}>
+                  <video
+                    src={viewedPost.video_url}
+                    controls
+                    autoPlay
+                    playsInline
+                    style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", display: "block" }}
+                  />
+                </div>
+              ) : viewedPost.image_url ? (
                 <div
                   onDoubleClick={() => {
                     if (!isPostLiked(viewedPost.id)) {
@@ -3897,7 +3907,7 @@ export default function VicetagramPage() {
                     style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
                   />
                 </div>
-              )}
+              ) : null}
 
               <div style={{ padding: "12px 14px", display: "grid", gap: "10px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -5173,7 +5183,11 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.media_type === "video" && p.video_url ? (
+                            <video src={p.video_url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : p.image_url ? (
+                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
@@ -5387,7 +5401,17 @@ export default function VicetagramPage() {
                               </button>
                             </div>
 
-                            {p.image_url && (
+                            {p.media_type === "video" && p.video_url ? (
+                              <div onDoubleClick={() => { if (!liked) toggleLikePost(pid, p.player_id); }}>
+                                <video
+                                  src={p.video_url}
+                                  controls
+                                  playsInline
+                                  preload="metadata"
+                                  style={{ width: "100%", maxHeight: "520px", backgroundColor: "#000000", display: "block" }}
+                                />
+                              </div>
+                            ) : p.image_url ? (
                               <div
                                 onDoubleClick={() => {
                                   if (!liked) toggleLikePost(pid, p.player_id);
@@ -5399,7 +5423,7 @@ export default function VicetagramPage() {
                                   style={{ width: "100%", maxHeight: "420px", objectFit: "cover", display: "block", cursor: "pointer" }}
                                 />
                               </div>
-                            )}
+                            ) : null}
 
                             <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -5996,7 +6020,7 @@ export default function VicetagramPage() {
               ) : navTab === "reels" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "16px" }}>Reels y Capturas</strong>
+                    <strong style={{ fontSize: "16px" }}>Reels</strong>
                     <button
                       type="button"
                       onClick={() => setNavTab("create")}
@@ -6006,13 +6030,13 @@ export default function VicetagramPage() {
                     </button>
                   </div>
 
-                  {posts.length === 0 ? (
+                  {reelPosts.length === 0 ? (
                     <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      Aún no hay capturas publicadas.
+                      Aún no hay Reels publicados.
                     </div>
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "6px" }}>
-                      {posts.map((p, idx) => (
+                      {reelPosts.map((p, idx) => (
                         <button
                           key={p.id || idx}
                           type="button"
@@ -6028,9 +6052,15 @@ export default function VicetagramPage() {
                             cursor: "pointer",
                           }}
                         >
-                          {p.image_url && (
-                            <img src={p.image_url} alt={p.caption || "Reel"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          )}
+                          <video
+                            src={p.video_url}
+                            muted
+                            loop
+                            autoPlay
+                            playsInline
+                            preload="metadata"
+                            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                          />
                           <div
                             style={{
                               position: "absolute",
@@ -6708,7 +6738,11 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.media_type === "video" && p.video_url ? (
+                            <video src={p.video_url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : p.image_url ? (
+                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
