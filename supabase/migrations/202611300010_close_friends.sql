@@ -111,6 +111,11 @@ using (
     (
       (storage.foldername(name))[2] = 'avatars'
       and not private.is_vicetagram_blocked((storage.foldername(name))[1])
+      and exists (
+        select 1 from public.profiles p
+        where p.player_id = (storage.foldername(name))[1]
+          and coalesce(p.is_banned, false) = false
+      )
     )
     or (
       public.can_view_vicetagram_profile((storage.foldername(name))[1])
