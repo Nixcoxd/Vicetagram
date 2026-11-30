@@ -273,6 +273,7 @@ function GoldStarRow({ count = 0, size = 16 }) {
         return (
           <span
             key={level}
+            role="img"
             title={`${description} · ${filled ? "Activa" : "Inactiva"}`}
             aria-label={`${description} · ${filled ? "Activa" : "Inactiva"}`}
             style={{ display: "inline-flex", alignItems: "center" }}
