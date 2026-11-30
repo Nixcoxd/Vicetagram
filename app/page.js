@@ -1043,7 +1043,7 @@ export default function VicetagramPage() {
     let remoteProfiles = [];
 
     try {
-      const rows = await sbFetch("/rest/v1/profiles?select=*&order=created_at.desc");
+      const rows = await sbFetch("/rest/v1/profiles?select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role");
       if (Array.isArray(rows)) remoteProfiles = rows;
     } catch {}
 
@@ -1102,7 +1102,7 @@ export default function VicetagramPage() {
 
     try {
       const rows = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=*`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role`
       );
       if (Array.isArray(rows) && rows.length > 0) {
         const prof = rows[0];
@@ -1621,7 +1621,7 @@ export default function VicetagramPage() {
     try {
       let uploadedStoryUrl = "";
       if (storyImageFile) {
-        const safeName = `stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         await sbFetch(`/storage/v1/object/captures/${safeName}`, {
           method: "POST",
           isUpload: true,
@@ -1938,24 +1938,35 @@ export default function VicetagramPage() {
 
   async function handleFollowOrAddUser(targetHandle) {
     if (!targetHandle || targetHandle === activeHandle) return;
-    const alreadyFollowing = friendRequests.some(
+    const existingRequest = friendRequests.find(
       (r) => r.from_player === activeHandle && r.to_player === targetHandle
     );
 
-    if (alreadyFollowing) {
-      setInfoMsg(`Ya sigues a @${targetHandle}.`);
+    if (existingRequest) {
+      const message = existingRequest.status === "pending"
+        ? "Tu solicitud para @" + targetHandle + " está pendiente."
+        : existingRequest.status === "accepted"
+        ? "Ya sigues a @" + targetHandle + "."
+        : "La solicitud anterior a @" + targetHandle + " fue rechazada.";
+      setInfoMsg(message);
       return;
     }
 
+    const targetProfile = directoryProfiles.find((profile) => profile.player_id === targetHandle);
+    const requestStatus = targetProfile?.is_private ? "pending" : "accepted";
     const newRel = {
       id: Date.now(),
       from_player: activeHandle,
       to_player: targetHandle,
-      status: "accepted",
+      status: requestStatus,
     };
 
     setFriendRequests((prev) => [newRel, ...prev]);
-    setInfoMsg(`Ahora sigues a @${targetHandle}.`);
+    setInfoMsg(
+      requestStatus === "pending"
+        ? "Solicitud enviada a @" + targetHandle + "."
+        : "Ahora sigues a @" + targetHandle + "."
+    );
 
     try {
       await sbFetch("/rest/v1/friend_requests", {
@@ -1964,11 +1975,38 @@ export default function VicetagramPage() {
         body: JSON.stringify({
           from_player: activeHandle,
           to_player: targetHandle,
-          status: "accepted",
+          status: requestStatus,
         }),
       });
       await refreshAllData();
-    } catch {}
+    } catch (error) {
+      setErrorMsg("No se pudo enviar la solicitud: " + (error?.message || "error de conexión") + ".");
+    }
+  }
+
+  async function respondToFriendRequest(requestId, decision) {
+    if (!["accepted", "declined"].includes(decision)) return;
+    const request = friendRequests.find((item) => String(item.id) === String(requestId));
+    if (!request || request.to_player !== activeHandle || request.status !== "pending") return;
+
+    try {
+      await sbFetch(
+        "/rest/v1/friend_requests?id=eq." + encodeURIComponent(requestId) +
+          "&to_player=eq." + encodeURIComponent(activeHandle) + "&status=eq.pending",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status: decision }),
+        }
+      );
+      await refreshAllData();
+      setInfoMsg(
+        decision === "accepted"
+          ? "Aceptaste la solicitud de @" + request.from_player + "."
+          : "Rechazaste la solicitud de @" + request.from_player + "."
+      );
+    } catch (error) {
+      setErrorMsg("No se pudo actualizar la solicitud: " + (error?.message || "error de conexión") + ".");
+    }
   }
 
   async function handleRequestPasswordRecovery(e) {
@@ -2385,7 +2423,7 @@ export default function VicetagramPage() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const safeName = `avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const safeName = `${activeHandle}/avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       await sbFetch(`/storage/v1/object/captures/${safeName}`, {
         method: "POST",
         isUpload: true,
@@ -2447,7 +2485,7 @@ export default function VicetagramPage() {
           ? await applyVisualAiFilterToFile(selectedFile)
           : selectedFile;
 
-      const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const safeName = `${activeHandle}/posts/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       await sbFetch(`/storage/v1/object/captures/${safeName}`, {
         method: "POST",
         isUpload: true,
@@ -4019,6 +4057,23 @@ export default function VicetagramPage() {
                 </button>
               </div>
             </div>
+
+            {friendRequests.some((request) => request.to_player === activeHandle && request.status === "pending") && (
+              <section style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: "12px", border: "1px solid " + theme.border, backgroundColor: theme.card }}>
+                <strong style={{ fontSize: "13px" }}>Solicitudes de seguimiento</strong>
+                {friendRequests
+                  .filter((request) => request.to_player === activeHandle && request.status === "pending")
+                  .map((request) => (
+                    <div key={request.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "12px" }}>@{request.from_player} quiere seguirte</span>
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <button type="button" onClick={() => respondToFriendRequest(request.id, "accepted")} style={{ border: "none", borderRadius: "8px", padding: "7px 10px", background: "#7C3AED", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Aceptar</button>
+                        <button type="button" onClick={() => respondToFriendRequest(request.id, "declined")} style={{ border: "1px solid " + theme.border, borderRadius: "8px", padding: "7px 10px", background: "transparent", color: theme.text, fontWeight: 700, cursor: "pointer" }}>Rechazar</button>
+                      </div>
+                    </div>
+                  ))}
+              </section>
+            )}
 
             {notifications.length === 0 ? (
               <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
