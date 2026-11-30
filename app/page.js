@@ -953,7 +953,7 @@ export default function VicetagramPage() {
       if (!sig) return;
 
       if (sig.status === "ended" || sig.status === "declined") {
-        endOrDeclineCall();
+        endOrDeclineCall("", true);
         return;
       }
 
@@ -1410,7 +1410,7 @@ export default function VicetagramPage() {
         try {
           await sbFetch("/rest/v1/call_signals?id=eq." + encodeURIComponent(createdSignalId), {
             method: "PATCH",
-            body: JSON.stringify({ status: "declined", updated_at: new Date().toISOString() }),
+            body: JSON.stringify({ status: "ended", updated_at: new Date().toISOString() }),
           });
         } catch {}
       }
@@ -1495,19 +1495,21 @@ export default function VicetagramPage() {
     }
   }
 
-  async function endOrDeclineCall(reasonText = "") {
+  async function endOrDeclineCall(reasonText = "", remoteTerminated = false) {
     const prev = callState;
     stopLocalMediaTracks();
 
-    if (prev.signalId) {
+    if (prev.signalId && !remoteTerminated) {
       try {
+        const nextStatus = prev.status === "ringing_in" ? "declined" : "ended";
+        const updatePayload = {
+          status: nextStatus,
+          updated_at: new Date().toISOString(),
+        };
+        if (nextStatus === "ended") updatePayload.duration_seconds = prev.seconds;
         await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(prev.signalId)}`, {
           method: "PATCH",
-          body: JSON.stringify({
-            status: prev.status === "ringing_in" ? "declined" : "ended",
-            duration_seconds: prev.seconds,
-            updated_at: new Date().toISOString(),
-          }),
+          body: JSON.stringify(updatePayload),
         });
       } catch {}
     }
