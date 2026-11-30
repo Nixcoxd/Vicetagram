@@ -15,12 +15,12 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select p.player_id
   from public.profiles p
   where p.auth_user_id = (select auth.uid())
   limit 1
-$;
+$$;
 
 revoke all on function public.current_vicetagram_player_id() from public, anon;
 grant execute on function public.current_vicetagram_player_id() to authenticated;
