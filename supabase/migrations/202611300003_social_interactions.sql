@@ -96,6 +96,25 @@ on public.saved_posts
 for delete to authenticated
 using (player_id = public.current_vicetagram_player_id());
 
+create or replace function public.cleanup_vicetagram_post_interactions()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  delete from public.post_likes where post_id = old.id::text;
+  delete from public.saved_posts where post_id = old.id::text;
+  return old;
+end;
+$;
+
+revoke all on function public.cleanup_vicetagram_post_interactions() from public, anon, authenticated;
+drop trigger if exists cleanup_vicetagram_post_interactions on public.posts;
+create trigger cleanup_vicetagram_post_interactions
+after delete on public.posts
+for each row execute function public.cleanup_vicetagram_post_interactions();
+
 create index if not exists post_likes_player_created_idx
   on public.post_likes (player_id, created_at desc);
 create index if not exists post_likes_post_created_idx
