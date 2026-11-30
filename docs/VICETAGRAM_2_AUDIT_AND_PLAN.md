@@ -130,3 +130,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - La migración elimina la política abierta `allow_all_call_signals_dev`, limita la señalización a participantes y protege campos de identidad, SDP, candidatos ICE y transiciones de estado.
 - El cliente ya no consulta perfiles por correo antes del registro; Auth y el índice único del servidor resuelven la unicidad sin exponer correos.
 - La migración está preparada en el repositorio, pero NO se ha ejecutado. Antes de aplicarla manualmente hay que confirmar en Supabase que `call_signals.ice_candidates` es JSONB, que existen `duration_seconds` y las columnas de perfil esperadas, y que no hay otros triggers de alta de perfil que dupliquen la creación.
+
+
+## Actualización de dependencias de seguridad (2026-11-30)
+
+- Se actualizó Next.js de `14.2.15` a `16.4.6` y React/React DOM de `18.3.1` a `19.3.1`.
+- Next.js 14 figura como versión no soportada; Next.js 16 está en Active LTS según la política oficial. La actualización reduce exposición a vulnerabilidades conocidas de versiones antiguas.
+- El script de preservación ahora exige esas versiones para evitar regresiones de dependencias.
+- GitHub Actions para el commit `002d9f9` completó instalación, pruebas de preservación y build Next.js con resultado SUCCESS.
+- Vercel alcanzó el límite diario de 100 despliegues; no se intentó promover ni modificar Production.
