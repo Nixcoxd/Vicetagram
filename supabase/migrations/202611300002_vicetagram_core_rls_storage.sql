@@ -46,6 +46,82 @@ revoke all on function public.can_view_vicetagram_profile(text) from public, ano
 grant execute on function public.current_vicetagram_player_id() to authenticated;
 grant execute on function public.can_view_vicetagram_profile(text) to authenticated;
 
+-- Banned accounts may read their own state but cannot send messages or typing presence.
+drop policy if exists direct_messages_insert_participant on public.direct_messages;
+create policy direct_messages_insert_participant
+on public.direct_messages
+for insert to authenticated
+with check (
+  sender_id = public.current_vicetagram_player_id()
+  and exists (
+    select 1 from public.profiles sender
+    where sender.auth_user_id = (select auth.uid())
+      and sender.player_id = sender_id
+      and coalesce(sender.is_banned, false) = false
+  )
+  and exists (
+    select 1 from public.profiles recipient
+    where recipient.player_id = recipient_id
+      and coalesce(recipient.is_banned, false) = false
+  )
+);
+
+drop policy if exists direct_message_presence_insert_sender on public.direct_message_presence;
+create policy direct_message_presence_insert_sender
+on public.direct_message_presence
+for insert to authenticated
+with check (
+  sender_id = public.current_vicetagram_player_id()
+  and exists (
+    select 1 from public.profiles sender
+    where sender.auth_user_id = (select auth.uid())
+      and coalesce(sender.is_banned, false) = false
+  )
+  and exists (
+    select 1 from public.profiles recipient
+    where recipient.player_id = recipient_id
+  )
+);
+
+drop policy if exists direct_message_presence_update_sender on public.direct_message_presence;
+create policy direct_message_presence_update_sender
+on public.direct_message_presence
+for update to authenticated
+using (
+  sender_id = public.current_vicetagram_player_id()
+  and exists (
+    select 1 from public.profiles sender
+    where sender.auth_user_id = (select auth.uid())
+      and coalesce(sender.is_banned, false) = false
+  )
+)
+with check (
+  sender_id = public.current_vicetagram_player_id()
+  and exists (
+    select 1 from public.profiles sender
+    where sender.auth_user_id = (select auth.uid())
+      and coalesce(sender.is_banned, false) = false
+  )
+);
+
+drop policy if exists dm_media_upload_participant on storage.objects;
+create policy dm_media_upload_participant
+on storage.objects
+for insert to authenticated
+with check (
+  bucket_id = 'dm-media'
+  and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
+  and exists (
+    select 1 from public.profiles sender
+    where sender.auth_user_id = (select auth.uid())
+      and coalesce(sender.is_banned, false) = false
+  )
+  and exists (
+    select 1 from public.profiles recipient
+    where recipient.player_id = (storage.foldername(name))[2]
+  )
+);
+
 -- Profiles: expose only public profile fields; never expose email or auth_user_id.
 alter table public.profiles enable row level security;
 drop policy if exists allow_all_profiles on public.profiles;
@@ -398,6 +474,11 @@ for insert to authenticated
 with check (
   bucket_id = 'captures'
   and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
+  and exists (
+    select 1 from public.profiles owner
+    where owner.auth_user_id = (select auth.uid())
+      and coalesce(owner.is_banned, false) = false
+  )
 );
 
 create policy captures_authenticated_update
@@ -406,6 +487,11 @@ for update to authenticated
 using (
   bucket_id = 'captures'
   and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
+  and exists (
+    select 1 from public.profiles owner
+    where owner.auth_user_id = (select auth.uid())
+      and coalesce(owner.is_banned, false) = false
+  )
 )
 with check (
   bucket_id = 'captures'
@@ -419,6 +505,12 @@ using (
   bucket_id = 'captures'
   and (storage.foldername(name))[1] = public.current_vicetagram_player_id()
 );
+
+update storage.buckets
+set public = true,
+    file_size_limit = 20971520,
+    allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+where id = 'captures';
 
 -- Keep serial/identity sequences usable only by authenticated writers.
 do $$
