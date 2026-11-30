@@ -575,6 +575,7 @@ export default function VicetagramPage() {
 
   const [posts, setPosts] = useState([]);
   const [postCarouselIndexes, setPostCarouselIndexes] = useState({});
+  const recordedPostViewsRef = useRef(new Set());
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [repostedPostIds, setRepostedPostIds] = useState([]);
@@ -1202,6 +1203,44 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function syncPostViews(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch("/rest/v1/post_views?select=post_id,viewer_player");
+      if (Array.isArray(rows)) {
+        const viewsByPost = {};
+        rows.forEach((row) => {
+          const key = String(row.post_id);
+          if (!viewsByPost[key]) viewsByPost[key] = [];
+          if (!viewsByPost[key].includes(row.viewer_player)) viewsByPost[key].push(row.viewer_player);
+        });
+        setPosts((prev) => prev.map((post) => ({
+          ...post,
+          viewers: viewsByPost[String(post.id)] || [],
+          views_count: (viewsByPost[String(post.id)] || []).length,
+        })));
+      }
+    } catch {}
+  }
+
+  async function recordPostView(post) {
+    if (!post?.id || post.media_type !== "video" || !activeHandle || post.player_id === activeHandle) return;
+    const postId = String(post.id);
+    const key = postId + ":" + activeHandle;
+    if (recordedPostViewsRef.current.has(key)) return;
+    recordedPostViewsRef.current.add(key);
+    try {
+      await sbFetch("/rest/v1/post_views?on_conflict=post_id,viewer_player", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates" },
+        body: JSON.stringify({ post_id: postId, viewer_player: activeHandle }),
+      });
+      await syncPostViews(activeHandle);
+    } catch {
+      recordedPostViewsRef.current.delete(key);
+    }
+  }
+
   async function syncSavedPosts(forHandle = activeHandle) {
     if (!forHandle) return;
     try {
@@ -1368,6 +1407,7 @@ export default function VicetagramPage() {
     } catch {}
 
     await syncPostLikes(activeHandle);
+    await syncPostViews(activeHandle);
     await syncSavedPosts(activeHandle);
     await syncNotifications(activeHandle);
     await syncBlockedUsers(activeHandle);
@@ -1547,6 +1587,13 @@ export default function VicetagramPage() {
           { event: "*", schema: "public", table: "close_friends", filter: `owner_player=eq.${activeHandle}` },
           () => {
             if (!disposed) void syncCloseFriends(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "post_views" },
+          () => {
+            if (!disposed) void syncPostViews(activeHandle);
           }
         )
         .subscribe((status) => {
