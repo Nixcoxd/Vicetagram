@@ -166,3 +166,12 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - El cliente sincroniza el Centro de notificaciones con Supabase Realtime, aplica las preferencias y filtros locales de cuentas bloqueadas/silenciadas y marca todas como leídas en el servidor.
 - Si la migración todavía no se aplica, las alertas locales de mensajes y llamadas conservan su respaldo en el navegador.
 - La migración 004 de notificaciones está preparada y NO se ha ejecutado.
+
+
+## Reels y publicaciones de video (2026-11-30)
+
+- El compositor acepta MP4 y WebM hasta 100 MB; el filtro visual de capturas no se aplica a videos.
+- Se preparó `supabase/migrations/202611300005_video_reels.sql`: columnas `media_type`/`video_url`, bucket `reels`, permisos de subida/borrado por propietario y límite de 100 MB.
+- Los Reels se muestran en el feed, cuadrículas de perfil y pestaña Reels con reproducción inline; al borrar una publicación se intenta eliminar también su archivo.
+- La lectura del bucket `reels` se mantiene pública por compatibilidad inicial. Al igual que `captures`, esto no ofrece aislamiento completo de medios de perfiles privados; falta migrar ambos a buckets privados y URLs firmadas.
+- La migración 005 de Reels está preparada y NO se ha ejecutado.
