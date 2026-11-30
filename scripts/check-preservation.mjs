@@ -14,6 +14,11 @@ const coreRlsMigration = await readFile(
   new URL("../supabase/migrations/202611300002_vicetagram_core_rls_storage.sql", import.meta.url),
   "utf8"
 );
+const socialInteractionsMigration = await readFile(
+  new URL("../supabase/migrations/202611300003_social_interactions.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 const expectedBackgroundSha1 = "98122c77838c810e134ccead2397978679cdb237";
@@ -89,6 +94,16 @@ assert.ok(coreRlsMigration.includes("dm_sender_delete"));
 assert.ok(coreRlsMigration.includes("dm_media_read_participant"));
 assert.ok(coreRlsMigration.includes("guard_direct_message_update"));
 assert.ok(coreRlsMigration.includes("protect_owner_badge"));
+assert.ok(socialInteractionsMigration.includes("create table if not exists public.post_likes"));
+assert.ok(socialInteractionsMigration.includes("create table if not exists public.saved_posts"));
+assert.ok(socialInteractionsMigration.includes("post_likes_select_visible"));
+assert.ok(socialInteractionsMigration.includes("saved_posts_select_self"));
+assert.ok(socialInteractionsMigration.includes("alter publication supabase_realtime add table public.post_likes"));
+assert.ok(page.includes("syncPostLikes"));
+assert.ok(page.includes("syncSavedPosts"));
+assert.ok(page.includes("/rest/v1/post_likes"));
+assert.ok(page.includes("/rest/v1/saved_posts"));
+
 
 
 
