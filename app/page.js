@@ -1473,6 +1473,13 @@ export default function VicetagramPage() {
             if (!disposed) void syncNotifications(activeHandle);
           }
         )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "story_views" },
+          () => {
+            if (!disposed) void syncStoriesAndComments();
+          }
+        )
         .subscribe((status) => {
           if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
             console.warn("Realtime de mensajes no disponible; se mantiene la sincronización de respaldo.");
