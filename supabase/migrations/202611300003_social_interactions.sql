@@ -101,13 +101,13 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   delete from public.post_likes where post_id = old.id::text;
   delete from public.saved_posts where post_id = old.id::text;
   return old;
 end;
-$;
+$$;
 
 revoke all on function public.cleanup_vicetagram_post_interactions() from public, anon, authenticated;
 drop trigger if exists cleanup_vicetagram_post_interactions on public.posts;
@@ -122,7 +122,7 @@ create index if not exists post_likes_post_created_idx
 create index if not exists saved_posts_player_created_idx
   on public.saved_posts (player_id, created_at desc);
 
-do $$
+do $$$
 begin
   if not exists (
     select 1 from pg_publication_tables
