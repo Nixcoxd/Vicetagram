@@ -122,7 +122,7 @@ create index if not exists post_likes_post_created_idx
 create index if not exists saved_posts_player_created_idx
   on public.saved_posts (player_id, created_at desc);
 
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_publication_tables
