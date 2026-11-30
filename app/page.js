@@ -2008,6 +2008,63 @@ export default function VicetagramPage() {
     );
   }
 
+  async function toggleBlockUser(targetHandle) {
+    const handle = String(targetHandle || "").trim();
+    if (!handle || handle === activeHandle) return;
+    const alreadyBlocked = blockedUsers.includes(handle);
+
+    try {
+      if (alreadyBlocked) {
+        await sbFetch(
+          "/rest/v1/user_blocks?blocker_player=eq." + encodeURIComponent(activeHandle) +
+            "&blocked_player=eq." + encodeURIComponent(handle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/user_blocks", {
+          method: "POST",
+          body: JSON.stringify({ blocker_player: activeHandle, blocked_player: handle }),
+        });
+        const requestFilter = "or=(and(from_player.eq." + activeHandle + ",to_player.eq." + handle +
+          "),and(from_player.eq." + handle + ",to_player.eq." + activeHandle + "))";
+        try {
+          await sbFetch("/rest/v1/friend_requests?" + encodeURIComponent(requestFilter), { method: "DELETE" });
+        } catch {}
+        if (activeChatHandle === handle) setActiveChatHandle(null);
+      }
+      await syncBlockedUsers(activeHandle);
+      setInfoMsg(alreadyBlocked ? "Cuenta desbloqueada." : "Cuenta bloqueada. Se ocultaron sus publicaciones y se restringieron mensajes.");
+    } catch {
+      setBlockedUsers((prev) => {
+        const next = alreadyBlocked ? prev.filter((item) => item !== handle) : [...prev, handle];
+        writeLocalJson("vicetagram_blocked_" + activeHandle, next);
+        return next;
+      });
+      setInfoMsg("Bloqueo actualizado solo en este dispositivo; falta sincronizar la migración de seguridad.");
+    }
+  }
+
+  async function submitUserReport() {
+    if (!reportTargetHandle || reportTargetHandle === activeHandle) return;
+    try {
+      await sbFetch("/rest/v1/user_reports", {
+        method: "POST",
+        body: JSON.stringify({
+          reporter_player: activeHandle,
+          reported_player: reportTargetHandle,
+          reason: reportReason,
+          details: reportDetails.trim() || null,
+        }),
+      });
+      setReportModalOpen(false);
+      setReportDetails("");
+      setReportTargetHandle("");
+      setInfoMsg("Reporte enviado. El equipo de moderación lo revisará.");
+    } catch (error) {
+      setErrorMsg("No se pudo enviar el reporte: " + (error?.message || "aplica primero la migración de reportes."));
+    }
+  }
+
   function toggleListMembership(listSetter, storageKey, currentList, targetHandle, label) {
     const exists = currentList.includes(targetHandle);
     const next = exists
@@ -5123,7 +5180,7 @@ export default function VicetagramPage() {
                           onClick={() => {
                             if (activeSubModal === "close_friends") toggleCloseFriend(handle);
                             else if (activeSubModal === "blocked")
-                              toggleListMembership(setBlockedUsers, "vicetagram_blocked", blockedUsers, handle, "Bloqueados");
+                              void toggleBlockUser(handle);
                             else if (activeSubModal === "favorites")
                               toggleListMembership(setFavoriteUsers, "vicetagram_favorites", favoriteUsers, handle, "Favoritos");
                             else if (activeSubModal === "muted")
