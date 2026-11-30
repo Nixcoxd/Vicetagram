@@ -1043,6 +1043,66 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  function storageReferenceFromValue(value) {
+    if (typeof value !== "string" || !value) return "";
+    if (value.startsWith("captures-private/") || value.startsWith("reels-private/")) return value;
+    const marker = "/storage/v1/object/sign/";
+    const index = value.indexOf(marker);
+    if (index >= 0) {
+      const encoded = value.slice(index + marker.length).split("?")[0];
+      try {
+        return encoded.split("/").map((part) => decodeURIComponent(part)).join("/");
+      } catch {
+        return encoded;
+      }
+    }
+    return value;
+  }
+
+  function storageObjectFromValue(value) {
+    if (typeof value !== "string" || !value) return null;
+    const buckets = ["captures-private", "reels-private", "captures", "reels"];
+    for (const bucket of buckets) {
+      if (value.startsWith(bucket + "/")) {
+        return { bucket, path: value.slice(bucket.length + 1) };
+      }
+      for (const kind of ["public", "sign"]) {
+        const marker = "/storage/v1/object/" + kind + "/" + bucket + "/";
+        const index = value.indexOf(marker);
+        if (index >= 0) {
+          const encoded = value.slice(index + marker.length).split("?")[0];
+          let objectPath = encoded;
+          try {
+            objectPath = encoded.split("/").map((part) => decodeURIComponent(part)).join("/");
+          } catch {}
+          return { bucket, path: objectPath };
+        }
+      }
+    }
+    return null;
+  }
+
+  async function signStorageReference(value) {
+    const reference = storageReferenceFromValue(value);
+    const match = /^(captures-private|reels-private)\/(.+)$/.exec(reference);
+    if (!match) return value || "";
+    const bucket = match[1];
+    const objectPath = match[2].split("/").map(encodeURIComponent).join("/");
+    try {
+      const result = await sbFetch("/storage/v1/object/sign/" + bucket + "/" + objectPath, {
+        method: "POST",
+        body: JSON.stringify({ expiresIn: 86400 }),
+      });
+      const signed = result?.signedURL || result?.signedUrl;
+      if (!signed) return "";
+      if (/^https?:\/\//i.test(signed)) return signed;
+      if (signed.startsWith("/storage/v1/")) return SUPABASE_URL + signed;
+      return SUPABASE_URL + "/storage/v1" + (signed.startsWith("/") ? signed : "/" + signed);
+    } catch {
+      return "";
+    }
+  }
+
   async function syncPostLikes(forHandle = activeHandle) {
     if (!forHandle) return;
     try {
