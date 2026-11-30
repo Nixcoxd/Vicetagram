@@ -150,3 +150,11 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - La migración reserva la moderación de estrellas/ban a un RPC que exige `is_owner=true` o `role='owner'`. No asigna propietario ni cambia la cuenta `NixcoxD`.
 - La migración también limita el bucket `captures` a 20 MB y MIME JPEG/PNG/WEBP. La lectura pública de los archivos permanece habilitada.
 - Ambas migraciones nuevas siguen preparadas en el repositorio y NO se han ejecutado en Supabase. Antes de aplicarlas manualmente, revisar los tipos reales de columnas, políticas existentes, secuencias y triggers. La aplicación requiere que el proyecto objetivo sea `Vicetagram2.0`.
+
+
+## Interacciones persistentes (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300003_social_interactions.sql` para `post_likes` y `saved_posts`, con claves únicas, RLS por usuario y lectura de likes solo para publicaciones visibles.
+- El cliente sincroniza los Me gusta, sus contadores y publicaciones guardadas con Supabase; los Me gusta reciben actualizaciones Realtime. Si la migración todavía no está aplicada, la interfaz conserva el respaldo local e informa que la sincronización está pendiente.
+- Las notificaciones de Me gusta/comentarios/respuestas de historia que se mostraban al propio autor fueron retiradas; el sistema de notificaciones persistentes para el destinatario sigue pendiente. Las alertas locales de mensajes y llamadas se conservan.
+- La migración 003 de interacciones está preparada y NO se ha ejecutado en Supabase.
