@@ -175,3 +175,11 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - Los Reels se muestran en el feed, cuadrículas de perfil y pestaña Reels con reproducción inline; al borrar una publicación se intenta eliminar también su archivo.
 - La lectura del bucket `reels` se mantiene pública por compatibilidad inicial. Al igual que `captures`, esto no ofrece aislamiento completo de medios de perfiles privados; falta migrar ambos a buckets privados y URLs firmadas.
 - La migración 005 de Reels está preparada y NO se ha ejecutado.
+
+
+## Medios privados y URLs firmadas (2026-11-30)
+
+- Se preparó `supabase/migrations/202611300006_private_media_storage.sql`: buckets privados `captures-private` y `reels-private`; lectura de avatares autenticada y lectura de posts/historias/Reels solo para perfiles visibles y seguidores aceptados.
+- Las nuevas subidas de avatares, publicaciones, historias y Reels se guardan como referencias de objeto, no como URL pública. El cliente solicita URLs firmadas con expiración de 24 horas al cargar el contenido.
+- Las URLs públicas antiguas de `captures`/`reels` siguen funcionando para no romper contenido existente. Esos archivos antiguos no quedan protegidos hasta copiarlos a los buckets privados y actualizar sus referencias; la migración no borra ni mueve archivos.
+- La migración 006 de medios privados está preparada y NO se ha ejecutado.
