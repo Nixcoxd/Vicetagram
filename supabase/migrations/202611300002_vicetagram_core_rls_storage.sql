@@ -244,6 +244,8 @@ begin
 end;
 $$;
 
+revoke all on function public.protect_owner_badge() from public, anon, authenticated;
+
 -- Profiles: expose only public profile fields; never expose email or auth_user_id.
 alter table public.profiles enable row level security;
 drop policy if exists allow_all_profiles on public.profiles;
@@ -330,8 +332,14 @@ with check (
 create policy posts_update_self
 on public.posts
 for update to authenticated
-using (player_id = public.current_vicetagram_player_id())
-with check (player_id = public.current_vicetagram_player_id());
+using (
+  player_id = public.current_vicetagram_player_id()
+  and public.can_view_vicetagram_profile(player_id)
+)
+with check (
+  player_id = public.current_vicetagram_player_id()
+  and public.can_view_vicetagram_profile(player_id)
+);
 
 create policy posts_delete_self
 on public.posts
@@ -385,8 +393,14 @@ with check (
 create policy comments_update_self
 on public.comments
 for update to authenticated
-using (player_id = public.current_vicetagram_player_id())
-with check (player_id = public.current_vicetagram_player_id());
+using (
+  player_id = public.current_vicetagram_player_id()
+  and public.can_view_vicetagram_profile(player_id)
+)
+with check (
+  player_id = public.current_vicetagram_player_id()
+  and public.can_view_vicetagram_profile(player_id)
+);
 
 create policy comments_delete_self
 on public.comments
