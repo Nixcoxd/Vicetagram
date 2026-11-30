@@ -1,0 +1,77 @@
+# Vicetagram 2.0 — Auditoría técnica y plan de ejecución
+
+Fecha: 2026-11-30
+
+## Base preservada
+
+- Repositorio: `Nixcoxd/Vicetagram`.
+- Rama base: `repair/vicetagram-production-auth`.
+- Commit base: `0fa1adddd0fe5c242709dc40ff7809ec91cce433`.
+- Proyecto Vercel: `vicetagram-9wtu`.
+- Supabase objetivo: `Vicetagram2.0` (ref `tmqnjnkgefzgrmlxkplg`).
+- Esta auditoría no ejecutó SQL, no cambió políticas y no alteró datos.
+- El trabajo futuro debe conservar `public/login-bg.jpg` y el uso de `LOGIN_BG_SRC = "/login-bg.jpg"`.
+
+## Hallazgos del repositorio
+
+1. La versión desplegada usa Next.js 14.2.15 y React 18.3.1.
+2. La lógica principal está concentrada en `app/page.js` (aprox. 6.9k líneas).
+3. El proyecto no contiene suite de pruebas ni scripts de lint/test en `package.json`.
+4. La autenticación de la rama desplegada usa endpoints REST de Supabase y tokens en `sessionStorage`; el usuario confirmó que el inicio de sesión funciona.
+5. La rama `main` contiene una variante SSR con middleware y página `/login`, pero esa pantalla no conserva el fondo original y el árbol de esa rama no incluye `public/login-bg.jpg`. No mezclarla directamente con la base de Production.
+6. El componente de estrellas aplica valores de 0 a 6 y bloquea al llegar a 6, pero la presentación usa `max=5` y texto `/5`. El rediseño debe mantener intacta la regla de negocio.
+7. Mensajería ya contiene persistencia REST, adjuntos en `dm-media`, grabación `MediaRecorder`, campos de entrega/lectura e indicador de escritura. La sincronización principal sigue usando consultas periódicas y parte del estado de bandeja vive en almacenamiento local.
+8. El flujo de llamadas usa `RTCPeerConnection`, pero tiene fallback simulado y marca la llamada como conectada por temporizador. Eso no debe considerarse una llamada real.
+9. El inventario de tablas compartido por el usuario incluye `profiles`, `posts`, `comments`, `stories`, `friend_requests`, `call_signals`, `direct_message_presence` y `direct_messages`; buckets `captures` público y `dm-media` privado.
+10. El último diagnóstico compartido mostró políticas permisivas de desarrollo en perfiles, publicaciones, comentarios, historias, solicitudes y señalización de llamadas. Deben reemplazarse por políticas por propietario/participante antes de producción.
+11. La migración que existe en `main` presupone campos que no coinciden con el último esquema compartido (`username`, `user_id`, `stars`, `blocked_until`, etc.). No aplicarla hasta reconciliar esquema y migraciones reales.
+
+## Limitación de auditoría de base de datos
+
+La conexión de herramientas Supabase no permitió leer el proyecto en esta sesión (permiso denegado). Los hallazgos de esquema y RLS se basan en el diagnóstico más reciente compartido por el propietario. Antes de crear migraciones se requiere lectura autorizada y comparación con `information_schema`, `pg_policies`, Storage y el historial de migraciones.
+
+## Plan de implementación
+
+### Fase 1 — Preservación y línea base
+- Trabajar desde esta rama, derivada del commit desplegado.
+- No modificar el fondo, autenticación funcional, tablas ni datos.
+- Registrar hashes de recursos protegidos y mantener Production intacto.
+
+### Fase 2 — Diseño y estructura
+- Crear pruebas de humo y verificación de build.
+- Extraer componentes y servicios del archivo principal sin cambiar comportamiento.
+- Rediseñar las seis estrellas en seis niveles visibles, tooltips y animaciones; conservar el bloqueo en el nivel 6.
+
+### Fase 3 — Red social
+- Completar feed, likes, comentarios, guardados, seguidores, perfiles, historias y explorar.
+- Agregar únicamente estructuras aditivas que falten, con índices y políticas revisadas.
+
+### Fase 4 — Mensajería
+- Añadir Realtime con reconexión, deduplicación, paginación y estados persistentes.
+- Verificar identidad inmutable, participantes y acceso al bucket privado.
+- Probar mensajes, adjuntos, voz, recibos y presencia con dos cuentas.
+
+### Fase 5 — Multimedia y llamadas
+- Completar Reels y metadatos multimedia.
+- Eliminar estados de llamada simulados; implementar negociación WebRTC verificable, permisos, TURN y manejo de desconexión.
+
+### Fase 6 — Seguridad y configuración
+- Reconciliar Auth–perfil y RLS por recurso.
+- Sustituir políticas abiertas solo después de pruebas de regresión.
+- Completar preferencias persistentes, privacidad, bloqueos y notificaciones.
+
+### Fase 7 — QA y Preview
+- Build limpio, pruebas unitarias/integración/E2E, pruebas con dos cuentas, revisión de Storage/RLS y responsive.
+- Mantener los despliegues en Preview durante validación.
+
+### Fase 8 — Producción
+- No publicar cambios en Production hasta que todas las pruebas críticas estén aprobadas y el propietario valide el Preview.
+
+## Criterios de no regresión
+
+- `public/login-bg.jpg` permanece byte a byte idéntico.
+- Login, registro, recuperación y sesión continúan funcionando.
+- Mensajes existentes e historial no se pierden.
+- No se borran tablas, registros ni buckets.
+- No se usan claves service_role en cliente.
+- Ninguna función se marca completa solo por existir su interfaz.
