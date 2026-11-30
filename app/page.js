@@ -561,9 +561,6 @@ export default function VicetagramPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accountType, setAccountType] = useState("cuenta básica");
-  const [generatedCode, setGeneratedCode] = useState("");
-  const [codeInput, setCodeInput] = useState("");
-  const [pendingUser, setPendingUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
 
   const [warningStars, setWarningStars] = useState(0);
@@ -2256,9 +2253,6 @@ export default function VicetagramPage() {
         }),
       });
 
-      setGeneratedCode("");
-      setCodeInput("");
-      setPendingUser(null);
       setInfoMsg("Cuenta creada. Revisa tu correo y confirma la dirección. Después podrás iniciar sesión con tu contraseña.");
       setAuthTab("login");
       setScreen("auth");
@@ -2348,75 +2342,6 @@ export default function VicetagramPage() {
       }
     } catch (err) {
       setErrorMsg(`Error al iniciar sesión: ${err?.message || "TypeError: Failed to fetch"}`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleVerify2fa(e) {
-    e.preventDefault();
-    setErrorMsg("");
-    setInfoMsg("");
-
-    if (codeInput.trim() !== generatedCode) {
-      setErrorMsg("El código 2FA no coincide.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      if (pendingUser) {
-        const cleanProfile = {
-          player_id: pendingUser.player_id,
-          display_name: pendingUser.display_name || pendingUser.player_id,
-          email: pendingUser.email,
-          account_type: pendingUser.account_type,
-          bio: "",
-          note_bubble: "",
-          music_track: "",
-          avatar_url: "",
-          warning_stars: 0,
-          is_banned: false,
-          is_private: false,
-          created_at: new Date().toISOString(),
-        };
-
-        mergeProfileCache(pendingUser.player_id, cleanProfile);
-
-        const createdProfiles = await sbFetch("/rest/v1/profiles", {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: cleanProfile.player_id,
-            display_name: cleanProfile.display_name,
-            email: cleanProfile.email,
-            account_type: cleanProfile.account_type,
-            warning_stars: 0,
-            is_banned: false,
-            is_private: false,
-          }),
-        });
-        if (!Array.isArray(createdProfiles) || createdProfiles.length !== 1) {
-          throw new Error("No se pudo confirmar la creación del perfil.");
-        }
-
-        setPlayerId(cleanProfile.player_id);
-        setDisplayName(cleanProfile.display_name);
-        setBioText("");
-        setNoteBubble("");
-        setMusicTrack("");
-        setAvatarUrl("");
-        setPrivateAccount(false);
-        setWarningStars(0);
-        setIsBanned(false);
-        setCurrentUser(pendingUser);
-        setPendingUser(null);
-        setCodeInput("");
-        setScreen("app");
-        setNavTab("feed");
-        await refreshAllData();
-        setInfoMsg(`Perfil creado para @${cleanProfile.player_id}.`);
-      }
     } finally {
       setLoading(false);
     }
@@ -3661,47 +3586,6 @@ export default function VicetagramPage() {
               </form>
             )}
           </div>
-        )}
-
-        {screen === "2fa" && (
-          <form onSubmit={handleVerify2fa} style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
-            <div style={{ fontSize: "13px", color: theme.text }}>
-              Ingresa el código de 6 dígitos para crear el perfil de <strong>{pendingUser?.player_id}</strong>:
-            </div>
-            <input id="vicetagram-field-12"
-              type="text"
-              maxLength={6}
-              value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value)}
-              placeholder="123456"
-              style={{
-                width: "100%",
-                padding: "11px 12px",
-                borderRadius: "10px",
-                border: `1px solid ${theme.border}`,
-                backgroundColor: theme.inputBg,
-                color: theme.text,
-                fontSize: "16px",
-                letterSpacing: "4px",
-                boxSizing: "border-box",
-              }}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                padding: "11px",
-                borderRadius: "10px",
-                border: "none",
-                background: "linear-gradient(90deg, #581C87 0%, #DB2777 100%)",
-                color: "#FFFFFF",
-                fontWeight: 800,
-                cursor: "pointer",
-              }}
-            >
-              {loading ? "Verificando..." : "Verificar y abrir perfil"}
-            </button>
-          </form>
         )}
 
         {screen === "app" && viewedPost && (
