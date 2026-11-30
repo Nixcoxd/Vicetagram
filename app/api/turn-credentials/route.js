@@ -31,6 +31,21 @@ export async function GET(request) {
     return NextResponse.json({ error: "Sesión inválida o vencida." }, { status: 401 });
   }
 
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (serviceRoleKey) {
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data: profile, error: profileError } = await adminClient
+      .from("profiles")
+      .select("player_id,is_banned")
+      .eq("auth_user_id", data.user.id)
+      .maybeSingle();
+    if (profileError || !profile || profile.is_banned) {
+      return NextResponse.json({ error: "Perfil no habilitado para llamadas." }, { status: 403 });
+    }
+  }
+
   const stunUrls = (process.env.STUN_URLS || FALLBACK_STUN.join(","))
     .split(",")
     .map((url) => url.trim())
