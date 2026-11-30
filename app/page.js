@@ -2400,7 +2400,6 @@ export default function VicetagramPage() {
       note_bubble: noteBubble,
       music_track: musicTrack,
       avatar_url: avatarUrl,
-      account_type: accountType,
       is_private: privateAccount,
     };
 
