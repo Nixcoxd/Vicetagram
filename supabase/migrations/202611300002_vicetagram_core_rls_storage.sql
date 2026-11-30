@@ -362,7 +362,7 @@ begin
     raise exception 'Solo el propietario de Vicetagram puede moderar cuentas.';
   end if;
 
-  if p_warning_stars < 0 or p_warning_stars > 6 then
+  if p_warning_stars is null or p_warning_stars < 0 or p_warning_stars > 6 then
     raise exception 'El contador de estrellas debe estar entre 0 y 6.';
   end if;
 
