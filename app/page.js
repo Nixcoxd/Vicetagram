@@ -2425,7 +2425,7 @@ export default function VicetagramPage() {
     setChatThreads(nextThreads);
     writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
 
-    if (typeof msgId === "number") {
+    if (msgId !== null && msgId !== undefined && msgId !== "") {
       try {
         await sbFetch(`/rest/v1/direct_messages?id=eq.${encodeURIComponent(msgId)}`, {
           method: "PATCH",
