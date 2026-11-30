@@ -53,7 +53,7 @@ assert.ok(signupCallsMigration.includes("drop policy if exists allow_all_call_si
 assert.ok(signupCallsMigration.includes("guard_call_signal_update"));
 assert.ok(signupCallsMigration.includes("auth_user_id"));
 assert.ok(!signupCallsMigration.includes("username"));
-assert.ok(!signupCallsMigration.includes("user_id"));
+assert.ok(!signupCallsMigration.includes("id, user_id, username"));
 assert.ok(!signupCallsMigration.includes("caller_candidates"));
 assert.ok(!signupCallsMigration.includes("callee_candidates"));
 
