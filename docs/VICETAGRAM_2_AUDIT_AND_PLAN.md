@@ -139,3 +139,14 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - El script de preservación ahora exige esas versiones para evitar regresiones de dependencias.
 - GitHub Actions para el commit `002d9f9` completó instalación, pruebas de preservación y build Next.js con resultado SUCCESS.
 - Vercel alcanzó el límite diario de 100 despliegues; no se intentó promover ni modificar Production.
+
+
+## Privacidad de perfiles, solicitudes privadas y Storage (2026-11-30)
+
+- Se añadió soporte real para cuentas privadas: seguir una cuenta privada crea una solicitud pendiente; el destinatario puede aceptarla o rechazarla desde el Centro de notificaciones.
+- Los perfiles se consultan con columnas explícitas; las respuestas del cliente ya no solicitan `email`, `auth_user_id` ni dependen de `profiles.created_at`.
+- Los archivos nuevos se guardan en carpetas por propietario: `<player_id>/avatars/`, `<player_id>/stories/` y `<player_id>/posts/`.
+- Se preparó `supabase/migrations/202611300002_vicetagram_core_rls_storage.sql`: reemplaza políticas abiertas de perfiles, publicaciones, comentarios, historias y solicitudes; limita lectura de publicaciones/historias según privacidad y seguidores aceptados; restringe uploads de `captures` a carpetas del propietario; bloquea nuevas publicaciones/mensajes/llamadas/presencia de cuentas baneadas.
+- La migración reserva la moderación de estrellas/ban a un RPC que exige `is_owner=true` o `role='owner'`. No asigna propietario ni cambia la cuenta `NixcoxD`.
+- La migración también limita el bucket `captures` a 20 MB y MIME JPEG/PNG/WEBP. La lectura pública de los archivos permanece habilitada.
+- Ambas migraciones nuevas siguen preparadas en el repositorio y NO se han ejecutado en Supabase. Antes de aplicarlas manualmente, revisar los tipos reales de columnas, políticas existentes, secuencias y triggers. La aplicación requiere que el proyecto objetivo sea `Vicetagram2.0`.
