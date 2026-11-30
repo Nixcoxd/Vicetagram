@@ -911,7 +911,8 @@ export default function VicetagramPage() {
 
         const normalized = await Promise.all(storyRows.map(async (s) => ({
           ...s,
-          image_url: await signStorageReference(s.image_url),
+          image_url: s.media_type === "video" ? "" : await signStorageReference(s.image_url),
+          video_url: s.media_type === "video" ? await signStorageReference(s.video_url) : "",
           close_friends: Boolean(s.close_friends_only),
           text: s.story_text || s.text || "",
           viewers: viewsByStory[String(s.id)] || [],
@@ -2002,8 +2003,16 @@ export default function VicetagramPage() {
       setErrorMsg("Agrega una foto o escribe un texto para tu historia de 24 horas.");
       return;
     }
-    if (storyImageFile && (!["image/png", "image/jpeg", "image/webp"].includes(storyImageFile.type) || storyImageFile.size > 20 * 1024 * 1024)) {
-      setErrorMsg("La historia debe ser PNG, JPG o WEBP y pesar máximo 20 MB.");
+    const storyIsVideo = Boolean(storyImageFile && ["video/mp4", "video/webm"].includes(storyImageFile.type));
+    const storyImageTypes = ["image/png", "image/jpeg", "image/webp"];
+    if (storyImageFile && (
+      storyIsVideo
+        ? storyImageFile.size > 100 * 1024 * 1024
+        : !storyImageTypes.includes(storyImageFile.type) || storyImageFile.size > 20 * 1024 * 1024
+    )) {
+      setErrorMsg(storyIsVideo
+        ? "El video de la historia debe ser MP4 o WEBM y pesar máximo 100 MB."
+        : "La historia debe ser PNG, JPG o WEBP y pesar máximo 20 MB.");
       return;
     }
 
@@ -2012,13 +2021,14 @@ export default function VicetagramPage() {
       let uploadedStoryRef = "";
       let uploadedStoryUrl = "";
       if (storyImageFile) {
+        const storyBucket = storyIsVideo ? "reels-private" : "captures-private";
         const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
+        await sbFetch(`/storage/v1/object/${storyBucket}/${safeName}`, {
           method: "POST",
           isUpload: true,
           body: storyImageFile,
         });
-        uploadedStoryRef = "captures-private/" + safeName;
+        uploadedStoryRef = storyBucket + "/" + safeName;
         uploadedStoryUrl = await signStorageReference(uploadedStoryRef);
       }
 
@@ -2030,7 +2040,9 @@ export default function VicetagramPage() {
         display_name: activeDisplayName,
         avatar_url: avatarUrl,
         text: storyTextDraft.trim(),
-        image_url: uploadedStoryUrl,
+        image_url: storyIsVideo ? "" : uploadedStoryUrl,
+        video_url: storyIsVideo ? uploadedStoryUrl : "",
+        media_type: storyIsVideo ? "video" : "image",
         close_friends: storyCloseFriendsOnly,
         close_friends_only: storyCloseFriendsOnly,
         created_at: createdAt,
@@ -2048,7 +2060,9 @@ export default function VicetagramPage() {
           headers: { Prefer: "return=representation" },
           body: JSON.stringify({
             player_id: activeHandle,
-            image_url: uploadedStoryRef,
+            image_url: storyIsVideo ? null : uploadedStoryRef,
+            media_type: storyIsVideo ? "video" : "image",
+            video_url: storyIsVideo ? uploadedStoryRef : null,
             story_text: storyTextDraft.trim() || null,
             close_friends_only: Boolean(storyCloseFriendsOnly),
             expires_at: new Date(expiresAt).toISOString(),
@@ -4581,7 +4595,7 @@ export default function VicetagramPage() {
             <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
               <input id="vicetagram-field-14"
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"
                 onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
                 style={{ fontSize: "12px", color: theme.text }}
               />
@@ -5087,7 +5101,15 @@ export default function VicetagramPage() {
             </div>
 
             <div style={{ textAlign: "center", display: "grid", gap: "12px", justifyItems: "center" }}>
-              {storyViewer.image_url ? (
+              {storyViewer.media_type === "video" && storyViewer.video_url ? (
+                <video
+                  src={storyViewer.video_url}
+                  controls
+                  autoPlay
+                  playsInline
+                  style={{ width: "100%", maxHeight: "65vh", objectFit: "contain", borderRadius: "14px", backgroundColor: "#000000" }}
+                />
+              ) : storyViewer.image_url ? (
                 <img
                   src={storyViewer.image_url}
                   alt="Historia"
