@@ -55,7 +55,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.close_friends cf
     where cf.owner_player = p_owner_player_id
@@ -181,7 +181,7 @@ using (
   )
 );
 
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_publication_tables
