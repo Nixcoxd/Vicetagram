@@ -21,3 +21,13 @@ create index if not exists friend_requests_from_to_status_idx
   on public.friend_requests (from_player, to_player, status);
 create index if not exists friend_requests_to_status_idx
   on public.friend_requests (to_player, status, created_at desc);
+
+-- Preserve legacy comment columns while exposing the 2.0 API fields.
+alter table public.comments
+  add column if not exists player_id text,
+  add column if not exists body text;
+
+update public.comments
+set player_id = coalesce(player_id, username),
+    body = coalesce(body, content)
+where player_id is null or body is null;
