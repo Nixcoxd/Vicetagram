@@ -1208,6 +1208,13 @@ export default function VicetagramPage() {
             if (!disposed) void syncDirectMessages(activeHandle);
           }
         )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "direct_message_presence", filter: `recipient_id=eq.${activeHandle}` },
+          () => {
+            if (!disposed && activeChatHandle) void refreshPeerTyping(activeChatHandle);
+          }
+        )
         .subscribe((status) => {
           if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
             console.warn("Realtime de mensajes no disponible; se mantiene la sincronización de respaldo.");
@@ -1223,7 +1230,7 @@ export default function VicetagramPage() {
         void realtimeClient.removeChannel(channel);
       }
     };
-  }, [screen, activeHandle, blockedUsers]);
+  }, [screen, activeHandle, activeChatHandle, blockedUsers]);
 
   useEffect(() => {
     if (screen !== "app" || !activeHandle) return;
@@ -1246,7 +1253,7 @@ export default function VicetagramPage() {
       return;
     }
     refreshPeerTyping(activeChatHandle);
-    const presenceTimer = setInterval(() => refreshPeerTyping(activeChatHandle), 1600);
+    const presenceTimer = setInterval(() => refreshPeerTyping(activeChatHandle), 10000);
     return () => {
       clearInterval(presenceTimer);
       setChatPeerTyping(false);
