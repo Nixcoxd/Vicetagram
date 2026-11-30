@@ -28,14 +28,12 @@ on public.user_blocks
 for insert to authenticated
 with check (
   blocker_player = public.current_vicetagram_player_id()
+  and blocker_player <> blocked_player
+  and length(trim(blocked_player)) > 0
   and exists (
     select 1 from public.profiles p
     where p.player_id = public.current_vicetagram_player_id()
       and coalesce(p.is_banned, false) = false
-  )
-  and exists (
-    select 1 from public.profiles p
-    where p.player_id = user_blocks.blocked_player
   )
 );
 
@@ -104,10 +102,7 @@ with check (
     where p.player_id = reporter_player
       and coalesce(p.is_banned, false) = false
   )
-  and exists (
-    select 1 from public.profiles p
-    where p.player_id = reported_player
-  )
+  and length(trim(reported_player)) > 0
 );
 
 create index if not exists user_reports_created_idx
