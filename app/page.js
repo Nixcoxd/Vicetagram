@@ -1325,6 +1325,7 @@ export default function VicetagramPage() {
 
     stopLocalMediaTracks();
     unlockAudioContext();
+    let createdSignalId = null;
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -1332,6 +1333,9 @@ export default function VicetagramPage() {
         video: type === "video" ? { facingMode: callState.facingMode || "user" } : false,
       });
       localStreamRef.current = stream;
+      if (type === "video" && localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+      }
 
       const pc = new RTCPeerConnection({
         iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
@@ -1358,6 +1362,7 @@ export default function VicetagramPage() {
       const row = Array.isArray(created) ? created[0] : created;
       const signalId = row?.id;
       if (!signalId) throw new Error("Supabase no devolvió el identificador de señalización.");
+      createdSignalId = signalId;
 
       seenCallSignalIdsRef.current.add(signalId);
       appliedRemoteOfferRef.current = false;
@@ -1390,7 +1395,18 @@ export default function VicetagramPage() {
         facingMode: "user",
         mediaMode: "real",
       });
+      if (pc.connectionState === "connected") {
+        setCallState((prev) => prev.signalId === signalId ? { ...prev, status: "connected" } : prev);
+      }
     } catch (error) {
+      if (createdSignalId) {
+        try {
+          await sbFetch("/rest/v1/call_signals?id=eq." + encodeURIComponent(createdSignalId), {
+            method: "PATCH",
+            body: JSON.stringify({ status: "declined", updated_at: new Date().toISOString() }),
+          });
+        } catch {}
+      }
       stopLocalMediaTracks();
       setCallState({
         status: "idle",
@@ -1424,6 +1440,9 @@ export default function VicetagramPage() {
         video: type === "video",
       });
       localStreamRef.current = stream;
+      if (type === "video" && localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+      }
 
       const pc = new RTCPeerConnection({
         iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
@@ -1455,6 +1474,9 @@ export default function VicetagramPage() {
         seconds: 0,
       }));
       await pollActiveCallNegotiation(signalId, "callee");
+      if (pc.connectionState === "connected") {
+        setCallState((prev) => prev.signalId === signalId ? { ...prev, status: "connected" } : prev);
+      }
 
       if (peer) {
         setActiveChatHandle(peer);
