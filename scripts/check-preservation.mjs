@@ -83,6 +83,13 @@ assert.ok(coreRlsMigration.includes("captures_authenticated_insert"));
 assert.ok(coreRlsMigration.includes("admin_set_profile_moderation"));
 assert.ok(coreRlsMigration.includes("dm_sender_insert"));
 assert.ok(coreRlsMigration.includes("dm_presence_insert_sender"));
+assert.ok(coreRlsMigration.includes("dm_participants_select"));
+assert.ok(coreRlsMigration.includes("dm_participant_update"));
+assert.ok(coreRlsMigration.includes("dm_sender_delete"));
+assert.ok(coreRlsMigration.includes("dm_media_read_participant"));
+assert.ok(coreRlsMigration.includes("guard_direct_message_update"));
+assert.ok(coreRlsMigration.includes("protect_owner_badge"));
+
 
 
 
