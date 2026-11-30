@@ -195,6 +195,10 @@ assert.ok(closeFriendsMigration.includes("private.is_vicetagram_close_friend"));
 assert.ok(page.includes("syncCloseFriends"));
 assert.ok(page.includes("toggleCloseFriend"));
 assert.ok(page.includes("close_friends_only: Boolean(storyCloseFriendsOnly)"));
+assert.ok(closeFriendsMigration.includes("add column if not exists story_text text"));
+assert.ok(page.includes("story_text: storyTextDraft.trim()"));
+assert.ok(page.includes("Reaccionó a tu historia"));
+
 assert.ok(turnRoute.includes("createHmac"));
 assert.ok(turnRoute.includes("auth.getUser"));
 assert.ok(turnRoute.includes("TURN_SHARED_SECRET"));
