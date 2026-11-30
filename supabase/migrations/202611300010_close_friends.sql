@@ -55,7 +55,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $$$
   select exists (
     select 1 from public.close_friends cf
     where cf.owner_player = p_owner_player_id
@@ -73,7 +73,7 @@ alter table public.stories
   add column if not exists video_url text;
 
 grant insert (close_friends_only, story_text, media_type, video_url) on table public.stories to authenticated;
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -94,10 +94,10 @@ begin
       check (media_type <> 'video' or video_url is not null);
   end if;
 end
-$;
+$$;
 
 
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -109,7 +109,7 @@ begin
       check (story_text is null or char_length(story_text) <= 1000);
   end if;
 end
-$;
+$$;
 
 drop policy if exists stories_select_visible on public.stories;
 create policy stories_select_visible
@@ -181,7 +181,7 @@ using (
   )
 );
 
-do $$
+do $$$
 begin
   if not exists (
     select 1 from pg_publication_tables
