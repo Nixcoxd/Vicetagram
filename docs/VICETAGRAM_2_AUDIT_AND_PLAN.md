@@ -84,3 +84,13 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 - `npm run build` ejecuta primero esa verificación de preservación y solo después `next build`.
 - El despliegue Preview con la versión de estos checks está en cola: `dpl_2bcuXjLNjxw2M9zmdjgjbmW8M9n9`. No se ha publicado en Production.
 - La siguiente etapa de Supabase queda bloqueada hasta que la conexión de Supabase conceda acceso al proyecto `tmqnjnkgefzgrmlxkplg`. No ejecutar migraciones ni cambiar RLS mientras ese acceso no esté disponible.
+
+
+## Avance de implementación Realtime (2026-11-30)
+
+- Se añadió suscripción Supabase Realtime a `direct_messages` para eventos donde la sesión activa es emisor o destinatario.
+- Se conserva polling de respaldo cada 10 segundos para mensajes y cada 2,5 segundos para señalización de llamadas.
+- La limpieza de la suscripción se ejecuta al cambiar de sesión/pantalla o desmontar el componente.
+- Se amplió `scripts/check-preservation.mjs` para verificar ambas suscripciones, limpieza del canal y polling de respaldo.
+- Commit de código: `262c3e4c2aaeb34fc4ef03f5e662b9cdc656a486`. Preview de ese commit completó el build Next.js correctamente.
+- Pendiente: prueba funcional con dos cuentas conectadas al proyecto Supabase objetivo; verificar permisos Realtime y entrega/lectura desde navegador.
