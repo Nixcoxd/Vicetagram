@@ -911,6 +911,7 @@ export default function VicetagramPage() {
         const normalized = await Promise.all(storyRows.map(async (s) => ({
           ...s,
           image_url: await signStorageReference(s.image_url),
+          close_friends: Boolean(s.close_friends_only),
           viewers: viewsByStory[String(s.id)] || [],
           created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
           expires_at:
@@ -1963,6 +1964,7 @@ export default function VicetagramPage() {
         text: storyTextDraft.trim(),
         image_url: uploadedStoryUrl,
         close_friends: storyCloseFriendsOnly,
+        close_friends_only: storyCloseFriendsOnly,
         created_at: createdAt,
         expires_at: expiresAt,
         viewers: [],
@@ -1979,6 +1981,7 @@ export default function VicetagramPage() {
           body: JSON.stringify({
             player_id: activeHandle,
             image_url: uploadedStoryRef,
+            close_friends_only: Boolean(storyCloseFriendsOnly),
             expires_at: new Date(expiresAt).toISOString(),
           }),
         });
