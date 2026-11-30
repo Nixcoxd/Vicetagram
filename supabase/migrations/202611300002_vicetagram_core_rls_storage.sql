@@ -98,7 +98,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_handle text;
 begin
@@ -136,7 +136,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 revoke all on function public.guard_direct_message_update() from public, anon, authenticated;
 
@@ -224,7 +224,7 @@ returns trigger
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $$
 begin
   if new.is_owner is distinct from old.is_owner
      or new.role is distinct from old.role then
@@ -242,7 +242,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 -- Profiles: expose only public profile fields; never expose email or auth_user_id.
 alter table public.profiles enable row level security;
