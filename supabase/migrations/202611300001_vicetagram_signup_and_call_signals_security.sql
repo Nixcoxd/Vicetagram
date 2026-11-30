@@ -59,10 +59,8 @@ begin
     nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
     v_handle
   );
-  v_account_type := coalesce(
-    nullif(trim(new.raw_user_meta_data ->> 'account_type'), ''),
-    'cuenta básica'
-  );
+  -- El nivel de cuenta no se acepta desde metadatos controlados por el cliente.
+  v_account_type := 'cuenta básica';
 
   insert into public.profiles (
     player_id,
