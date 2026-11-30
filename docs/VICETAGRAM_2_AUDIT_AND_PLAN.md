@@ -237,3 +237,11 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 
 - La migración 010 también persiste `stories.story_text` (máximo 1000 caracteres), para que las historias de texto/caption se sincronicen entre dispositivos.
 - El visor permite respuestas y reacciones rápidas (❤️ 😂 🔥 😍 👏), enviadas como mensajes directos persistentes al autor de la historia.
+
+
+## Historias en video y revisión de migraciones (2026-11-30)
+
+- El compositor de historias acepta imágenes PNG/JPG/WEBP (20 MB) y videos MP4/WEBM (100 MB); el visor reproduce videos inline.
+- Las historias de video se guardan en `reels-private` con referencia privada `video_url`, y las imágenes en `captures-private`. El campo `media_type` identifica el contenido.
+- Se corrigieron delimitadores dollar-quoted de PostgreSQL en migraciones 003, 009 y 010. Antes de la corrección, esas funciones/bloques DO no eran SQL válido.
+- Se añadió cobertura de preservación para la publicación y visualización de historias de video.
