@@ -26,6 +26,11 @@ const reelsMigration = await readFile(
   new URL("../supabase/migrations/202611300005_video_reels.sql", import.meta.url),
   "utf8"
 );
+const privateMediaMigration = await readFile(
+  new URL("../supabase/migrations/202611300006_private_media_storage.sql", import.meta.url),
+  "utf8"
+);
+
 
 
 
@@ -128,6 +133,14 @@ assert.ok(page.includes("video/mp4,video/webm"));
 assert.ok(page.includes('media_type: isVideo ? "video" : "image"'));
 assert.ok(page.includes("reelPosts.map"));
 assert.ok(page.includes("<video"));
+assert.ok(privateMediaMigration.includes("captures-private"));
+assert.ok(privateMediaMigration.includes("reels-private"));
+assert.ok(privateMediaMigration.includes("can_view_vicetagram_profile"));
+assert.ok(page.includes("signStorageReference"));
+assert.ok(page.includes("storageObjectFromValue"));
+assert.ok(page.includes("/storage/v1/object/captures-private/"));
+assert.ok(page.includes("/storage/v1/object/reels-private/"));
+
 
 
 
