@@ -570,6 +570,7 @@ export default function VicetagramPage() {
   const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
 
   const [posts, setPosts] = useState([]);
+  const [postCarouselIndexes, setPostCarouselIndexes] = useState({});
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [repostedPostIds, setRepostedPostIds] = useState([]);
@@ -579,6 +580,7 @@ export default function VicetagramPage() {
 
   const [caption, setCaption] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);
   const [aiFilterApplied, setAiFilterApplied] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -2810,6 +2812,27 @@ export default function VicetagramPage() {
 
   function isPostSaved(pid) {
     return savedPostIds.some((id) => String(id) === String(pid));
+  }
+
+  function getPostMediaItems(post) {
+    const items = Array.isArray(post?.media_items) ? post.media_items.filter(Boolean) : [];
+    if (items.length) return items;
+    return post?.image_url ? [post.image_url] : [];
+  }
+
+  function getPostCarouselIndex(postId, total) {
+    if (!total) return 0;
+    const current = Number(postCarouselIndexes[String(postId)] || 0);
+    return Math.max(0, Math.min(total - 1, current));
+  }
+
+  function movePostCarousel(postId, delta, total) {
+    if (total < 2) return;
+    setPostCarouselIndexes((prev) => {
+      const current = Number(prev[String(postId)] || 0);
+      const next = (current + delta + total) % total;
+      return { ...prev, [String(postId)]: next };
+    });
   }
 
   async function toggleLikePost(pid, postAuthor = "") {
