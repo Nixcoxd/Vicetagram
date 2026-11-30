@@ -5466,7 +5466,7 @@ export default function VicetagramPage() {
                     )}
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px", gap: "6px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px 38px 38px", gap: "6px" }}>
                     <button
                       type="button"
                       onClick={() => handleFollowOrAddUser(inspectedUser.player_id)}
@@ -5521,6 +5521,42 @@ export default function VicetagramPage() {
                       }}
                     >
                       ★
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { void toggleBlockUser(inspectedUser.player_id); }}
+                      title={blockedUsers.includes(inspectedUser.player_id) ? "Desbloquear cuenta" : "Bloquear cuenta"}
+                      style={{
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: blockedUsers.includes(inspectedUser.player_id) ? "#B91C1C" : theme.elevated,
+                        color: blockedUsers.includes(inspectedUser.player_id) ? "#FFFFFF" : theme.text,
+                        fontWeight: 800,
+                        fontSize: "15px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ⊘
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportTargetHandle(inspectedUser.player_id);
+                        setReportReason("spam");
+                        setReportModalOpen(true);
+                      }}
+                      title="Reportar cuenta"
+                      style={{
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: theme.elevated,
+                        color: theme.text,
+                        fontWeight: 800,
+                        fontSize: "15px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ⚑
                     </button>
                   </div>
 
