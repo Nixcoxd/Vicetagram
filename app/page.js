@@ -973,6 +973,26 @@ export default function VicetagramPage() {
     )));
   }
 
+  async function getIceServers() {
+    const fallback = [{ urls: "stun:stun.l.google.com:19302" }];
+    try {
+      const accessToken = window.sessionStorage.getItem("vicetagram_access_token") || "";
+      if (!accessToken) return fallback;
+      const response = await fetch("/api/turn-credentials", {
+        method: "GET",
+        headers: { Authorization: "Bearer " + accessToken },
+        cache: "no-store",
+      });
+      if (!response.ok) return fallback;
+      const payload = await response.json();
+      return Array.isArray(payload.iceServers) && payload.iceServers.length
+        ? payload.iceServers
+        : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
   async function appendIceCandidateToSignal(signalId, role, candidateObj) {
     if (!signalId || !candidateObj) return;
     try {
@@ -1659,7 +1679,7 @@ export default function VicetagramPage() {
       }
 
       const pc = new RTCPeerConnection({
-        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+        iceServers: await getIceServers(),
       });
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       pc.ontrack = (event) => {
@@ -1766,7 +1786,7 @@ export default function VicetagramPage() {
       }
 
       const pc = new RTCPeerConnection({
-        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+        iceServers: await getIceServers(),
       });
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       pc.ontrack = (event) => {
