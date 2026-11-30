@@ -7,7 +7,7 @@ const loginBackground = await readFile(new URL("../public/login-bg.jpg", import.
 const expectedBackgroundSha1 = "98122c77838c810e134ccead2397978679cdb237";
 
 assert.equal(
-  createHash("sha1").update(loginBackground).digest("hex"),
+  createHash("sha1").update(Buffer.concat([Buffer.from(`blob ${loginBackground.length}\\0`), loginBackground])).digest("hex"),
   expectedBackgroundSha256,
   "El fondo original de inicio de sesión cambió. No continúes con el despliegue."
 );
