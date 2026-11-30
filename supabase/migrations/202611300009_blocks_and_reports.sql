@@ -208,6 +208,67 @@ with check (
   and status in ('accepted', 'declined')
 );
 
+drop policy if exists call_signals_read_participant on public.call_signals;
+create policy call_signals_read_participant
+on public.call_signals
+for select to authenticated
+using (
+  (caller_id = public.current_vicetagram_player_id() or callee_id = public.current_vicetagram_player_id())
+  and not private.is_vicetagram_blocked(
+    case
+      when caller_id = public.current_vicetagram_player_id() then callee_id
+      else caller_id
+    end
+  )
+);
+
+drop policy if exists call_signals_insert_caller on public.call_signals;
+create policy call_signals_insert_caller
+on public.call_signals
+for insert to authenticated
+with check (
+  status = 'ringing'
+  and caller_id = public.current_vicetagram_player_id()
+  and caller_id <> callee_id
+  and not private.is_vicetagram_blocked(callee_id)
+  and offer_sdp is null
+  and answer_sdp is null
+  and coalesce(ice_candidates, '[]'::jsonb) = '[]'::jsonb
+  and exists (
+    select 1 from public.profiles p
+    where p.player_id = caller_id
+      and coalesce(p.is_banned, false) = false
+  )
+  and exists (
+    select 1 from public.profiles p
+    where p.player_id = callee_id
+      and coalesce(p.is_banned, false) = false
+  )
+);
+
+drop policy if exists call_signals_update_participant on public.call_signals;
+create policy call_signals_update_participant
+on public.call_signals
+for update to authenticated
+using (
+  (caller_id = public.current_vicetagram_player_id() or callee_id = public.current_vicetagram_player_id())
+  and not private.is_vicetagram_blocked(
+    case
+      when caller_id = public.current_vicetagram_player_id() then callee_id
+      else caller_id
+    end
+  )
+)
+with check (
+  (caller_id = public.current_vicetagram_player_id() or callee_id = public.current_vicetagram_player_id())
+  and not private.is_vicetagram_blocked(
+    case
+      when caller_id = public.current_vicetagram_player_id() then callee_id
+      else caller_id
+    end
+  )
+);
+
 drop policy if exists dm_participants_select on public.direct_messages;
 create policy dm_participants_select
 on public.direct_messages
