@@ -103,6 +103,8 @@ assert.ok(page.includes("syncPostLikes"));
 assert.ok(page.includes("syncSavedPosts"));
 assert.ok(page.includes("/rest/v1/post_likes"));
 assert.ok(page.includes("/rest/v1/saved_posts"));
+assert.ok(page.includes("resolution=ignore-duplicates"));
+
 
 
 
