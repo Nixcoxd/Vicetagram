@@ -346,7 +346,7 @@ with check (
   player_id = public.current_vicetagram_player_id()
   and exists (
     select 1 from public.profiles p
-    where p.auth_user_id = (select auth.uid())
+    where p.player_id = public.current_vicetagram_player_id()
       and coalesce(p.is_banned, false) = false
   )
   and exists (
@@ -395,7 +395,7 @@ with check (
   and expires_at <= now() + interval '24 hours'
   and exists (
     select 1 from public.profiles p
-    where p.auth_user_id = (select auth.uid())
+    where p.player_id = public.current_vicetagram_player_id()
       and coalesce(p.is_banned, false) = false
   )
 );
