@@ -130,6 +130,7 @@ with check (
     select 1 from public.profiles p
     where p.auth_user_id = (select auth.uid())
       and p.player_id = caller_id
+      and coalesce(p.is_banned, false) = false
   )
   and exists (
     select 1 from public.profiles p
@@ -163,6 +164,7 @@ set search_path = ''
 as $$
 declare
   v_handle text;
+  v_actor_is_banned boolean := false;
   v_expected_role text;
   v_old_candidates jsonb := coalesce(old.ice_candidates, '[]'::jsonb);
   v_new_candidates jsonb := coalesce(new.ice_candidates, '[]'::jsonb);
@@ -170,13 +172,23 @@ declare
   v_new_count integer;
   v_i integer;
 begin
-  select p.player_id
-    into v_handle
+  select p.player_id, coalesce(p.is_banned, false)
+    into v_handle, v_actor_is_banned
   from public.profiles p
   where p.auth_user_id = (select auth.uid());
 
   if v_handle is null then
     raise exception 'Perfil no vinculado a la sesión.';
+  end if;
+
+  if coalesce(v_actor_is_banned, false)
+     and (
+       new.offer_sdp is distinct from old.offer_sdp
+       or new.answer_sdp is distinct from old.answer_sdp
+       or new.ice_candidates is distinct from old.ice_candidates
+       or new.status = 'accepted'
+     ) then
+    raise exception 'La cuenta está suspendida y no puede iniciar ni negociar llamadas.';
   end if;
 
   if new.caller_id is distinct from old.caller_id
