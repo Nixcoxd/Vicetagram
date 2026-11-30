@@ -1815,15 +1815,17 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
+      let uploadedStoryRef = "";
       let uploadedStoryUrl = "";
       if (storyImageFile) {
         const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+        await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
           method: "POST",
           isUpload: true,
           body: storyImageFile,
         });
-        uploadedStoryUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+        uploadedStoryRef = "captures-private/" + safeName;
+        uploadedStoryUrl = await signStorageReference(uploadedStoryRef);
       }
 
       const createdAt = Date.now();
@@ -1851,7 +1853,7 @@ export default function VicetagramPage() {
           headers: { Prefer: "return=representation" },
           body: JSON.stringify({
             player_id: activeHandle,
-            image_url: uploadedStoryUrl,
+            image_url: uploadedStoryRef,
             expires_at: new Date(expiresAt).toISOString(),
           }),
         });
