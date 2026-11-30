@@ -224,28 +224,63 @@ function AvatarImage({ src, label, size = 48, ring = false, greenRing = false })
   );
 }
 
-function StarRatingIcon({ filled = false, size = 18 }) {
+const STAR_LEVEL_COLORS = ["#FDE047", "#FBBF24", "#FB923C", "#F97316", "#EF4444", "#DC2626"];
+
+function StarRatingIcon({ filled = false, size = 18, level = 1 }) {
+  const color = STAR_LEVEL_COLORS[Math.max(0, Math.min(5, level - 1))];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      style={{
+        display: "block",
+        overflow: "visible",
+        filter: filled ? `drop-shadow(0 0 4px ${color}66)` : "none",
+        transition: "filter 180ms ease, transform 180ms ease",
+      }}
+    >
       <polygon
         points="12,2.4 14.9,8.4 21.5,9.3 16.7,14 17.9,20.6 12,17.4 6.1,20.6 7.3,14 2.5,9.3 9.1,8.4"
-        fill={filled ? "#F59E0B" : "#FFFFFF"}
-        stroke="#111827"
-        strokeWidth="2.1"
+        fill={filled ? color : "#27272A"}
+        stroke={filled ? color : "#71717A"}
+        strokeWidth={filled ? "1.5" : "1.35"}
         strokeLinejoin="round"
       />
+      {filled && (
+        <circle cx="12" cy="11.5" r="1.15" fill="#FFFFFF" opacity="0.72" />
+      )}
     </svg>
   );
 }
 
-function GoldStarRow({ count = 0, max = 5, size = 16 }) {
-  const total = Math.max(1, max);
+function GoldStarRow({ count = 0, size = 16 }) {
+  const total = 6;
   const active = Math.max(0, Math.min(total, Number(count) || 0));
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: "2px" }}>
-      {Array.from({ length: total }).map((_, idx) => (
-        <StarRatingIcon key={idx} filled={idx < active} size={size} />
-      ))}
+    <div
+      role="group"
+      aria-label={`Nivel de advertencia: ${active} de 6 estrellas`}
+      style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}
+    >
+      {Array.from({ length: total }).map((_, idx) => {
+        const level = idx + 1;
+        const filled = level <= active;
+        const description = level === 6
+          ? "La sexta estrella alcanza el umbral de bloqueo de la cuenta"
+          : `Estrella de advertencia nivel ${level}`;
+        return (
+          <span
+            key={level}
+            title={`${description} · ${filled ? "Activa" : "Inactiva"}`}
+            aria-label={`${description} · ${filled ? "Activa" : "Inactiva"}`}
+            style={{ display: "inline-flex", alignItems: "center" }}
+          >
+            <StarRatingIcon filled={filled} size={size} level={level} />
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -3071,7 +3106,7 @@ export default function VicetagramPage() {
               6 ESTRELLAS — CUENTA BANEADA
             </div>
             <div style={{ display: "flex", justifyContent: "center" }}>
-              <GoldStarRow count={5} max={5} size={22} />
+              <GoldStarRow count={6} size={22} />
             </div>
             <p style={{ margin: 0, fontSize: "13px", color: theme.muted }}>
               El perfil <strong>{activeHandle}</strong> alcanzó 6 estrellas y el acceso está bloqueado.
@@ -4432,7 +4467,7 @@ export default function VicetagramPage() {
                   <strong>Cuenta de Meta · @{activeHandle}</strong>
                   <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Correo: {currentUser?.email || email || "Registrado"}</span>
                   <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Tipo de perfil: {accountType}</span>
-                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Estrellas de advertencia: {warningStars}/5 (6 ★ = baneo)</span>
+                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Estrellas de advertencia: {warningStars}/6 (6 ★ = baneo)</span>
                 </div>
                 <button
                   type="button"
@@ -4464,7 +4499,7 @@ export default function VicetagramPage() {
                   <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Historias / Recuerdos</div>
                 </div>
                 <div style={{ padding: "14px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626" }}>
-                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{warningStars}/5</div>
+                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{warningStars}/6</div>
                   <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Estrellas</div>
                 </div>
               </div>
@@ -4619,8 +4654,8 @@ export default function VicetagramPage() {
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: "#1C1C1E" }}>
                   <div>
-                    <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/5)</div>
-                    <GoldStarRow count={warningStars} max={5} size={15} />
+                    <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/6)</div>
+                    <GoldStarRow count={warningStars} size={15} />
                   </div>
                   <div style={{ display: "flex", gap: "6px" }}>
                     <button
@@ -4644,7 +4679,7 @@ export default function VicetagramPage() {
 
             {activeSubModal === "info_panel" && (
               <div style={{ display: "grid", gap: "10px", fontSize: "12px", color: "#D4D4D8", backgroundColor: "#121212", padding: "14px", borderRadius: "12px", border: "1px solid #262626" }}>
-                <div><strong>Estado del perfil:</strong> {isBanned ? "Baneado (6 ★)" : `Activo (${warningStars}/5 estrellas)`}</div>
+                <div><strong>Estado del perfil:</strong> {isBanned ? "Baneado (6 ★)" : `Activo (${warningStars}/6 estrellas)`}</div>
                 <div><strong>Privacidad:</strong> {privateAccount ? "Privada" : "Pública"}</div>
                 <div><strong>Calidad multimedia:</strong> {mediaQuality}</div>
                 <div><strong>Idioma:</strong> {appLanguage}</div>
@@ -4704,7 +4739,7 @@ export default function VicetagramPage() {
                       {inspectedUser.is_private ? "🔒 " : ""}
                       {inspectedUser.player_id}
                     </strong>
-                    <GoldStarRow count={inspectedUser.warning_stars || 0} max={5} size={14} />
+                    <GoldStarRow count={inspectedUser.warning_stars || 0} size={14} />
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
@@ -6163,7 +6198,7 @@ export default function VicetagramPage() {
                   <div style={{ display: "grid", gap: "4px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
                       <span style={{ fontWeight: 700, fontSize: "14px" }}>{activeDisplayName}</span>
-                      <GoldStarRow count={warningStars} max={5} size={15} />
+                      <GoldStarRow count={warningStars} size={15} />
                     </div>
                     {bioText && (
                       <div style={{ fontSize: "12.5px", lineHeight: 1.35, whiteSpace: "pre-line", color: theme.text }}>{bioText}</div>
@@ -6797,7 +6832,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="⌘"
                         title="Consola de Comandos y Moderación"
-                        valueText={`${warningStars}/5 ★`}
+                        valueText={`${warningStars}/6 ★`}
                         onClick={() => setActiveSubModal("commands_console")}
                       />
                     )}
