@@ -117,7 +117,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $$$
+as $
   select exists (
     select 1
     from public.profiles p
@@ -443,7 +443,7 @@ returns table (
 language plpgsql
 security definer
 set search_path = ''
-as $$$
+as $
 begin
   if not exists (
     select 1 from public.profiles p
@@ -464,7 +464,7 @@ $$;
 revoke all on function public.admin_list_user_reports(integer) from public, anon;
 grant execute on function public.admin_list_user_reports(integer) to authenticated;
 
-do $$$
+do $
 begin
   if not exists (
     select 1 from pg_publication_tables
