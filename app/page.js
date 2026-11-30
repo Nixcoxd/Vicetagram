@@ -2595,7 +2595,7 @@ export default function VicetagramPage() {
       bio: bioText,
       note_bubble: noteBubble,
       music_track: musicTrack,
-      avatar_url: avatarUrl,
+      avatar_url: storageReferenceFromValue(avatarUrl),
       is_private: privateAccount,
     };
 
@@ -2623,18 +2623,19 @@ export default function VicetagramPage() {
     setErrorMsg("");
     try {
       const safeName = `${activeHandle}/avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+      await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
         method: "POST",
         isUpload: true,
         body: file,
       });
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-      setAvatarUrl(publicUrl);
-      mergeProfileCache(activeHandle, { avatar_url: publicUrl });
+      const avatarRef = "captures-private/" + safeName;
+      const signedAvatarUrl = await signStorageReference(avatarRef);
+      setAvatarUrl(signedAvatarUrl);
+      mergeProfileCache(activeHandle, { avatar_url: avatarRef });
       try {
         await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
           method: "PATCH",
-          body: JSON.stringify({ avatar_url: publicUrl }),
+          body: JSON.stringify({ avatar_url: avatarRef }),
         });
       } catch {}
       setInfoMsg("Foto de perfil subida y guardada.");
