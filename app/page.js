@@ -890,14 +890,15 @@ export default function VicetagramPage() {
     try {
       const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
       if (Array.isArray(storyRows) && storyRows.length > 0) {
-        const normalized = storyRows.map((s) => ({
+        const normalized = await Promise.all(storyRows.map(async (s) => ({
           ...s,
+          image_url: await signStorageReference(s.image_url),
           created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
           expires_at:
             typeof s.expires_at === "number"
               ? s.expires_at
               : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
-        }));
+        })));
         setAllStories(normalized);
         writeLocalJson("vicetagram_stories_global", normalized);
       }
@@ -1228,11 +1229,23 @@ export default function VicetagramPage() {
       }
     });
 
-    setDirectoryProfiles(Array.from(combinedByHandle.values()));
+    const profileRowsForUi = Array.from(combinedByHandle.values());
+    const signedProfiles = await Promise.all(profileRowsForUi.map(async (profile) => ({
+      ...profile,
+      avatar_url: await signStorageReference(profile.avatar_url),
+    })));
+    setDirectoryProfiles(signedProfiles);
 
     try {
       const postRows = await sbFetch("/rest/v1/posts?select=*&order=created_at.desc");
-      if (Array.isArray(postRows)) setPosts(postRows);
+      if (Array.isArray(postRows)) {
+        const signedPosts = await Promise.all(postRows.map(async (post) => ({
+          ...post,
+          image_url: await signStorageReference(post.image_url),
+          video_url: await signStorageReference(post.video_url),
+        })));
+        setPosts(signedPosts);
+      }
     } catch {}
 
     await syncPostLikes(activeHandle);
@@ -1282,6 +1295,8 @@ export default function VicetagramPage() {
         if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
       }
     } catch {}
+
+    nextAvatar = await signStorageReference(nextAvatar);
 
     setWarningStars(stars);
     setIsBanned(banned);
