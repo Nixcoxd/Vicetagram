@@ -155,6 +155,6 @@ La conexión de herramientas Supabase no permitió leer el proyecto en esta sesi
 ## Interacciones persistentes (2026-11-30)
 
 - Se preparó `supabase/migrations/202611300003_social_interactions.sql` para `post_likes` y `saved_posts`, con claves únicas, RLS por usuario y lectura de likes solo para publicaciones visibles.
-- El cliente sincroniza los Me gusta, sus contadores y publicaciones guardadas con Supabase; los Me gusta reciben actualizaciones Realtime. Si la migración todavía no está aplicada, la interfaz conserva el respaldo local e informa que la sincronización está pendiente.
+- El cliente sincroniza los Me gusta, sus contadores y publicaciones guardadas con Supabase; los Me gusta reciben actualizaciones Realtime. En el primer inicio de sesión después de aplicar la migración, intenta importar los IDs locales con inserción idempotente para evitar duplicados. Si la migración todavía no está aplicada, la interfaz conserva el respaldo local e informa que la sincronización está pendiente.
 - Las notificaciones de Me gusta/comentarios/respuestas de historia que se mostraban al propio autor fueron retiradas; el sistema de notificaciones persistentes para el destinatario sigue pendiente. Las alertas locales de mensajes y llamadas se conservan.
 - La migración 003 de interacciones está preparada y NO se ha ejecutado en Supabase.
