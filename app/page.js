@@ -21,8 +21,9 @@ async function sbFetch(path, options = {}) {
     } catch {}
   }
   const headers = {
+    // La publishable key va en apikey; Authorization debe llevar solo un JWT de usuario.
     apikey: SUPABASE_ANON_KEY,
-    Authorization: `Bearer ${accessToken || SUPABASE_ANON_KEY}`,
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...(options.isUpload ? {} : { "Content-Type": "application/json" }),
     ...(options.headers || {}),
   };
