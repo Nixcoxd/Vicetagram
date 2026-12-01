@@ -22,7 +22,7 @@ Mantener una comunidad centrada en GTA VI Online, las capturas, clips, partidas 
 Duraciones predeterminadas: 3 estrellas = 24 horas; 4 estrellas = 72 horas; 5 estrellas = 7 días. El propietario puede definir entre 1 y 720 horas al aplicar una restricción. Al bajar de 3 estrellas, la restricción se retira.
 
 ## Funciones durante una restricción
-La cuenta permanece activa. La persona puede iniciar sesión, ver publicaciones, perfiles, historias y reels, y dar o quitar Me gusta. No puede comentar, publicar, subir fotos o videos, crear historias/reels ni enviar mensajes o archivos por DM. La limitación se valida en Supabase (RLS y Storage), no solo en la interfaz.
+La cuenta permanece activa. La persona puede iniciar sesión, ver publicaciones, perfiles, historias y reels, y dar o quitar Me gusta únicamente a comentarios. No puede comentar, dar Me gusta a publicaciones, publicar, subir fotos o videos, crear historias/reels ni enviar mensajes o archivos por DM. La limitación se valida en Supabase (RLS y Storage), no solo en la interfaz.
 
 ## Revisión y apelación
 Los reportes son indicios para revisión, no sanciones automáticas. La administración debe revisar el contenido, contexto, historial y evidencia antes de asignar estrellas. Cada acción administrativa queda registrada con actor, usuario, estrellas anteriores/nuevas, motivo y vencimiento. La persona afectada puede presentar una apelación; la administración debe resolverla y registrar el resultado.
