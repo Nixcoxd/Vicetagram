@@ -195,6 +195,18 @@ assert.ok(page.includes("No leídas ({unreadNotifCount})"));
 assert.ok(page.includes("void markNotificationRead(n.id)"));
 assert.ok(page.includes("vt-notification-item"));
 assert.ok(page.includes("notifications.filter((n) => notificationFilter === \"all\" || !n.read)"));
+const notificationOpenHandlers = [...page.matchAll(/onClick=\\{\\(\\) => \\{\\s*setNotificationsOpen\\(true\\);\\s*\\}\\}/g)];
+assert.equal(notificationOpenHandlers.length, 2, "Los dos accesos al centro de notificaciones deben estar presentes.");
+assert.ok(
+  notificationOpenHandlers.every((match) => !match[0].includes("markAllNotificationsRead")),
+  "Abrir el centro de notificaciones nunca debe marcar automáticamente todas como leídas."
+);
+assert.match(
+  page,
+  /onClick=\\{\\(\\) => \\{\\s*void markAllNotificationsRead\\(\\);\\s*\\}\\}/,
+  "La acción manual «Marcar leídas» debe seguir disponible."
+);
+assert.ok(page.includes("void markNotificationRead(n.id)"), "Abrir una notificación individual debe marcar solo esa notificación como leída.");
 assert.ok(reelsMigration.includes("add column if not exists media_type"));
 assert.ok(reelsMigration.includes("create policy reels_authenticated_insert"));
 assert.ok(page.includes("video/mp4,video/webm"));
