@@ -20,7 +20,7 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: '#ec4899'
+  themeColor: '#09090b'
 };
 
 export default function RootLayout({ children }) {
@@ -29,9 +29,9 @@ export default function RootLayout({ children }) {
       <body
         style={{
           margin: 0,
-          backgroundColor: '#ffffff',
-          color: '#000000',
-          fontFamily: 'var(--font-gtavi-sub), system-ui, sans-serif'
+          backgroundColor: '#09090b',
+          color: '#f4f4f5',
+          fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
         }}
       >
         {children}
