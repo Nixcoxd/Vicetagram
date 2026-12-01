@@ -370,3 +370,6 @@ assert.match(globalCss, /\.vt-notification-filters button,\s*\.vt-profile-connec
 assert.match(globalCss, /\.vt-dm-composer button\s*\{\s*min-width:\s*44px;\s*min-height:\s*44px;/, "Los controles de mensajería deben conservar objetivos táctiles de 44px.");
 assert.ok(globalCss.includes(".vt-notification-filters button:focus-visible"), "Los filtros de notificaciones deben mostrar foco visible.");
 assert.ok(globalCss.includes(".vt-profile-connections-tabs button:focus-visible"), "Las pestañas de conexiones deben mostrar foco visible.");
+assert.ok(globalCss.includes(".vt-story-rail"), "La fila de historias debe conservar su contenedor accesible.");
+assert.match(globalCss, /\.vt-story-rail\s*>\s*button\s*\{[^}]*min-height:\s*100px;[^}]*touch-action:\s*pan-x;/s, "Los accesos de historias deben conservar objetivos táctiles y desplazamiento horizontal.");
+assert.ok(globalCss.includes(".vt-story-rail > button:focus-visible"), "Los accesos de historias deben mostrar foco visible.");
