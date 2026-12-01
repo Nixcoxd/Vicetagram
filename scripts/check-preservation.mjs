@@ -290,6 +290,9 @@ assert.ok(page.includes("Buscar conversaciones o jugadores..."));
 assert.ok(page.includes("unreadMessageCount"));
 assert.ok(page.includes("📷 Foto"));
 assert.ok(page.includes("🎙 Nota de voz"));
+assert.ok(page.includes('(file.type || "").split(";")[0].trim().toLowerCase()'), "Las notas de voz deben aceptar MIME con parámetros de códec.");
+assert.ok(page.includes("!allowed.includes(normalizedMimeType)"), "La validación de audio debe usar el MIME normalizado.");
+assert.ok(page.includes('"audio/webm;codecs=opus"'), "La grabación Opus debe mantenerse soportada.");
 assert.ok(page.includes("className=\"vt-dm-thread\""));
 assert.ok(page.includes("className=\"vt-dm-composer\""));
 
