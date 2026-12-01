@@ -373,3 +373,6 @@ assert.ok(globalCss.includes(".vt-profile-connections-tabs button:focus-visible"
 assert.ok(globalCss.includes(".vt-story-rail"), "La fila de historias debe conservar su contenedor accesible.");
 assert.match(globalCss, /\.vt-story-rail\s*>\s*button\s*\{[^}]*min-height:\s*100px;[^}]*touch-action:\s*pan-x;/s, "Los accesos de historias deben conservar objetivos táctiles y desplazamiento horizontal.");
 assert.ok(globalCss.includes(".vt-story-rail > button:focus-visible"), "Los accesos de historias deben mostrar foco visible.");
+assert.match(globalCss, /\.vt-reels-create,\s*\.vt-reel-open,\s*\.vt-reels \.vt-explore-empty button\s*\{[^}]*min-height:\s*44px;/s, "Los controles de Reels deben conservar objetivos táctiles de 44px.");
+assert.ok(globalCss.includes(".vt-reel-open:focus-visible"), "El acceso para abrir Reels debe mostrar foco visible.");
+assert.ok(globalCss.includes(".vt-reels-create:focus-visible"), "La acción para crear Reels debe mostrar foco visible.");
