@@ -376,3 +376,7 @@ assert.ok(globalCss.includes(".vt-story-rail > button:focus-visible"), "Los acce
 assert.match(globalCss, /\.vt-reels-create,\s*\.vt-reel-open,\s*\.vt-reels \.vt-explore-empty button\s*\{[^}]*min-height:\s*44px;/s, "Los controles de Reels deben conservar objetivos táctiles de 44px.");
 assert.ok(globalCss.includes(".vt-reel-open:focus-visible"), "El acceso para abrir Reels debe mostrar foco visible.");
 assert.ok(globalCss.includes(".vt-reels-create:focus-visible"), "La acción para crear Reels debe mostrar foco visible.");
+assert.ok(globalCss.includes(".vt-profile-connections-list {"), "La lista de conexiones del perfil debe conservar su contenedor desplazable.");
+assert.match(globalCss, /\.vt-profile-connections-list\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*touch-action:\s*pan-y;/s, "La lista de seguidores y seguidos debe desplazarse verticalmente con fluidez en móviles.");
+assert.match(globalCss, /\.vt-profile-connections-heading button,\s*\.vt-profile-connections-tabs button\s*\{[^}]*min-height:\s*44px;/s, "Los controles del panel de conexiones deben conservar objetivos táctiles de 44px.");
+assert.ok(globalCss.includes(".vt-profile-connection-row:focus-visible"), "Las filas de conexiones deben mostrar foco visible.");
