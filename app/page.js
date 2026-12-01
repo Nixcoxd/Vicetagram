@@ -648,6 +648,17 @@ export default function VicetagramPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
 
+  useEffect(() => {
+    if (!activeHandle) return;
+    const savedSettings = readLocalJson("vicetagram_settings_" + activeHandle, null);
+    if (!savedSettings || typeof savedSettings !== "object") return;
+    if (typeof savedSettings.darkMode === "boolean") setDarkMode(savedSettings.darkMode);
+    if (typeof savedSettings.appLanguage === "string") setAppLanguage(savedSettings.appLanguage);
+    if (typeof savedSettings.mediaQuality === "string") setMediaQuality(savedSettings.mediaQuality);
+    if (typeof savedSettings.limitInteractions === "boolean") setLimitInteractions(savedSettings.limitInteractions);
+    if (typeof savedSettings.hiddenWords === "string") setHiddenWords(savedSettings.hiddenWords);
+  }, [activeHandle]);
+
   const theme = darkMode
     ? {
         bgOuter: "#000000",
@@ -5533,7 +5544,7 @@ export default function VicetagramPage() {
                 <div className="vt-settings-summary-row"><span>Bloqueados</span><strong>{blockedUsers.length}</strong></div>
                 <div className="vt-settings-summary-row"><span>Restringidos</span><strong>{restrictedUsers.length}</strong></div>
                 <div className="vt-settings-summary-row"><span>Silenciados</span><strong>{mutedUsers.length}</strong></div>
-                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { limitInteractions, hiddenWords }); setInfoMsg("Preferencias de interacción guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
+                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { ...readLocalJson("vicetagram_settings_" + activeHandle, {}), limitInteractions, hiddenWords }); setInfoMsg("Preferencias de interacción guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
               </div>
             )}
             {activeSubModal === "accessibility" && (
@@ -5542,7 +5553,7 @@ export default function VicetagramPage() {
                 <label className="vt-settings-toggle-row"><span><strong>Modo oscuro</strong><small>Usar la apariencia oscura de Vicetagram.</small></span><input type="checkbox" checked={darkMode} onChange={(e) => setDarkMode(e.target.checked)} /></label>
                 <label className="vt-settings-field"><strong>Idioma</strong><select value={appLanguage} onChange={(e) => setAppLanguage(e.target.value)}><option>Español</option><option>Español (CL)</option></select></label>
                 <label className="vt-settings-field"><strong>Calidad multimedia</strong><select value={mediaQuality} onChange={(e) => setMediaQuality(e.target.value)}><option>Alta</option><option>Ahorro</option></select></label>
-                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { darkMode, appLanguage, mediaQuality }); setInfoMsg("Preferencias de visualización guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
+                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { ...readLocalJson("vicetagram_settings_" + activeHandle, {}), darkMode, appLanguage, mediaQuality }); setInfoMsg("Preferencias de visualización guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
               </div>
             )}
             {activeSubModal === "time_management" && (
