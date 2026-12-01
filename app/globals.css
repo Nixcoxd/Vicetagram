@@ -567,3 +567,38 @@ img, video {
     padding: 16px !important;
   }
 }
+
+
+/* Mobile navigation now exposes all six primary destinations */
+@media (max-width: 600px) {
+  .vt-app-frame nav[aria-label="Navegación principal"] {
+    grid-template-columns: repeat(6,minmax(0,1fr)) !important;
+  }
+  .vt-app-frame > div:has(> button[aria-label="Subir historia"]) {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 90 !important;
+    padding-top: max(10px,env(safe-area-inset-top)) !important;
+    padding-bottom: 10px !important;
+    background: rgba(9,7,15,.94) !important;
+    border-bottom: 1px solid rgba(220,190,255,.10) !important;
+    backdrop-filter: blur(20px) saturate(145%) !important;
+  }
+  .vt-app-frame [style*="overflowX: auto"],
+  .vt-app-frame [style*="overflow-x: auto"] {
+    max-width: 100% !important;
+    overscroll-behavior-x: contain !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  .vt-app-frame [style*="overflowX: auto"]::-webkit-scrollbar,
+  .vt-app-frame [style*="overflow-x: auto"]::-webkit-scrollbar {
+    display: none !important;
+  }
+  .vt-app-frame article {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border-radius: 18px !important;
+    overflow: hidden !important;
+  }
+}
