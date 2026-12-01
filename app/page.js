@@ -601,6 +601,8 @@ export default function VicetagramPage() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileGridTab, setProfileGridTab] = useState("posts");
+  const [profileConnectionsOpen, setProfileConnectionsOpen] = useState(false);
+  const [profileConnectionsTab, setProfileConnectionsTab] = useState("followers");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -5110,6 +5112,39 @@ export default function VicetagramPage() {
           </div>
         )}
 
+        {screen === "app" && profileConnectionsOpen && (
+          <div className="vt-profile-connections-backdrop" role="presentation" onClick={() => setProfileConnectionsOpen(false)}>
+            <section className="vt-profile-connections" role="dialog" aria-modal="true" aria-label="Seguidores y seguidos" onClick={(e) => e.stopPropagation()}>
+              <div className="vt-profile-connections-heading">
+                <strong>{profileConnectionsTab === "followers" ? "Seguidores" : "Seguidos"}</strong>
+                <button type="button" aria-label="Cerrar lista" onClick={() => setProfileConnectionsOpen(false)}>✕</button>
+              </div>
+              <div className="vt-profile-connections-tabs">
+                <button type="button" className={profileConnectionsTab === "followers" ? "is-active" : ""} aria-pressed={profileConnectionsTab === "followers"} onClick={() => setProfileConnectionsTab("followers")}>Seguidores ({myFollowersList.length})</button>
+                <button type="button" className={profileConnectionsTab === "following" ? "is-active" : ""} aria-pressed={profileConnectionsTab === "following"} onClick={() => setProfileConnectionsTab("following")}>Seguidos ({myFollowingList.length})</button>
+              </div>
+              <div className="vt-profile-connections-list">
+                {(profileConnectionsTab === "followers" ? myFollowersList : myFollowingList).length === 0 ? (
+                  <p className="vt-profile-connections-empty">Todavía no hay cuentas en esta lista.</p>
+                ) : (profileConnectionsTab === "followers" ? myFollowersList : myFollowingList).map((handle) => {
+                  const profile = directoryProfiles.find((item) => item.player_id === handle);
+                  return (
+                    <button key={handle} type="button" className="vt-profile-connection-row" onClick={() => {
+                      setProfileConnectionsOpen(false);
+                      if (profile) { setInspectedUser(profile); setInspectedTab("posts"); }
+                      else { setSearchQuery(handle); setNavTab("search"); }
+                    }}>
+                      <AvatarImage src={profile?.avatar_url} label={profile?.display_name || handle} size={42} />
+                      <span><strong>{profile?.display_name || handle}</strong><small>@{handle}</small></span>
+                      <span aria-hidden="true">›</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
         {screen === "app" && quickNoteModalOpen && (
           <div
             style={{
@@ -7338,19 +7373,16 @@ export default function VicetagramPage() {
                       </button>
                     </div>
 
-                    <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center", gap: "4px" }}>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myPosts.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.text }}>publicaciones</div>
+                    <div className="vt-profile-stats">
+                      <div className="vt-profile-stat">
+                        <strong>{myPosts.length}</strong><span>publicaciones</span>
                       </div>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myFollowersList.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.text }}>seguidores</div>
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myFollowingList.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.text }}>seguidos</div>
-                      </div>
+                      <button type="button" className="vt-profile-stat" onClick={() => { setProfileConnectionsTab("followers"); setProfileConnectionsOpen(true); }}>
+                        <strong>{myFollowersList.length}</strong><span>seguidores</span>
+                      </button>
+                      <button type="button" className="vt-profile-stat" onClick={() => { setProfileConnectionsTab("following"); setProfileConnectionsOpen(true); }}>
+                        <strong>{myFollowingList.length}</strong><span>seguidos</span>
+                      </button>
                     </div>
                   </div>
 
@@ -7425,7 +7457,7 @@ export default function VicetagramPage() {
                       onSubmit={handleSaveProfileChanges}
                       style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: "12px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                     >
-                      <div style={{ fontWeight: 800, fontSize: "13px" }}>Editar perfil</div>
+                      <div className="vt-profile-edit-heading"><strong>Editar perfil</strong><span>Personaliza cómo te ve la comunidad</span></div>
                       <input id="vicetagram-field-32"
                         type="text"
                         value={displayName}
@@ -7580,6 +7612,9 @@ export default function VicetagramPage() {
                         key={t.id}
                         type="button"
                         onClick={() => setProfileGridTab(t.id)}
+                        aria-label={t.id === "posts" ? "Publicaciones" : t.id === "reels" ? "Reels" : t.id === "repost" ? "Republicaciones" : "Guardados"}
+                        aria-pressed={profileGridTab === t.id}
+                        className="vt-profile-grid-tab"
                         style={{
                           padding: "9px",
                           border: "none",
