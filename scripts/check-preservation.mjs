@@ -361,3 +361,8 @@ assert.match(globalCss, /\.vt-explore-tabs button,\s*\.vt-explore-account-action
 assert.ok(globalCss.includes(".vt-explore-tabs button:focus-visible"), "Las pestañas de Explorar deben mostrar foco visible.");
 assert.ok(globalCss.includes(".vt-explore-account-actions button:focus-visible"), "Las acciones de perfiles en Explorar deben mostrar foco visible.");
 assert.ok(globalCss.includes("touch-action: manipulation;"), "Los controles táctiles deben evitar demoras de doble toque.");
+
+assert.ok(page.includes('className="vt-settings-row"'), "Las filas de Configuración deben conservar una clase accesible.");
+assert.ok(page.includes('minHeight: "48px"'), "Las filas de Configuración deben conservar una altura táctil cómoda.");
+assert.ok(page.includes('touchAction: "manipulation"'), "Las filas de Configuración deben responder de inmediato al tacto.");
+assert.ok(globalCss.includes(".vt-settings-row:focus-visible"), "Las filas de Configuración deben mostrar foco visible.");
