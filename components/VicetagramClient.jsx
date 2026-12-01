@@ -431,9 +431,12 @@ function SettingsRow({ icon, title, subtitle, valueText, danger = false, onClick
   return (
     <button
       type="button"
+      className="vt-settings-row"
       onClick={onClick}
       style={{
         width: "100%",
+        minHeight: "48px",
+        touchAction: "manipulation",
         padding: "13px 14px",
         backgroundColor: "transparent",
         border: "none",
