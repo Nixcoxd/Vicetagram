@@ -387,5 +387,6 @@ assert.ok(authCallback.includes("candidate.origin === url.origin"), "El callback
 
 assert.ok(loginPage.includes("function getSafeNextPath(value, origin)"), "El inicio de sesión debe validar el destino de retorno antes de navegar.");
 assert.ok(loginPage.includes("destination.origin !== origin"), "El inicio de sesión debe impedir redirecciones a otros orígenes.");
-assert.ok(loginPage.includes("value.includes(\"\\\\\\\\\")"), "El inicio de sesión debe rechazar separadores invertidos en el destino de retorno.");
 assert.ok(loginPage.includes("router.replace(getSafeNextPath(next, window.location.origin))"), "El inicio de sesión debe usar la validación de destino segura.");
+
+assert.ok(loginPage.includes("value.includes(String.fromCharCode(92))"), "El inicio de sesión debe rechazar separadores invertidos en el destino de retorno.");
