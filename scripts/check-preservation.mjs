@@ -83,6 +83,9 @@ assert.match(page, /admin_set_profile_moderation_v2/);
 assert.match(page, /isModerationRestricted/);
 assert.match(page, /moderation_appeals/);
 assert.match(page, /submitModerationAppeal/);
+assert.match(page, /toggleLikeComment/);
+assert.match(page, /comment_likes/);
+assert.match(page, /Durante la restricción solo puedes dar Me gusta a los comentarios/);
 
 assert.ok(page.includes('import { createClient } from "@supabase/supabase-js";'));
 assert.ok(page.includes('.channel(channelName)'));
