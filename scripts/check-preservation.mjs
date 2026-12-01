@@ -241,4 +241,12 @@ assert.ok(page.includes('const bucket = isVideo ? "reels-private" : "captures-pr
 
 
 
+assert.ok(page.includes("const [inboxSearch, setInboxSearch] = useState(\"\");"));
+assert.ok(page.includes("Buscar conversaciones o jugadores..."));
+assert.ok(page.includes("unreadMessageCount"));
+assert.ok(page.includes("📷 Foto"));
+assert.ok(page.includes("🎙 Nota de voz"));
+assert.ok(page.includes("className=\"vt-dm-thread\""));
+assert.ok(page.includes("className=\"vt-dm-composer\""));
+
 console.log("OK: fondo, cinco estrellas con restricciones temporales, apelaciones, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
