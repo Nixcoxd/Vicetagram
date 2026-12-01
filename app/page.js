@@ -256,6 +256,24 @@ function StarRatingIcon({ filled = false, size = 18, level = 1 }) {
   );
 }
 
+function CreatorBadge({ compact = false }) {
+  return (
+    <span role="img" aria-label="Creador Fundador de Vicetagram" title="Creador Fundador de Vicetagram"
+      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: compact ? "3px" : "5px",
+        padding: compact ? "2px 5px" : "4px 8px", borderRadius: "999px",
+        border: "1px solid rgba(250, 204, 21, 0.7)",
+        background: "linear-gradient(135deg, rgba(120, 53, 15, 0.48), rgba(88, 28, 135, 0.42))",
+        color: "#FDE68A", boxShadow: "0 0 12px rgba(250, 204, 21, 0.16)",
+        fontSize: compact ? "10px" : "11px", fontWeight: 800, lineHeight: 1.2, whiteSpace: "nowrap", verticalAlign: "middle" }}>
+      <svg width={compact ? "13" : "15"} height={compact ? "13" : "15"} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M3 8l4.5 4L12 4l4.5 8L21 8l-2 11H5L3 8Z" fill="#FACC15" stroke="#FDE68A" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M6 21h12" stroke="#FDE68A" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+      {!compact && <span>Creador Fundador</span>}
+    </span>
+  );
+}
+
 function GoldStarRow({ count = 0, size = 16 }) {
   const total = 5;
   const active = Math.max(0, Math.min(total, Number(count) || 0));
@@ -580,6 +598,7 @@ export default function VicetagramPage() {
   const [password, setPassword] = useState("");
   const [accountType, setAccountType] = useState("cuenta básica");
   const [currentUser, setCurrentUser] = useState(null);
+  const [isOwner, setIsOwner] = useState(false);
 
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
@@ -1498,6 +1517,7 @@ export default function VicetagramPage() {
     let nextAvatar = cached.avatar_url ?? "";
     let nextType = cached.account_type || userObj.account_type || "cuenta básica";
     let nextPrivate = Boolean(cached.is_private ?? false);
+    let nextOwner = Boolean(userObj.is_owner || userObj.role === "owner");
 
     try {
       const rows = await sbFetch(
@@ -1516,6 +1536,7 @@ export default function VicetagramPage() {
         nextAvatar = prof.avatar_url ?? nextAvatar;
         nextType = prof.account_type || nextType;
         if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
+        nextOwner = Boolean(prof.is_owner || prof.role === "owner");
       }
     } catch {}
 
@@ -1532,6 +1553,8 @@ export default function VicetagramPage() {
     setAvatarUrl(nextAvatar);
     setAccountType(nextType);
     setPrivateAccount(nextPrivate);
+    setIsOwner(nextOwner);
+    setCurrentUser((prev) => prev ? { ...prev, is_owner: nextOwner, role: nextOwner ? "owner" : (prev.role || "user") } : prev);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
     setUnreadPeers(readLocalJson(`vicetagram_unread_peers_${handle}`, []));
     setAllStories(readLocalJson("vicetagram_stories_global", []));
@@ -2949,7 +2972,7 @@ export default function VicetagramPage() {
         throw new Error("La cuenta autenticada no contiene un identificador de jugador. Contacta al administrador.");
       }
       const matchingProfiles = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(resolvedId)}&select=player_id,display_name,account_type&limit=2`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(resolvedId)}&select=player_id,display_name,account_type,is_owner,role&limit=2`
       );
       if (!Array.isArray(matchingProfiles) || matchingProfiles.length !== 1) {
         throw new Error(
@@ -2969,6 +2992,8 @@ export default function VicetagramPage() {
         display_name: resolvedDisplay,
         email: cleanEmail,
         account_type: resolvedType,
+        is_owner: Boolean(profile.is_owner || profile.role === "owner"),
+        role: profile.role || "user",
         access_token: sessionData.access_token || null,
         refresh_token: sessionData.refresh_token || null,
       };
@@ -7292,7 +7317,10 @@ export default function VicetagramPage() {
 
                   <div style={{ display: "grid", gap: "4px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontWeight: 700, fontSize: "14px" }}>{activeDisplayName}</span>
+                      <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "7px", fontWeight: 700, fontSize: "14px" }}>
+                        {activeDisplayName}
+                        {isOwner && <CreatorBadge />}
+                      </span>
                       <GoldStarRow count={warningStars} size={15} />
                     </div>
                     {bioText && (
