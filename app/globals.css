@@ -1094,3 +1094,29 @@ html, body {
     touch-action: pan-x pan-y;
   }
 }
+
+
+/* Reels controls — accessible touch targets and visible keyboard focus */
+.vt-reel-open {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.vt-reel-open:focus-visible,
+.vt-reels-create:focus-visible,
+.vt-reels .vt-explore-empty button:focus-visible {
+  outline: 3px solid #f0abfc;
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .vt-reel-open {
+    top: 7px;
+    right: 7px;
+    width: 44px;
+    height: 44px;
+  }
+  .vt-reels-create {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+}
