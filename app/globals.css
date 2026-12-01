@@ -1333,3 +1333,43 @@ html, body {
     padding-inline: 12px;
   }
 }
+
+/* Profile connections sheet: reliable touch scrolling and keyboard navigation. */
+.vt-profile-connections {
+  min-height: 0;
+  padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+}
+.vt-profile-connections-list {
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+.vt-profile-connections-heading button,
+.vt-profile-connections-tabs button {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.vt-profile-connection-row {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.vt-profile-connections-heading button:focus-visible,
+.vt-profile-connections-tabs button:focus-visible,
+.vt-profile-connection-row:focus-visible {
+  outline: 2px solid #f0abfc;
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 600px) {
+  .vt-profile-connections-list {
+    padding-bottom: 4px;
+  }
+  .vt-profile-connections-heading button {
+    width: 44px;
+    height: 44px;
+  }
+}
