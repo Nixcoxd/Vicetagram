@@ -2688,7 +2688,7 @@ export default function VicetagramPage() {
     try {
       const authClient = getSupabaseBrowserClient();
       const { error } = await authClient.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: window.location.origin + "/auth/callback?next=/",
+        redirectTo: window.location.origin + "/auth/callback?next=/reset-password",
       });
       if (error) throw error;
       setRecoverCodeInput("");
