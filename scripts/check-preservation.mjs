@@ -256,4 +256,12 @@ assert.ok(page.includes("🎙 Nota de voz"));
 assert.ok(page.includes("className=\"vt-dm-thread\""));
 assert.ok(page.includes("className=\"vt-dm-composer\""));
 
+assert.ok(page.includes("profileConnectionsOpen"));
+assert.ok(page.includes("profileConnectionsTab"));
+assert.ok(page.includes("vt-profile-connections"));
+assert.ok(page.includes("myFollowersList.length"));
+assert.ok(page.includes("myFollowingList.length"));
+assert.ok(page.includes("aria-pressed={profileGridTab === t.id}"));
+assert.ok(page.includes("handleSaveProfileChanges"));
+
 console.log("OK: fondo, cinco estrellas con restricciones temporales, apelaciones, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
