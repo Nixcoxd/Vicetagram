@@ -4027,7 +4027,7 @@ export default function VicetagramPage() {
 
               <button
                 type="button"
-                onClick={() => setDarkMode(!darkMode)}
+                onClick={() => setActiveSubModal("accessibility")}
                 style={{
                   padding: "5px 9px",
                   borderRadius: "999px",
@@ -5507,6 +5507,9 @@ export default function VicetagramPage() {
               </button>
               <strong style={{ fontSize: "15px" }}>
                 {activeSubModal === "notifications_sound" && "Notificaciones y Sonidos"}
+                {activeSubModal === "interaction_controls" && "Interacciones y palabras ocultas"}
+                {activeSubModal === "accessibility" && "Accesibilidad y multimedia"}
+                {activeSubModal === "time_management" && "Administración del tiempo"}
                 {activeSubModal === "meta_account" && "Cuenta de Meta"}
                 {activeSubModal === "activity" && "Tu actividad"}
                 {activeSubModal === "close_friends" && "Mejores amigos"}
@@ -5521,7 +5524,31 @@ export default function VicetagramPage() {
               <span style={{ width: "20px" }} />
             </div>
 
-            {activeSubModal === "notifications_sound" && (
+            
+            {activeSubModal === "interaction_controls" && (
+              <div className="vt-settings-panel">
+                <p>Administra quién puede interactuar contigo y cómo se filtran las conversaciones.</p>
+                <label className="vt-settings-toggle-row"><span><strong>Limitar interacciones</strong><small>Reduce interacciones de cuentas que no sigues.</small></span><input type="checkbox" checked={limitInteractions} onChange={(e) => setLimitInteractions(e.target.checked)} /></label>
+                <label className="vt-settings-field"><strong>Palabras ocultas</strong><small>Separa varias palabras con comas.</small><textarea rows={3} value={hiddenWords} onChange={(e) => setHiddenWords(e.target.value)} placeholder="spam, insultos..." /></label>
+                <div className="vt-settings-summary-row"><span>Bloqueados</span><strong>{blockedUsers.length}</strong></div>
+                <div className="vt-settings-summary-row"><span>Restringidos</span><strong>{restrictedUsers.length}</strong></div>
+                <div className="vt-settings-summary-row"><span>Silenciados</span><strong>{mutedUsers.length}</strong></div>
+                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { limitInteractions, hiddenWords }); setInfoMsg("Preferencias de interacción guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
+              </div>
+            )}
+            {activeSubModal === "accessibility" && (
+              <div className="vt-settings-panel">
+                <p>Ajusta la apariencia y el consumo de datos de la aplicación.</p>
+                <label className="vt-settings-toggle-row"><span><strong>Modo oscuro</strong><small>Usar la apariencia oscura de Vicetagram.</small></span><input type="checkbox" checked={darkMode} onChange={(e) => setDarkMode(e.target.checked)} /></label>
+                <label className="vt-settings-field"><strong>Idioma</strong><select value={appLanguage} onChange={(e) => setAppLanguage(e.target.value)}><option>Español</option><option>Español (CL)</option></select></label>
+                <label className="vt-settings-field"><strong>Calidad multimedia</strong><select value={mediaQuality} onChange={(e) => setMediaQuality(e.target.value)}><option>Alta</option><option>Ahorro</option></select></label>
+                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { darkMode, appLanguage, mediaQuality }); setInfoMsg("Preferencias de visualización guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
+              </div>
+            )}
+            {activeSubModal === "time_management" && (
+              <div className="vt-settings-panel"><p>Cuida tu tiempo en Vicetagram.</p><div className="vt-settings-summary-row"><span>Recordatorio de descanso</span><strong>Disponible próximamente</strong></div><p className="vt-settings-note">Esta opción todavía no programa alarmas ni notificaciones.</p></div>
+            )}
+{activeSubModal === "notifications_sound" && (
               <div style={{ display: "grid", gap: "12px" }}>
                 <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626", display: "grid", gap: "10px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -7710,7 +7737,8 @@ export default function VicetagramPage() {
                     <strong style={{ fontSize: "18px", fontWeight: 700 }}>Configuración y actividad</strong>
                   </div>
 
-                  <div style={{ padding: "0 14px 10px" }}>
+                  <div className="vt-settings-intro"><strong>Configuración y privacidad</strong><span>Controla tu cuenta, seguridad, contenido y experiencia en Vicetagram.</span></div>
+                  <div className="vt-settings-search">
                     <input id="vicetagram-field-38"
                       type="text"
                       value={settingsSearch}
@@ -7727,6 +7755,7 @@ export default function VicetagramPage() {
                         boxSizing: "border-box",
                       }}
                     />
+                    {settingsSearch && <button type="button" onClick={() => setSettingsSearch("")} aria-label="Limpiar búsqueda">×</button>}
                   </div>
 
                   {matchesSettingsFilter("Cuenta de Meta", "Contraseña, seguridad, datos personales") && (
@@ -7777,7 +7806,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="🕒"
                         title="Administración del tiempo"
-                        onClick={() => setInfoMsg("Recordatorio diario de sesión activo.")}
+                        onClick={() => setActiveSubModal("time_management")}
                       />
                     )}
                     {matchesSettingsFilter("Instagram para iPad") && (
@@ -7810,7 +7839,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="⊞"
                         title="Publicaciones cruzadas"
-                        onClick={() => setInfoMsg("Publicaciones cruzadas sincronizadas.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Bloqueados") && (
@@ -7832,7 +7861,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="👥"
                         title='Actividad en el feed "Amigos"'
-                        onClick={() => setInfoMsg("Actividad social visible para tus seguidos.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                   </SettingsSectionBlock>
@@ -7849,21 +7878,21 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="@"
                         title="Etiquetas y menciones"
-                        onClick={() => setInfoMsg("Todos pueden mencionarte en publicaciones.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Comentarios") && (
                       <SettingsRow
                         icon="💬"
                         title="Comentarios"
-                        onClick={() => setInfoMsg("Comentarios habilitados en tus publicaciones.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Contenido compartido") && (
                       <SettingsRow
                         icon="⇄"
                         title="Contenido compartido"
-                        onClick={() => setInfoMsg("Reposts habilitados.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Restringidas") && (
@@ -7965,7 +7994,7 @@ export default function VicetagramPage() {
                         icon="🌐"
                         title="Idioma y traducciones"
                         valueText={appLanguage}
-                        onClick={() => setAppLanguage(appLanguage === "Español" ? "Español (CL)" : "Español")}
+                        onClick={() => setActiveSubModal("accessibility")}
                       />
                     )}
                     {matchesSettingsFilter("Calidad del contenido multimedia") && (
@@ -7973,7 +8002,7 @@ export default function VicetagramPage() {
                         icon="📶"
                         title="Calidad del contenido multimedia"
                         valueText={mediaQuality}
-                        onClick={() => setMediaQuality(mediaQuality === "Alta" ? "Ahorro" : "Alta")}
+                        onClick={() => setActiveSubModal("accessibility")}
                       />
                     )}
                     {matchesSettingsFilter("Permisos de apps y sitios web") && (
