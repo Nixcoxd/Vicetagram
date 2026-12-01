@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - feature/vicetagram-2.0-phased-upgrade
-      - repair/vicetagram-production-auth
+      - main
       - feature/vicetagram-redesign-dec2026
   pull_request:
     branches:
@@ -24,7 +24,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Verify protected assets and critical behavior
