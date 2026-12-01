@@ -597,6 +597,7 @@ export default function VicetagramPage() {
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [repostedPostIds, setRepostedPostIds] = useState([]);
   const [postComments, setPostComments] = useState({});
+  const [commentLikes, setCommentLikes] = useState({ counts: {}, mine: [] });
   const [openCommentsPostId, setOpenCommentsPostId] = useState(null);
   const [commentDraft, setCommentDraft] = useState("");
 
@@ -1222,6 +1223,41 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function syncCommentLikes(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch("/rest/v1/comment_likes?select=comment_id,player_id");
+      if (!Array.isArray(rows)) return;
+      const counts = {};
+      const mine = [];
+      rows.forEach((row) => {
+        const id = String(row.comment_id);
+        counts[id] = (counts[id] || 0) + 1;
+        if (row.player_id === forHandle) mine.push(id);
+      });
+      setCommentLikes({ counts, mine });
+    } catch {}
+  }
+
+  async function toggleLikeComment(commentId) {
+    const id = String(commentId || "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return;
+    const alreadyLiked = commentLikes.mine.includes(id);
+    try {
+      if (alreadyLiked) {
+        await sbFetch("/rest/v1/comment_likes?comment_id=eq." + encodeURIComponent(id) + "&player_id=eq." + encodeURIComponent(activeHandle), { method: "DELETE" });
+      } else {
+        await sbFetch("/rest/v1/comment_likes", {
+          method: "POST",
+          body: JSON.stringify({ comment_id: id, player_id: activeHandle }),
+        });
+      }
+      await syncCommentLikes(activeHandle);
+    } catch (error) {
+      setErrorMsg("No se pudo actualizar el Me gusta del comentario: " + (error?.message || "inténtalo nuevamente") + ".");
+    }
+  }
+
   async function syncPostViews(forHandle = activeHandle) {
     if (!forHandle) return;
     try {
@@ -1428,6 +1464,7 @@ export default function VicetagramPage() {
     } catch {}
 
     await syncPostLikes(activeHandle);
+    await syncCommentLikes(activeHandle);
     await syncPostViews(activeHandle);
     await syncSavedPosts(activeHandle);
     await syncNotifications(activeHandle);
@@ -3262,6 +3299,7 @@ export default function VicetagramPage() {
   }
 
   async function toggleLikePost(pid, postAuthor = "") {
+    if (isModerationRestricted) { setErrorMsg("Durante la restricción solo puedes dar Me gusta a los comentarios."); return; }
     const postId = String(pid);
     const isAlreadyLiked = isPostLiked(postId);
 
@@ -4584,8 +4622,9 @@ export default function VicetagramPage() {
                     <div style={{ fontSize: "12px", color: theme.muted }}>Sé el primero en comentar.</div>
                   ) : (
                     (postComments[viewedPost.id] || []).map((c, idx) => (
-                      <div key={c.id || idx} style={{ fontSize: "12px" }}>
-                        <strong>@{c.author}:</strong> {c.text}
+                      <div key={c.id || idx} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
+                        <span><strong>@{c.author}:</strong> {c.text}</span>
+                        <button type="button" onClick={() => toggleLikeComment(c.id)} disabled={!c.id || !/^[0-9a-f-]{36}$/i.test(String(c.id))} aria-label="Me gusta al comentario" style={{ border: "none", background: "transparent", color: commentLikes.mine.includes(String(c.id)) ? "#F43F5E" : theme.muted, cursor: c.id ? "pointer" : "default", padding: "3px 5px", whiteSpace: "nowrap" }}>♥ {commentLikes.counts[String(c.id)] || 0}</button>
                       </div>
                     ))
                   )}
