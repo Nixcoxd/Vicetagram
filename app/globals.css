@@ -772,3 +772,52 @@ button {
 @media (prefers-reduced-motion:reduce) {
   .vt-reel-card { scroll-behavior:auto; transition:none; }
 }
+
+
+/* Direct messages — phone-first conversation ergonomics */
+.vt-dm-thread {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(192,132,252,.35) transparent;
+}
+.vt-dm-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  padding: 8px 0 calc(6px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, transparent, rgba(9,7,15,.96) 22%);
+}
+.vt-dm-composer input[type="text"] {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .vt-dm-thread {
+    min-height: min(42dvh, 360px) !important;
+    max-height: min(54dvh, 520px) !important;
+    padding: 8px 3px 12px !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .vt-dm-composer {
+    display: grid !important;
+    grid-template-columns: 38px 38px minmax(0, 1fr) auto;
+    gap: 5px !important;
+    align-items: center !important;
+    padding: 10px 0 calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .vt-dm-composer input[type="text"] {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px !important;
+    font-size: 16px !important;
+    box-sizing: border-box;
+  }
+  .vt-dm-composer button {
+    min-width: 38px;
+    min-height: 42px;
+    touch-action: manipulation;
+  }
+  .vt-dm-composer button[type="submit"] {
+    min-width: 58px;
+    padding: 9px 11px !important;
+  }
+}
