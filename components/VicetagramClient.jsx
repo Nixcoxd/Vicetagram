@@ -2442,8 +2442,11 @@ export default function VicetagramClient() {
     const allowed = mediaType === "image"
       ? ["image/jpeg", "image/png", "image/webp"]
       : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
+    // MediaRecorder suele devolver MIME con parámetros (p. ej. audio/webm;codecs=opus).
+    // Validamos el tipo base para no rechazar notas de voz grabadas por el propio navegador.
+    const normalizedMimeType = (file.type || "").split(";")[0].trim().toLowerCase();
     const maxBytes = mediaType === "image" ? 12 * 1024 * 1024 : 20 * 1024 * 1024;
-    if (!allowed.includes(file.type) || file.size > maxBytes) {
+    if (!allowed.includes(normalizedMimeType) || file.size > maxBytes) {
       setErrorMsg(mediaType === "image"
         ? "La foto debe ser JPG, PNG o WEBP y pesar hasta 12 MB."
         : "El audio debe usar un formato compatible y pesar hasta 20 MB.");
