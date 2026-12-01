@@ -366,6 +366,7 @@ assert.ok(page.includes('className="vt-settings-row"'), "Las filas de Configurac
 assert.ok(page.includes('minHeight: "48px"'), "Las filas de Configuración deben conservar una altura táctil cómoda.");
 assert.ok(page.includes('touchAction: "manipulation"'), "Las filas de Configuración deben responder de inmediato al tacto.");
 assert.ok(globalCss.includes(".vt-settings-row:focus-visible"), "Las filas de Configuración deben mostrar foco visible.");
-assert.ok(globalCss.includes(".vt-notification-filters button,\\n.vt-profile-connections-tabs button"), "Los filtros de notificaciones y conexiones deben conservar controles táctiles.");
+assert.match(globalCss, /\.vt-notification-filters button,\s*\.vt-profile-connections-tabs button\s*\{\s*min-height:\s*44px;/, "Los filtros de notificaciones y conexiones deben conservar controles táctiles de 44px.");
+assert.match(globalCss, /\.vt-dm-composer button\s*\{\s*min-width:\s*44px;\s*min-height:\s*44px;/, "Los controles de mensajería deben conservar objetivos táctiles de 44px.");
 assert.ok(globalCss.includes(".vt-notification-filters button:focus-visible"), "Los filtros de notificaciones deben mostrar foco visible.");
 assert.ok(globalCss.includes(".vt-profile-connections-tabs button:focus-visible"), "Las pestañas de conexiones deben mostrar foco visible.");
