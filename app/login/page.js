@@ -4,6 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
+function getSafeNextPath(value, origin) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\\\")) {
+    return "/";
+  }
+  try {
+    const destination = new URL(value, origin);
+    if (destination.origin !== origin) return "/";
+    return destination.pathname + destination.search + destination.hash;
+  } catch {
+    return "/";
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState("login");
@@ -40,7 +53,7 @@ export default function LoginPage() {
         });
         if (authError) throw authError;
         const next = new URLSearchParams(window.location.search).get("next");
-        router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+        router.replace(getSafeNextPath(next, window.location.origin));
         router.refresh();
       } else {
         const cleanHandle = playerId.trim();
