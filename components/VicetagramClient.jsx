@@ -4631,8 +4631,9 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "feed" ? (
-                <div style={{ display: "grid", gap: "14px" }}>
-                  <div style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 6px" }}>
+                <div className="vt-feed" style={{ display: "grid", gap: "18px" }}>
+                  <header className="vt-feed-heading"><div><span className="vt-eyebrow">TU COMUNIDAD · GTA ONLINE</span><h1>Tu mundo, <em>tu crew.</em></h1><p>Lo último de tus jugadores favoritos.</p></div><div className="vt-feed-heading-actions"><button type="button" aria-label="Crear historia" onClick={() => setStoryComposerOpen(true)}>＋</button><button type="button" aria-label="Ver notificaciones" onClick={() => setNotificationsOpen(true)}>♡</button></div></header>
+                  <div className="vt-stories" style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 8px" }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -4800,6 +4801,7 @@ export default function VicetagramPage() {
                         return (
                           <article
                             key={pid}
+                            className="vt-post"
                             style={{
                               borderRadius: "16px",
                               overflow: "hidden",
@@ -4807,7 +4809,7 @@ export default function VicetagramPage() {
                               backgroundColor: theme.card,
                             }}
                           >
-                            <div style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <div style={{ padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -4846,13 +4848,14 @@ export default function VicetagramPage() {
                               >
                                 <img
                                   src={p.image_url}
-                                  alt="Captura"
-                                  style={{ width: "100%", maxHeight: "420px", objectFit: "cover", display: "block", cursor: "pointer" }}
+                                  className="vt-post-image"
+                                  alt="Captura de la comunidad"
+                                  style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block", cursor: "pointer" }}
                                 />
                               </div>
                             )}
 
-                            <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
+                            <div style={{ padding: "12px 14px 14px", display: "grid", gap: "10px" }}>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                 <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
                                   <button
