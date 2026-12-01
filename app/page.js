@@ -6041,8 +6041,8 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "feed" ? (
-                <div style={{ display: "grid", gap: "14px" }}>
-                  <div style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 6px" }}>
+                <div className="vt-feed-list" style={{ display: "grid", gap: "14px" }}>
+                  <div className="vt-story-rail" style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 6px" }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -6212,6 +6212,7 @@ export default function VicetagramPage() {
                         return (
                           <article
                             key={pid}
+                            className="vt-feed-post"
                             style={{
                               borderRadius: "16px",
                               overflow: "hidden",
