@@ -1285,3 +1285,23 @@ html, body {
   position: relative;
   z-index: 1;
 }
+
+/* Stories rail: scrollable, keyboard-visible, comfortable mobile targets. */
+.vt-story-rail {
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.vt-story-rail > button {
+  flex: 0 0 74px;
+  min-width: 74px;
+  min-height: 100px;
+  scroll-snap-align: center;
+  touch-action: pan-x;
+  -webkit-tap-highlight-color: transparent;
+}
+.vt-story-rail > button:focus-visible {
+  outline: 2px solid #f0abfc;
+  outline-offset: 3px;
+  border-radius: 12px;
+}
