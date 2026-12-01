@@ -383,6 +383,12 @@ function PillNavIcon({ kind, active = false, badge = 0, avatarSrc = "", avatarLa
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
         </svg>
       )}
+      {kind === "explore" && (
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m15.8 8.2-2.5 5.1-5.1 2.5 2.5-5.1 5.1-2.5Z" />
+        </svg>
+      )}
       {kind === "profile" && (
         <span
           style={{
@@ -7186,7 +7192,58 @@ export default function VicetagramClient() {
                   </button>
                 </div>
               ) : navTab === "search" ? (
-                <section className="vt-explore" aria-label="Buscar y explorar Vicetagram">
+                <section className="vt-explore" aria-label="Buscar jugadores en Vicetagram">
+                  <header className="vt-explore-heading">
+                    <div>
+                      <span className="vt-explore-eyebrow">ENCUENTRA JUGADORES</span>
+                      <h1>Buscar</h1>
+                      <p>Busca jugadores por identificador o nombre de perfil.</p>
+                    </div>
+                    <button type="button" className="vt-explore-refresh" onClick={refreshAllData} aria-label="Actualizar cuentas" title="Actualizar">↻</button>
+                  </header>
+                  <label className="vt-explore-search">
+                    <span aria-hidden="true">⌕</span>
+                    <input
+                      id="vicetagram-search-players"
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar jugadores..."
+                      aria-label="Buscar jugadores por nombre o identificador"
+                    />
+                    {searchQuery && <button type="button" onClick={() => setSearchQuery("")} aria-label="Limpiar búsqueda">×</button>}
+                  </label>
+                  <section className="vt-explore-account-results" aria-label="Resultados de jugadores">
+                    <div className="vt-explore-section-title"><strong>{searchQuery.trim() ? "Resultados" : "Jugadores de Vicetagram"}</strong><span>{filteredDirectory.length} cuentas</span></div>
+                    {filteredDirectory.length === 0 ? (
+                      <div className="vt-explore-empty"><span>⌕</span><strong>{searchQuery.trim() ? "No encontramos jugadores" : "Aún no hay otros jugadores"}</strong><p>Prueba otro nombre o identificador.</p></div>
+                    ) : (
+                      <div className="vt-explore-account-grid">
+                        {filteredDirectory.map((u) => {
+                          const isAdded = myFollowingList.includes(u.player_id);
+                          return (
+                            <article key={u.player_id} className="vt-explore-account">
+                              <button type="button" className="vt-explore-account-main" onClick={() => setInspectedUser(u)}>
+                                <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={54} />
+                                <span className="vt-explore-account-copy">
+                                  <strong>{u.display_name || u.player_id}</strong>
+                                  <small>@{u.player_id}{u.is_private ? " · Privada" : ""}</small>
+                                  {u.bio ? <small className="vt-explore-bio">{u.bio}</small> : null}
+                                </span>
+                              </button>
+                              <div className="vt-explore-account-actions">
+                                <button type="button" className={isAdded ? "is-following" : "is-follow"} onClick={() => handleFollowOrAddUser(u.player_id)}>{isAdded ? "Siguiendo ✓" : "Seguir"}</button>
+                                <button type="button" className="is-message" onClick={async () => { markPeerAsRead(u.player_id); setActiveChatHandle(u.player_id); setNavTab("messages"); await syncDirectMessages(activeHandle); }}>Mensaje</button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </section>
+              ) : navTab === "explore" ? (
+                <section className="vt-explore" aria-label="Explorar publicaciones y tendencias de Vicetagram">
                   <header className="vt-explore-heading">
                     <div>
                       <span className="vt-explore-eyebrow">DESCUBRE LA COMUNIDAD</span>
@@ -8169,7 +8226,7 @@ export default function VicetagramClient() {
                     backgroundColor: "rgba(38, 38, 42, 0.94)",
                     border: "1px solid rgba(255,255,255,0.1)",
                     display: "grid",
-                    gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
+                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
                     alignItems: "center",
                     padding: "0 6px",
                     boxShadow: "0 10px 25px rgba(0,0,0,0.6)",
@@ -8177,7 +8234,8 @@ export default function VicetagramClient() {
                 >
                   {[
                     { id: "feed", kind: "feed", label: "Inicio" },
-                    { id: "search", kind: "search", label: "Explorar" },
+                    { id: "search", kind: "search", label: "Buscar" },
+                    { id: "explore", kind: "explore", label: "Explorar" },
                     { id: "create", kind: "create", label: "Crear publicación" },
                     { id: "reels", kind: "reels", label: "Reels" },
                     { id: "messages", kind: "messages", label: "Mensajes", badge: unreadDmCount },
