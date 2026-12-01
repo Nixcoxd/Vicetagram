@@ -275,4 +275,14 @@ assert.ok(page.includes("Publicar Reel"));
 assert.ok(page.includes('"/rest/v1/post_media"'));
 assert.ok(page.includes('"/rest/v1/posts"'));
 
+assert.ok(page.includes('activeSubModal === "interaction_controls"'));
+assert.ok(page.includes('activeSubModal === "accessibility"'));
+assert.ok(page.includes('activeSubModal === "time_management"'));
+assert.ok(page.includes("vicetagram_settings_"));
+assert.ok(page.includes("setSettingsSearch(\"\")"));
+assert.ok(page.includes("hiddenWords"));
+assert.ok(page.includes("setDarkMode(e.target.checked)"));
+assert.ok(page.includes("setMediaQuality(e.target.value)"));
+assert.ok(page.includes("setAppLanguage(e.target.value)"));
+
 console.log("OK: fondo, cinco estrellas con restricciones temporales, apelaciones, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
