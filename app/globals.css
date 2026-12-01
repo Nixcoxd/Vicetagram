@@ -1241,3 +1241,15 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .vt-post-carousel-control { transition: none !important; }
 }
+
+/* Explore controls: comfortable touch targets and visible keyboard focus. */
+.vt-explore-tabs button,
+.vt-explore-account-actions button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.vt-explore-tabs button:focus-visible,
+.vt-explore-account-actions button:focus-visible {
+  outline: 2px solid #f0abfc;
+  outline-offset: 3px;
+}
