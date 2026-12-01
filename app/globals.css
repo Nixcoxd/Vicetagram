@@ -1065,3 +1065,32 @@ html, body {
     min-width: 48px !important;
   }
 }
+
+
+/* Stories rail — native horizontal swipe with stable snap targets */
+.vt-story-rail {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.vt-story-rail::-webkit-scrollbar { display: none; }
+.vt-story-rail > button {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+@media (max-width: 600px) {
+  .vt-story-rail {
+    gap: 10px !important;
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+  }
+  .vt-story-rail > button {
+    min-width: 68px;
+    min-height: 88px;
+    touch-action: pan-x pan-y;
+  }
+}
