@@ -3552,6 +3552,7 @@ export default function VicetagramPage() {
 
   return (
     <main
+      className={screen === "app" ? "vt-app-shell" : "vt-auth-shell"}
       style={{
         minHeight: "100vh",
         backgroundColor: theme.bgOuter,
@@ -3563,6 +3564,7 @@ export default function VicetagramPage() {
       }}
     >
       <div
+        className={screen === "app" ? "vt-app-frame" : "vt-auth-frame"}
         style={{
           width: "100%",
           maxWidth: "430px",
