@@ -3329,6 +3329,26 @@ export default function VicetagramPage() {
     });
   }
 
+  async function sharePost(post) {
+    if (!post) return;
+    const shareText = [`@${post.player_id} en Vicetagram`, post.caption || "Mira esta publicación de la comunidad GTA VI."].join("\n");
+    const shareUrl = typeof window !== "undefined" ? window.location.origin : "";
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: "Vicetagram", text: shareText, url: shareUrl });
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+        setInfoMsg("Texto y enlace de Vicetagram copiados para compartir.");
+        return;
+      }
+      setInfoMsg("Tu navegador no permite compartir automáticamente. Puedes compartir @" + post.player_id);
+    } catch (error) {
+      if (error?.name !== "AbortError") setErrorMsg("No se pudo abrir la opción para compartir.");
+    }
+  }
+
   async function toggleLikePost(pid, postAuthor = "") {
     if (isModerationRestricted) { setErrorMsg("Durante la restricción solo puedes dar Me gusta a los comentarios."); return; }
     const postId = String(pid);
@@ -6246,7 +6266,18 @@ export default function VicetagramPage() {
                                 onDoubleClick={() => {
                                   if (!liked) toggleLikePost(pid, p.player_id);
                                 }}
-                                style={{ position: "relative" }}
+                                onTouchStart={(event) => {
+                                  event.currentTarget.dataset.touchStartX = String(event.touches[0]?.clientX ?? 0);
+                                }}
+                                onTouchEnd={(event) => {
+                                  const startX = Number(event.currentTarget.dataset.touchStartX || 0);
+                                  const endX = Number(event.changedTouches[0]?.clientX ?? startX);
+                                  const deltaX = endX - startX;
+                                  if (mediaItems.length > 1 && Math.abs(deltaX) > 42) {
+                                    movePostCarousel(pid, deltaX < 0 ? 1 : -1, mediaItems.length);
+                                  }
+                                }}
+                                style={{ position: "relative", touchAction: mediaItems.length > 1 ? "pan-y" : "auto" }}
                               >
                                 <img
                                   src={mediaItems[mediaIndex] || mediaItems[0]}
@@ -6281,16 +6312,18 @@ export default function VicetagramPage() {
                                   <button
                                     type="button"
                                     onClick={() => toggleLikePost(pid, p.player_id)}
-                                    style={{ border: "none", background: "transparent", color: liked ? "#EF4444" : theme.text, fontSize: "20px", cursor: "pointer", padding: 0 }}
+                                    aria-label={liked ? "Quitar Me gusta" : "Me gusta"}
+                                    style={{ border: "none", background: "transparent", color: liked ? "#EF4444" : theme.text, fontSize: "20px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                   >
                                     {liked ? "♥" : "♡"}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setOpenCommentsPostId(openCommentsPostId === pid ? null : pid)}
-                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                    aria-label={`Ver comentarios: ${commentsForPost.length}`}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                   >
-                                    💬
+                                    💬 <span style={{ fontSize: "11px", verticalAlign: "middle" }}>{commentsForPost.length || ""}</span>
                                   </button>
                                   <button
                                     type="button"
@@ -6304,11 +6337,20 @@ export default function VicetagramPage() {
                                   </button>
                                   <button
                                     type="button"
+                                    aria-label="Compartir publicación"
+                                    onClick={() => { void sharePost(p); }}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
+                                  >
+                                    ↗
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Enviar publicación por mensaje"
                                     onClick={() => {
                                       setActiveChatHandle(p.player_id !== activeHandle ? p.player_id : null);
                                       setNavTab("messages");
                                     }}
-                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "17px", cursor: "pointer", padding: 0 }}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "17px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                   >
                                     ✈
                                   </button>
@@ -6319,12 +6361,16 @@ export default function VicetagramPage() {
                                     toggleSavePost(pid);
                                     setInfoMsg(saved ? "Quitado de guardados." : "Guardado en tu colección.");
                                   }}
-                                  style={{ border: "none", background: "transparent", color: saved ? "#F59E0B" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                  aria-label={saved ? "Quitar de guardados" : "Guardar publicación"}
+                                  style={{ border: "none", background: "transparent", color: saved ? "#F59E0B" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                 >
                                   🔖
                                 </button>
                               </div>
 
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: theme.muted }}>
+                                <strong style={{ color: theme.text }}>{Number(p.likes) || 0}</strong> Me gusta
+                              </div>
                               {p.caption && (
                                 <div style={{ fontSize: "13px" }}>
                                   <strong>{p.player_id}</strong>{" "}
