@@ -8169,7 +8169,7 @@ export default function VicetagramClient() {
                     backgroundColor: "rgba(38, 38, 42, 0.94)",
                     border: "1px solid rgba(255,255,255,0.1)",
                     display: "grid",
-                    gridTemplateColumns: "repeat(5, 1fr)",
+                    gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
                     alignItems: "center",
                     padding: "0 6px",
                     boxShadow: "0 10px 25px rgba(0,0,0,0.6)",
@@ -8189,6 +8189,7 @@ export default function VicetagramClient() {
                         key={item.id}
                         type="button"
                         aria-label={item.label}
+                        aria-current={active ? "page" : undefined}
                         onClick={() => {
                           setInspectedUser(null);
                           setNavTab(item.id);
