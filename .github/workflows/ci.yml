@@ -6,7 +6,7 @@ on:
       - feature/vicetagram-redesign-dec2026
   pull_request:
     branches:
-      - feature/vicetagram-redesign-dec2026
+      - main
   workflow_dispatch:
 
 permissions:
