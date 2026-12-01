@@ -3,9 +3,17 @@ import { NextResponse } from "next/server";
 
 export async function middleware(request) {
   let response = NextResponse.next({ request });
+  const supabaseKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !supabaseKey) {
+    throw new Error("Supabase Auth requires NEXT_PUBLIC_SUPABASE_URL and a publishable or anon key.");
+  }
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    supabaseKey,
     {
       cookies: {
         getAll() {
