@@ -568,6 +568,7 @@ export default function VicetagramPage() {
 
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [psnOnlineId, setPsnOnlineId] = useState("");
   const [bioText, setBioText] = useState("");
   const [musicTrack, setMusicTrack] = useState("");
   const [noteBubble, setNoteBubble] = useState("");
@@ -2802,11 +2803,13 @@ export default function VicetagramPage() {
             player_id: cleanId,
             display_name: cleanDisplay,
             account_type: accountType,
+            psn_online_id: psnOnlineId.trim() || null,
+            psn_link_status: psnOnlineId.trim() ? "pending_verification" : "not_linked",
           },
         }),
       });
 
-      setInfoMsg("Cuenta creada. Revisa tu correo y confirma la dirección. Después podrás iniciar sesión con tu contraseña.");
+      setInfoMsg(psnOnlineId.trim() ? "Cuenta creada. Revisa tu correo y confirma la dirección. Tu ID de PlayStation quedó guardado como pendiente de verificación; todavía no está vinculado ni verificado por Sony." : "Cuenta creada. Revisa tu correo y confirma la dirección. Después podrás iniciar sesión con tu contraseña.");
       setAuthTab("login");
       setScreen("auth");
     } catch (err) {
@@ -4125,6 +4128,33 @@ export default function VicetagramPage() {
                       boxSizing: "border-box",
                     }}
                   />
+                  <div style={{ display: "grid", gap: "6px" }}>
+                    <label htmlFor="vicetagram-psn-id" style={{ color: "#E4E4E7", fontSize: "12px", fontWeight: 700 }}>
+                      ID de PlayStation Network (opcional)
+                    </label>
+                    <input
+                      id="vicetagram-psn-id"
+                      type="text"
+                      value={psnOnlineId}
+                      onChange={(e) => setPsnOnlineId(e.target.value.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16))}
+                      placeholder="Ej. Nixco_Neitor"
+                      autoComplete="off"
+                      maxLength={16}
+                      style={{
+                        width: "100%",
+                        padding: "11px 12px",
+                        borderRadius: "10px",
+                        border: "1px solid rgba(255,255,255,0.18)",
+                        backgroundColor: "rgba(28, 28, 30, 0.88)",
+                        color: "#FFFFFF",
+                        fontSize: "13px",
+                        boxSizing: "border-box",
+                      }}
+                    />
+                    <span style={{ color: "#A1A1AA", fontSize: "11px", lineHeight: 1.4 }}>
+                      Guardaremos tu identificador como pendiente de verificación. La conexión oficial con Sony se habilitará cuando Vicetagram tenga acceso autorizado; nunca solicitaremos tu contraseña de PlayStation.
+                    </span>
+                  </div>
                   <input id="vicetagram-field-5"
                     type="email"
                     value={email}
