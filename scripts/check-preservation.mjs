@@ -4,6 +4,11 @@ import { readFile } from "node:fs/promises";
 
 const page = await readFile(new URL("../app/page.js", import.meta.url), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+const authClient = await readFile(new URL("../lib/supabase/client.js", import.meta.url), "utf8");
+const authServer = await readFile(new URL("../lib/supabase/server.js", import.meta.url), "utf8");
+const authProxy = await readFile(new URL("../proxy.ts", import.meta.url), "utf8");
+const authCallback = await readFile(new URL("../app/auth/callback/route.js", import.meta.url), "utf8");
+
 
 const loginBackground = await readFile(new URL("../public/login-bg.jpg", import.meta.url));
 const signupCallsMigration = await readFile(
@@ -119,6 +124,23 @@ assert.ok(!signupCallsMigration.includes("username"));
 assert.ok(!signupCallsMigration.includes("id, user_id, username"));
 assert.ok(!signupCallsMigration.includes("caller_candidates"));
 assert.ok(!signupCallsMigration.includes("callee_candidates"));
+
+assert.equal(packageJson.dependencies["@supabase/ssr"], "0.12.7");
+assert.ok(authClient.includes("createBrowserClient"));
+assert.ok(authClient.includes("getSupabaseBrowserClient"));
+assert.ok(authServer.includes("createServerClient"));
+assert.ok(authServer.includes("await cookies()"));
+assert.ok(authProxy.includes("export async function proxy"));
+assert.ok(authProxy.includes("supabase.auth.getClaims()"));
+assert.ok(authCallback.includes("exchangeCodeForSession"));
+assert.ok(page.includes("getSupabaseBrowserClient"));
+assert.ok(page.includes("auth.signInWithPassword"));
+assert.ok(page.includes("auth.signUp"));
+assert.ok(page.includes("auth.onAuthStateChange"));
+assert.ok(page.includes("auth.signOut"));
+assert.ok(page.includes("restoreSession"));
+assert.ok(!page.includes('sbFetch("/auth/v1/token?grant_type=password"'));
+assert.ok(!page.includes('sbFetch("/auth/v1/signup"'));
 assert.equal(packageJson.dependencies.next, "16.4.6");
 assert.equal(packageJson.dependencies.react, "19.3.1");
 assert.equal(packageJson.dependencies["react-dom"], "19.3.1");
