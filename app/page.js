@@ -8133,7 +8133,8 @@ export default function VicetagramPage() {
                   <div style={{ padding: "14px", display: "grid", gap: "8px" }}>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        try { await getSupabaseBrowserClient().auth.signOut(); } catch (error) { setErrorMsg(error?.message || "No se pudo cerrar la sesión."); }
                         setCurrentUser(null);
                         try {
                           window.sessionStorage.removeItem("vicetagram_access_token");
