@@ -3963,7 +3963,6 @@ export default function VicetagramClient() {
                 type="button"
                 onClick={() => {
                   setNotificationsOpen(true);
-                  void markAllNotificationsRead();
                 }}
                 aria-label="Centro de notificaciones"
                 style={{
@@ -4026,7 +4025,6 @@ export default function VicetagramClient() {
                 type="button"
                 onClick={() => {
                   setNotificationsOpen(true);
-                  void markAllNotificationsRead();
                 }}
                 style={{
                   position: "relative",
