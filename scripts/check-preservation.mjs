@@ -357,3 +357,7 @@ assert.ok(page.includes("setMediaQuality(e.target.value)"));
 assert.ok(page.includes("setAppLanguage(e.target.value)"));
 
 console.log("OK: fondo, cinco estrellas con restricciones temporales, apelaciones, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
+assert.ok(globalCss.includes(".vt-explore-tabs button,\\n.vt-explore-account-actions button"), "Los controles de Explorar deben conservar objetivos táctiles de 44px.");
+assert.ok(globalCss.includes(".vt-explore-tabs button:focus-visible"), "Las pestañas de Explorar deben mostrar foco visible.");
+assert.ok(globalCss.includes(".vt-explore-account-actions button:focus-visible"), "Las acciones de perfiles en Explorar deben mostrar foco visible.");
+assert.ok(globalCss.includes("touch-action: manipulation;"), "Los controles táctiles deben evitar demoras de doble toque.");
