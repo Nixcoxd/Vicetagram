@@ -1120,3 +1120,41 @@ html, body {
     padding-inline: 12px;
   }
 }
+
+
+/* Notifications accessibility — focus and touch */
+.vt-notification-item {
+  min-height: 76px;
+  width: 100%;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.vt-notification-item:focus-visible,
+.vt-notification-filters button:focus-visible {
+  outline: 3px solid #f0abfc;
+  outline-offset: 3px;
+  position: relative;
+  z-index: 1;
+}
+.vt-notification-filters button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+@media (max-width: 600px) {
+  .vt-notification-item {
+    min-height: 80px !important;
+    padding: 13px !important;
+  }
+  .vt-notification-item-top {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .vt-notification-item-top span {
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-notification-item {
+    transition: none;
+  }
+}
