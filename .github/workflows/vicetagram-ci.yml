@@ -5,6 +5,7 @@ on:
     branches:
       - feature/vicetagram-2.0-phased-upgrade
       - repair/vicetagram-production-auth
+      - feature/vicetagram-redesign-dec2026
   pull_request:
     branches:
       - repair/vicetagram-production-auth
