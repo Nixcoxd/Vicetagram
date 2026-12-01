@@ -6211,6 +6211,7 @@ export default function VicetagramClient() {
                   <div className="vt-story-rail" style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 6px" }}>
                     <button
                       type="button"
+                      aria-label={myActiveStories.length > 0 ? "Ver tu historia" : "Crear tu historia"}
                       onClick={() => {
                         if (myActiveStories.length > 0) {
                           void openStory(myActiveStories[0]);
@@ -6269,6 +6270,7 @@ export default function VicetagramClient() {
                         <button
                           key={st.id}
                           type="button"
+                          aria-label={`Ver historia de ${st.display_name || st.player_id}`}
                           onClick={() => { void openStory(st); }}
                           style={{
                             display: "grid",
@@ -6302,6 +6304,7 @@ export default function VicetagramClient() {
                         <button
                           key={u.player_id}
                           type="button"
+                          aria-label={`Ver perfil de ${u.display_name || u.player_id}`}
                           onClick={() => setInspectedUser(u)}
                           style={{
                             display: "grid",
