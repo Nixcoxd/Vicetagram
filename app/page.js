@@ -7051,21 +7051,38 @@ export default function VicetagramPage() {
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
                     <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación o Reel</div>
-                    <input id="vicetagram-field-28" type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
-                    <input id="vicetagram-field-29"
-                      type="text"
-                      value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
-                      placeholder="Escribe un pie de foto..."
-                      style={{
-                        padding: "10px 12px",
-                        borderRadius: "10px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "13px",
-                      }}
-                    />
+                    <label className="vt-create-upload" htmlFor="vicetagram-field-28">
+                      <span aria-hidden="true">＋</span><strong>Agregar fotos o video</strong>
+                      <small>Hasta 10 fotos por carrusel · 1 video por Reel</small>
+                    </label>
+                    <input id="vicetagram-field-28" className="vt-create-file-input" type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} aria-label="Seleccionar fotos o video" />
+                    {selectedFiles.length > 0 && (
+                      <div className="vt-create-selection" aria-live="polite">
+                        <div className="vt-create-selection-heading">
+                          <strong>{selectedFile?.type?.startsWith("video/") ? "Video seleccionado" : selectedFiles.length === 1 ? "Foto seleccionada" : "Carrusel seleccionado"}</strong>
+                          <span>{selectedFiles.length} {selectedFiles.length === 1 ? "archivo" : "archivos"}</span>
+                          <button type="button" onClick={() => { setSelectedFile(null); setSelectedFiles([]); setAiFilterApplied(false); }}>Quitar todo</button>
+                        </div>
+                        <div className="vt-create-file-list">
+                          {selectedFiles.map((file, index) => (
+                            <div className="vt-create-file-row" key={file.name + "-" + file.size + "-" + index}>
+                              <span className="vt-create-file-icon" aria-hidden="true">{file.type.startsWith("video/") ? "▷" : "▧"}</span>
+                              <span><strong>{file.name}</strong><small>{(file.size / (1024 * 1024)).toFixed(1)} MB</small></span>
+                              <button type="button" aria-label={"Quitar " + file.name} onClick={() => {
+                                const next = selectedFiles.filter((_, fileIndex) => fileIndex !== index);
+                                setSelectedFiles(next); setSelectedFile(next[0] || null); setAiFilterApplied(false);
+                              }}>×</button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <div className="vt-create-caption-wrap">
+                      <textarea id="vicetagram-field-29" value={caption} maxLength={2200} rows={4}
+                        onChange={(e) => setCaption(e.target.value)}
+                        placeholder="Escribe un pie de foto para tu publicación..." aria-label="Pie de foto" />
+                      <span>{caption.length}/2200</span>
+                    </div>
                     {aiFilterEnabled && (
                       <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
                         <input id="vicetagram-field-30"
@@ -7091,7 +7108,7 @@ export default function VicetagramPage() {
                         cursor: selectedFile && !loading ? "pointer" : "not-allowed",
                       }}
                     >
-                      {loading ? "Subiendo..." : "Compartir publicación"}
+                      {loading ? "Publicando contenido..." : selectedFile?.type?.startsWith("video/") ? "Publicar Reel" : "Compartir publicación"}
                     </button>
                   </form>
 
