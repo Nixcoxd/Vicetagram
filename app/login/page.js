@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
 function getSafeNextPath(value, origin) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\\\")) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes(String.fromCharCode(92))) {
     return "/";
   }
   try {
