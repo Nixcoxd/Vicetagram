@@ -1043,3 +1043,25 @@ html, body {
 @media (min-width: 901px) {
   html, body { overflow-x: clip; }
 }
+
+
+/* Voice recording composer state — prevent overflow on compact phones */
+@media (max-width: 600px) {
+  .vt-dm-composer:has(button[title="Cancelar grabación"]) {
+    grid-template-columns: 38px 38px 38px minmax(0, 1fr) auto !important;
+  }
+}
+@media (max-width: 380px) {
+  .vt-dm-composer:has(button[title="Cancelar grabación"]) {
+    grid-template-columns: 34px 34px 34px minmax(0, 1fr) auto !important;
+    gap: 4px !important;
+  }
+  .vt-dm-composer:has(button[title="Cancelar grabación"]) button {
+    min-width: 34px !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+  .vt-dm-composer:has(button[title="Cancelar grabación"]) button[type="submit"] {
+    min-width: 48px !important;
+  }
+}
