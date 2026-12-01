@@ -1195,3 +1195,37 @@ html, body {
     align-items: flex-start !important;
   }
 }
+
+
+/* Feed carousel — accessible touch targets and keyboard focus */
+.vt-post-carousel-control {
+  display: grid;
+  place-items: center;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.vt-post-carousel-control:focus-visible {
+  outline: 3px solid #f0abfc;
+  outline-offset: 3px;
+  z-index: 2;
+}
+.vt-post-carousel-indicator {
+  pointer-events: none;
+  user-select: none;
+}
+@media (max-width: 600px) {
+  .vt-post-carousel-control {
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px;
+    min-height: 46px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-post-carousel-control { transition: none !important; }
+}
