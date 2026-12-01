@@ -4355,7 +4355,7 @@ export default function VicetagramPage() {
             </div>
 
             <div style={{ position: "relative", zIndex: 2, textAlign: "center", fontSize: "11px", color: "#E4E4E7" }}>
-              Vicetagram · Capturas del juego y comunidad
+              Comparte tu mundo en Vice City · Comunidad GTA VI Online
             </div>
           </div>
         )}
