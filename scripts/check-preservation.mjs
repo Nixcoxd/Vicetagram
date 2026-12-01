@@ -132,7 +132,7 @@ assert.ok(authClient.includes("getSupabaseBrowserClient"));
 assert.ok(authServer.includes("createServerClient"));
 assert.ok(authServer.includes("await cookies()"));
 assert.ok(authProxy.includes("export async function proxy"));
-assert.ok(authProxy.includes("supabase.auth.getClaims()"));
+assert.ok(authProxy.includes("supabase.auth.getUser()"));
 assert.ok(authCallback.includes("exchangeCodeForSession"));
 assert.ok(resetPage.includes("auth.updateUser({ password })"));
 assert.ok(page.includes("/auth/callback?next=/reset-password"));
