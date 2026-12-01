@@ -309,6 +309,11 @@ assert.ok(page.includes('aria-pressed={notificationFilter === "all"}'), "El filt
 assert.ok(page.includes('aria-pressed={notificationFilter === "unread"}'), "El filtro No leídas debe exponer su estado accesible.");
 assert.ok(globalCss.includes(".vt-notification-item:focus-visible"), "Las notificaciones deben tener foco visible por teclado.");
 assert.ok(globalCss.includes("min-height: 80px !important;"), "Las notificaciones deben conservar un área cómoda para tocar en móvil.");
+assert.ok(page.includes('className="vt-notifications-panel"'), "El centro de notificaciones debe conservar su panel accesible.");
+assert.ok(page.includes('aria-modal="true"'), "El panel de notificaciones debe anunciarse como diálogo modal.");
+assert.ok(globalCss.includes(".vt-notifications-panel"), "El panel debe conservar estilos dedicados para móvil.");
+assert.ok(globalCss.includes("env(safe-area-inset-bottom, 0px)"), "El panel debe respetar el área segura inferior del dispositivo.");
+assert.ok(globalCss.includes("overscroll-behavior: contain;"), "El desplazamiento del panel debe mantenerse contenido.");
 
 assert.ok(page.includes("profileConnectionsOpen"));
 assert.ok(page.includes("profileConnectionsTab"));
