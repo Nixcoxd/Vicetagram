@@ -9,6 +9,7 @@ const authServer = await readFile(new URL("../lib/supabase/server.js", import.me
 const authProxy = await readFile(new URL("../proxy.ts", import.meta.url), "utf8");
 const authCallback = await readFile(new URL("../app/auth/callback/route.js", import.meta.url), "utf8");
 const resetPage = await readFile(new URL("../app/reset-password/page.js", import.meta.url), "utf8");
+const globalCss = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 
 
 const loginBackground = await readFile(new URL("../public/login-bg.jpg", import.meta.url));
@@ -295,6 +296,8 @@ assert.ok(page.includes("!allowed.includes(normalizedMimeType)"), "La validació
 assert.ok(page.includes('"audio/webm;codecs=opus"'), "La grabación Opus debe mantenerse soportada.");
 assert.ok(page.includes("className=\"vt-dm-thread\""));
 assert.ok(page.includes("className=\"vt-dm-composer\""));
+assert.ok(globalCss.includes('.vt-dm-composer:has(button[title="Cancelar grabación"])'), "El compositor de voz debe adaptarse cuando se muestra cancelar.");
+assert.ok(globalCss.includes("grid-template-columns: 34px 34px 34px minmax(0, 1fr) auto !important;"), "El compositor debe caber en móviles compactos durante la grabación.");
 
 assert.ok(page.includes("profileConnectionsOpen"));
 assert.ok(page.includes("profileConnectionsTab"));
