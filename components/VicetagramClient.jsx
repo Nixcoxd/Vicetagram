@@ -5026,6 +5026,10 @@ export default function VicetagramClient() {
 
         {screen === "app" && notificationsOpen && (
           <div
+            className="vt-notifications-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Centro de notificaciones"
             style={{
               position: "absolute",
               inset: 0,
