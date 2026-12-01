@@ -821,3 +821,29 @@ button {
     padding: 9px 11px !important;
   }
 }
+
+
+/* Notifications — live activity center, optimized for touch */
+.vt-notifications-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; }
+.vt-notifications-heading > div:first-child { display:grid; gap:3px; min-width:0; }
+.vt-notifications-heading strong { font-size:15px; }
+.vt-notifications-heading span { color:var(--vt-muted,#a9a1b8); font-size:11px; }
+.vt-notification-filters { display:flex; gap:8px; padding:2px 0 5px; }
+.vt-notification-filters button { min-height:38px; padding:0 14px; border:1px solid var(--vt-border,rgba(220,170,255,.2)); border-radius:999px; background:transparent; color:inherit; font:600 12px var(--vt-font-body); cursor:pointer; touch-action:manipulation; }
+.vt-notification-filters button.is-active { border-color:#a855f7; background:rgba(168,85,247,.17); color:#e9d5ff; }
+.vt-notification-list { display:grid; gap:8px; }
+.vt-notification-item { transition:border-color .15s ease,background-color .15s ease; touch-action:manipulation; }
+.vt-notification-item-top { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; font-size:12px; }
+.vt-notification-item-top strong { min-width:0; line-height:1.4; }
+.vt-notification-item-top span { flex-shrink:0; font-size:10px; }
+.vt-notifications-empty { display:grid; justify-items:center; gap:7px; padding:34px 16px; border:1px dashed rgba(215,166,255,.2); border-radius:16px; color:inherit; text-align:center; }
+.vt-notifications-empty > span { color:#c084fc; font-size:32px; }
+.vt-notifications-empty strong { font-size:13px; }
+.vt-notifications-empty p { margin:0; color:#a9a1b8; font-size:12px; line-height:1.45; }
+@media (max-width:600px) {
+  .vt-notifications-heading strong { font-size:14px; }
+  .vt-notification-filters { position:sticky; top:0; z-index:2; padding:7px 0; background:var(--vt-surface,#100d1b); }
+  .vt-notification-filters button { flex:1; min-height:42px; }
+  .vt-notification-item { min-height:72px !important; padding:12px !important; }
+  .vt-notification-item-top { font-size:12px; }
+}
