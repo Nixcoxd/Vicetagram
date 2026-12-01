@@ -264,4 +264,15 @@ assert.ok(page.includes("myFollowingList.length"));
 assert.ok(page.includes("aria-pressed={profileGridTab === t.id}"));
 assert.ok(page.includes("handleSaveProfileChanges"));
 
+assert.ok(page.includes("handlePublishCapture"));
+assert.ok(page.includes("vt-create-upload"));
+assert.ok(page.includes("selectedFiles.map((file, index)"));
+assert.ok(page.includes("setSelectedFiles(next)"));
+assert.ok(page.includes("maxLength={2200}"));
+assert.ok(page.includes("caption.length}/2200"));
+assert.ok(page.includes('aria-label="Pie de foto"'));
+assert.ok(page.includes("Publicar Reel"));
+assert.ok(page.includes('"/rest/v1/post_media"'));
+assert.ok(page.includes('"/rest/v1/posts"'));
+
 console.log("OK: fondo, cinco estrellas con restricciones temporales, apelaciones, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
