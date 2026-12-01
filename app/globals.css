@@ -638,6 +638,18 @@ button {
 }
 .vt-story-rail::-webkit-scrollbar { display: none; }
 .vt-story-rail > button { scroll-snap-align: start; flex: 0 0 auto; }
+.vt-story-rail > button {
+  min-height: 44px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.vt-story-rail > button:focus-visible {
+  outline: 3px solid #f0abfc;
+  outline-offset: 3px;
+  border-radius: 14px;
+  position: relative;
+  z-index: 1;
+}
 .vt-feed-post {
   scroll-margin-top: 76px;
   transition: border-color .18s ease, box-shadow .18s ease;
