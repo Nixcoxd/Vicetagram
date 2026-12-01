@@ -602,3 +602,30 @@ img, video {
     overflow: hidden !important;
   }
 }
+
+/* Typography system — premium Vice City / gaming community */
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+:root {
+  --vt-font-body: 'Outfit', 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
+  --vt-font-display: 'Space Grotesk', 'Outfit', 'Avenir Next', sans-serif;
+}
+html, body, button, input, textarea, select {
+  font-family: var(--vt-font-body) !important;
+  letter-spacing: .005em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4,
+.vt-brand, [data-vt-display="true"] {
+  font-family: var(--vt-font-display) !important;
+  letter-spacing: -.035em;
+}
+button {
+  font-weight: 650;
+  letter-spacing: .01em;
+}
+@media (max-width: 600px) {
+  body { font-size: 15px; }
+  button, input, textarea, select { font-size: 16px; }
+}
