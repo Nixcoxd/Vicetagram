@@ -6455,17 +6455,23 @@ export default function VicetagramClient() {
                                   <>
                                     <button
                                       type="button"
+                                      className="vt-post-carousel-control"
                                       aria-label="Imagen anterior"
                                       onClick={(event) => { event.stopPropagation(); movePostCarousel(pid, -1, mediaItems.length); }}
                                       style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "32px", height: "32px", backgroundColor: "rgba(0,0,0,.55)", color: "#FFFFFF", cursor: "pointer" }}
                                     >‹</button>
                                     <button
                                       type="button"
+                                      className="vt-post-carousel-control"
                                       aria-label="Imagen siguiente"
                                       onClick={(event) => { event.stopPropagation(); movePostCarousel(pid, 1, mediaItems.length); }}
                                       style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "32px", height: "32px", backgroundColor: "rgba(0,0,0,.55)", color: "#FFFFFF", cursor: "pointer" }}
                                     >›</button>
-                                    <div style={{ position: "absolute", bottom: "10px", left: "50%", transform: "translateX(-50%)", padding: "3px 9px", borderRadius: "20px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", fontSize: "11px" }}>
+                                    <div
+                                      className="vt-post-carousel-indicator"
+                                      aria-live="polite"
+                                      aria-atomic="true"
+                                      style={{ position: "absolute", bottom: "10px", left: "50%", transform: "translateX(-50%)", padding: "3px 9px", borderRadius: "20px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", fontSize: "11px" }}>
                                       {mediaIndex + 1}/{mediaItems.length}
                                     </div>
                                   </>
