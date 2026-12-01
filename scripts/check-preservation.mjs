@@ -8,6 +8,7 @@ const authClient = await readFile(new URL("../lib/supabase/client.js", import.me
 const authServer = await readFile(new URL("../lib/supabase/server.js", import.meta.url), "utf8");
 const authProxy = await readFile(new URL("../proxy.ts", import.meta.url), "utf8");
 const authCallback = await readFile(new URL("../app/auth/callback/route.js", import.meta.url), "utf8");
+const resetPage = await readFile(new URL("../app/reset-password/page.js", import.meta.url), "utf8");
 
 
 const loginBackground = await readFile(new URL("../public/login-bg.jpg", import.meta.url));
@@ -133,6 +134,8 @@ assert.ok(authServer.includes("await cookies()"));
 assert.ok(authProxy.includes("export async function proxy"));
 assert.ok(authProxy.includes("supabase.auth.getClaims()"));
 assert.ok(authCallback.includes("exchangeCodeForSession"));
+assert.ok(resetPage.includes("auth.updateUser({ password })"));
+assert.ok(page.includes("/auth/callback?next=/reset-password"));
 assert.ok(page.includes("getSupabaseBrowserClient"));
 assert.ok(page.includes("auth.signInWithPassword"));
 assert.ok(page.includes("auth.signUp"));
