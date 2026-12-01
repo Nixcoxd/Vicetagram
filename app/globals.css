@@ -811,7 +811,7 @@ button {
   }
   .vt-dm-composer {
     display: grid !important;
-    grid-template-columns: 38px 38px minmax(0, 1fr) auto;
+    grid-template-columns: 44px 44px minmax(0, 1fr) auto;
     gap: 5px !important;
     align-items: center !important;
     padding: 10px 0 calc(8px + env(safe-area-inset-bottom, 0px));
@@ -824,9 +824,16 @@ button {
     box-sizing: border-box;
   }
   .vt-dm-composer button {
-    min-width: 38px;
-    min-height: 42px;
+    min-width: 44px;
+    min-height: 44px;
     touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .vt-dm-composer button:focus-visible {
+    outline: 2px solid #f0abfc;
+    outline-offset: 2px;
+    position: relative;
+    z-index: 1;
   }
   .vt-dm-composer button[type="submit"] {
     min-width: 58px;
