@@ -585,6 +585,7 @@ export default function VicetagramPage() {
   const [isBanned, setIsBanned] = useState(false);
   const [moderationRestrictedUntil, setModerationRestrictedUntil] = useState(null);
   const [moderationReason, setModerationReason] = useState("");
+  const [moderationAppealText, setModerationAppealText] = useState("");
   const isModerationRestricted = warningStars >= 3 && (!moderationRestrictedUntil || Date.parse(moderationRestrictedUntil) > Date.now());
   const [privateAccount, setPrivateAccount] = useState(false);
   const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
@@ -2631,6 +2632,30 @@ export default function VicetagramPage() {
     }
   }
 
+  async function submitModerationAppeal(e) {
+    e.preventDefault();
+    const message = moderationAppealText.trim();
+    if (message.length < 10 || message.length > 2000 || !activeHandle) return;
+    try {
+      const actions = await sbFetch(
+        "/rest/v1/moderation_actions?target_player=eq." + encodeURIComponent(activeHandle) + "&order=created_at.desc&limit=1&select=id"
+      );
+      const latestAction = Array.isArray(actions) ? actions[0] : null;
+      await sbFetch("/rest/v1/moderation_appeals", {
+        method: "POST",
+        body: JSON.stringify({
+          action_id: latestAction?.id || null,
+          player_id: activeHandle,
+          message,
+        }),
+      });
+      setModerationAppealText("");
+      setInfoMsg("Apelación enviada. El equipo administrador podrá revisar la sanción.");
+    } catch (error) {
+      setErrorMsg("No se pudo enviar la apelación: " + (error?.message || "inténtalo nuevamente") + ".");
+    }
+  }
+
   async function setStarsForHandle(targetHandle, newStarCount, restrictionHours = null, reason = "") {
     const clamped = Math.max(0, Math.min(5, newStarCount));
     const bannedFlag = false;
@@ -3922,7 +3947,7 @@ export default function VicetagramPage() {
               CUENTA SUSPENDIDA POR REVISIÓN ADMINISTRATIVA
             </div>
             <div style={{ display: "flex", justifyContent: "center" }}>
-              <GoldStarRow count={6} size={22} />
+              <GoldStarRow count={5} size={22} />
             </div>
             <p style={{ margin: 0, fontSize: "13px", color: theme.muted }}>
               El acceso a esta cuenta está suspendido por una decisión administrativa.
@@ -5623,6 +5648,11 @@ export default function VicetagramPage() {
                 {isModerationRestricted && <div><strong>Funciones limitadas:</strong> comentar, publicar y enviar mensajes. Puedes seguir viendo contenido y dando Me gusta.</div>}
                 {isModerationRestricted && moderationRestrictedUntil && <div><strong>Fin de la restricción:</strong> {new Date(moderationRestrictedUntil).toLocaleString()}</div>}
                 {moderationReason && <div><strong>Motivo:</strong> {moderationReason}</div>}
+                {isModerationRestricted && <form onSubmit={submitModerationAppeal} style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
+                  <label htmlFor="vicetagram-moderation-appeal" style={{ fontWeight: 700 }}>Apelar esta sanción</label>
+                  <textarea id="vicetagram-moderation-appeal" value={moderationAppealText} onChange={(e) => setModerationAppealText(e.target.value)} minLength={10} maxLength={2000} placeholder="Explica por qué consideras que la sanción debe revisarse (10 a 2000 caracteres)." style={{ minHeight: "88px", padding: "9px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#1C1C1E", color: "#FFFFFF", resize: "vertical" }} />
+                  <button type="submit" disabled={moderationAppealText.trim().length < 10} style={{ padding: "9px 12px", borderRadius: "8px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, cursor: "pointer" }}>Enviar apelación</button>
+                </form>}
                 <div><strong>Privacidad:</strong> {privateAccount ? "Privada" : "Pública"}</div>
                 <div><strong>Calidad multimedia:</strong> {mediaQuality}</div>
                 <div><strong>Idioma:</strong> {appLanguage}</div>
