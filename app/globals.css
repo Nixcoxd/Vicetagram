@@ -1263,3 +1263,18 @@ html, body {
   position: relative;
   z-index: 1;
 }
+
+/* Notification and profile-connection filters: accessible mobile controls. */
+.vt-notification-filters button,
+.vt-profile-connections-tabs button {
+  min-height: 44px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.vt-notification-filters button:focus-visible,
+.vt-profile-connections-tabs button:focus-visible {
+  outline: 2px solid #f0abfc;
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
