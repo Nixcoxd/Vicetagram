@@ -225,7 +225,7 @@ function AvatarImage({ src, label, size = 48, ring = false, greenRing = false })
   );
 }
 
-const STAR_LEVEL_COLORS = ["#FDE047", "#FBBF24", "#FB923C", "#F97316", "#EF4444", "#DC2626"];
+const STAR_LEVEL_COLORS = ["#FDE047", "#FBBF24", "#FB923C", "#F97316", "#EF4444"];
 
 function StarRatingIcon({ filled = false, size = 18, level = 1 }) {
   const color = STAR_LEVEL_COLORS[Math.max(0, Math.min(5, level - 1))];
@@ -257,19 +257,19 @@ function StarRatingIcon({ filled = false, size = 18, level = 1 }) {
 }
 
 function GoldStarRow({ count = 0, size = 16 }) {
-  const total = 6;
+  const total = 5;
   const active = Math.max(0, Math.min(total, Number(count) || 0));
   return (
     <div
       role="group"
-      aria-label={`Nivel de advertencia: ${active} de 6 estrellas`}
+      aria-label={`Nivel de advertencia: ${active} de 5 estrellas`}
       style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}
     >
       {Array.from({ length: total }).map((_, idx) => {
         const level = idx + 1;
         const filled = level <= active;
-        const description = level === 6
-          ? "La sexta estrella alcanza el umbral de bloqueo de la cuenta"
+        const description = level === 5
+          ? "La quinta estrella activa la restricción máxima de funciones"
           : `Estrella de advertencia nivel ${level}`;
         return (
           <span
@@ -583,6 +583,9 @@ export default function VicetagramPage() {
 
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
+  const [moderationRestrictedUntil, setModerationRestrictedUntil] = useState(null);
+  const [moderationReason, setModerationReason] = useState("");
+  const isModerationRestricted = warningStars >= 3 && (!moderationRestrictedUntil || Date.parse(moderationRestrictedUntil) > Date.now());
   const [privateAccount, setPrivateAccount] = useState(false);
   const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
 
@@ -1353,7 +1356,7 @@ export default function VicetagramPage() {
     let remoteProfilesLoaded = false;
 
     try {
-      const rows = await sbFetch("/rest/v1/profiles?select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role");
+      const rows = await sbFetch("/rest/v1/profiles?select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role,moderation_restricted_until,moderation_reason");
       if (Array.isArray(rows)) {
         remoteProfiles = rows;
         remoteProfilesLoaded = true;
@@ -1378,6 +1381,8 @@ export default function VicetagramPage() {
           music_track: p.music_track ?? prev.music_track ?? "",
           avatar_url: p.avatar_url ?? prev.avatar_url ?? "",
           is_private: Boolean(p.is_private ?? prev.is_private ?? false),
+          moderation_restricted_until: p.moderation_restricted_until ?? prev.moderation_restricted_until ?? null,
+          moderation_reason: p.moderation_reason ?? prev.moderation_reason ?? "",
         });
       }
     });
@@ -1445,7 +1450,7 @@ export default function VicetagramPage() {
     const cached = localMap[handle] || {};
 
     let stars = cached.warning_stars ?? 0;
-    let banned = cached.is_banned ?? stars >= 6;
+    let banned = Boolean(cached.is_banned);
     let nextDisplay = cached.display_name || userObj.display_name || handle;
     let nextBio = cached.bio ?? "";
     let nextNote = cached.note_bubble ?? "";
@@ -1456,12 +1461,12 @@ export default function VicetagramPage() {
 
     try {
       const rows = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role,moderation_restricted_until,moderation_reason`
       );
       if (Array.isArray(rows) && rows.length > 0) {
         const prof = rows[0];
         stars = Number(prof.warning_stars ?? stars);
-        banned = Boolean(prof.is_banned) || stars >= 6;
+        banned = Boolean(prof.is_banned);
         nextDisplay = prof.display_name || nextDisplay;
         nextBio = prof.bio ?? nextBio;
         nextNote = prof.note_bubble ?? nextNote;
@@ -1474,8 +1479,10 @@ export default function VicetagramPage() {
 
     nextAvatar = await signStorageReference(nextAvatar);
 
-    setWarningStars(stars);
+    setWarningStars(Math.min(5, Math.max(0, stars)));
     setIsBanned(banned);
+    setModerationRestrictedUntil(prof?.moderation_restricted_until || cached.moderation_restricted_until || null);
+    setModerationReason(prof?.moderation_reason || cached.moderation_reason || "");
     setDisplayName(nextDisplay);
     setBioText(nextBio);
     setNoteBubble(nextNote);
@@ -2010,6 +2017,7 @@ export default function VicetagramPage() {
   async function handlePublishStory(e) {
     e.preventDefault();
     if (isBanned) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida: no puedes publicar contenido hasta que termine la sanción."); return; }
     setErrorMsg("");
 
     if (!storyTextDraft.trim() && !storyImageFile) {
@@ -2247,6 +2255,7 @@ export default function VicetagramPage() {
     const cleanTarget = (targetHandle || "").trim();
     const cleanText = (text || "").trim();
     if (!cleanTarget || !cleanText) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida para enviar mensajes."); return; }
 
     setSendingMsg(true);
     try {
@@ -2281,6 +2290,7 @@ export default function VicetagramPage() {
 
   async function sendChatMediaFile(file, mediaType, durationSeconds = null) {
     if (!file || !activeHandle || !activeChatHandle || chatMediaBusy) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida para enviar archivos por mensaje."); return; }
     const allowed = mediaType === "image"
       ? ["image/jpeg", "image/png", "image/webp"]
       : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
@@ -2617,19 +2627,21 @@ export default function VicetagramPage() {
     }
   }
 
-  async function setStarsForHandle(targetHandle, newStarCount) {
-    const clamped = Math.max(0, Math.min(6, newStarCount));
-    const bannedFlag = clamped >= 6;
+  async function setStarsForHandle(targetHandle, newStarCount, restrictionHours = null, reason = "") {
+    const clamped = Math.max(0, Math.min(5, newStarCount));
+    const bannedFlag = false;
 
     try {
-      await sbFetch("/rest/v1/rpc/admin_set_profile_moderation", {
+      const moderationRows = await sbFetch("/rest/v1/rpc/admin_set_profile_moderation_v2", {
         method: "POST",
         body: JSON.stringify({
           p_target_player_id: targetHandle,
           p_warning_stars: clamped,
-          p_is_banned: bannedFlag,
+          p_restriction_hours: restrictionHours,
+          p_reason: reason || null,
         }),
       });
+      var moderationResult = Array.isArray(moderationRows) ? moderationRows[0] : moderationRows;
     } catch (error) {
       setErrorMsg("No se pudo cambiar la moderación: " + (error?.message || "se requieren permisos de propietario") + ".");
       return { clamped, bannedFlag, updated: false };
@@ -2637,29 +2649,30 @@ export default function VicetagramPage() {
 
     mergeProfileCache(targetHandle, {
       warning_stars: clamped,
-      is_banned: bannedFlag,
+      is_banned: false,
+      moderation_restricted_until: moderationResult?.moderation_restricted_until || null,
+      moderation_reason: moderationResult?.moderation_reason || "",
     });
 
     if (targetHandle === activeHandle) {
       setWarningStars(clamped);
-      setIsBanned(bannedFlag);
-      if (bannedFlag) {
-        setErrorMsg("6 estrellas alcanzadas: cuenta baneada.");
-        setScreen("banned");
-      }
+      setIsBanned(false);
+      setModerationRestrictedUntil(moderationResult?.moderation_restricted_until || null);
+      setModerationReason(moderationResult?.moderation_reason || "");
+      setInfoMsg(clamped >= 3 ? `Cuenta restringida hasta ${new Date(moderationResult?.moderation_restricted_until).toLocaleString()}.` : "Restricción retirada. La cuenta vuelve a tener todas sus funciones.");
     }
 
     setDirectoryProfiles((prev) =>
       prev.map((p) =>
         p.player_id === targetHandle
-          ? { ...p, warning_stars: clamped, is_banned: bannedFlag }
+          ? { ...p, warning_stars: clamped, is_banned: false, moderation_restricted_until: moderationResult?.moderation_restricted_until || null, moderation_reason: moderationResult?.moderation_reason || "" }
           : p
       )
     );
 
     if (inspectedUser?.player_id === targetHandle) {
       setInspectedUser((prev) =>
-        prev ? { ...prev, warning_stars: clamped, is_banned: bannedFlag } : prev
+        prev ? { ...prev, warning_stars: clamped, is_banned: false, moderation_restricted_until: moderationResult?.moderation_restricted_until || null, moderation_reason: moderationResult?.moderation_reason || "" } : prev
       );
     }
 
@@ -2689,11 +2702,22 @@ export default function VicetagramPage() {
     } else if (cmd === "/estrella") {
       const delta = arg1 === "-1" ? -1 : 1;
       const { clamped } = await setStarsForHandle(activeHandle, warningStars + delta);
-      logReply = `Estrellas de @${activeHandle}: ${clamped}/5 (6 ★ = baneo).`;
+      logReply = `Estrellas de @${activeHandle}: ${clamped}/5. ${clamped >= 3 ? "Restricción activa." : "Sin restricción."}`;
+    } else if (cmd === "/restringir") {
+      const target = parts[1] || activeHandle;
+      const requestedStars = Number(parts[2]);
+      const hours = Number(parts[3]);
+      const reason = parts.slice(4).join(" ") || "Incumplimiento de las normas de la comunidad";
+      if (!Number.isInteger(requestedStars) || requestedStars < 3 || requestedStars > 5 || !Number.isInteger(hours) || hours < 1 || hours > 720) {
+        logReply = "Uso: /restringir usuario estrellas(3-5) horas(1-720) motivo";
+      } else {
+        const result = await setStarsForHandle(target, requestedStars, hours, reason);
+        logReply = result.updated ? `@${target}: ${requestedStars} estrellas. Restricción por ${hours} horas. La cuenta permanece activa.` : "No se pudo aplicar la restricción.";
+      }
     } else if (cmd === "/ban") {
       const target = arg1 || activeHandle;
-      await setStarsForHandle(target, 6);
-      logReply = `Usuario @${target} baneado (6 estrellas).`;
+      await setStarsForHandle(target, 5, 168, "Sanción máxima aplicada por administración");
+      logReply = `@${target} recibió 5 estrellas y una restricción de 7 días. Su cuenta sigue activa.`;
     } else if (cmd === "/unban") {
       const target = arg1 || activeHandle;
       await setStarsForHandle(target, 0);
@@ -3035,6 +3059,7 @@ export default function VicetagramPage() {
   async function handlePublishCapture(e) {
     e.preventDefault();
     if (isBanned) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida: no puedes subir publicaciones ni reels."); return; }
     setErrorMsg("");
     setInfoMsg("");
 
@@ -3171,7 +3196,7 @@ export default function VicetagramPage() {
 
   async function handleSendChatMessage(e) {
     e.preventDefault();
-    if (isBanned || sendingMsg || !activeChatHandle || !chatInput.trim()) return;
+    if (isBanned || isModerationRestricted || sendingMsg || !activeChatHandle || !chatInput.trim()) { if (isModerationRestricted) setErrorMsg("Tu cuenta está temporalmente restringida para enviar mensajes."); return; }
     const text = chatInput.trim();
     setChatInput("");
     setErrorMsg("");
@@ -3299,6 +3324,7 @@ export default function VicetagramPage() {
   }
 
   async function addCommentToPost(pid, text, postAuthor = "") {
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida para comentar."); return; }
     if (!text.trim()) return;
     const cleanComment = text.trim();
     const commentObj = { id: Date.now(), author: activeHandle, text: cleanComment };
@@ -5377,7 +5403,7 @@ export default function VicetagramPage() {
                   <strong>Cuenta de Meta · @{activeHandle}</strong>
                   <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Correo: {currentUser?.email || email || "Registrado"}</span>
                   <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Tipo de perfil: {accountType}</span>
-                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Estrellas de advertencia: {warningStars}/6 (6 ★ = baneo)</span>
+                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Estrellas de advertencia: {warningStars}/5</span>
                 </div>
                 <button
                   type="button"
@@ -5409,7 +5435,7 @@ export default function VicetagramPage() {
                   <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Historias / Recuerdos</div>
                 </div>
                 <div style={{ padding: "14px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626" }}>
-                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{warningStars}/6</div>
+                  <div style={{ fontSize: "18px", fontWeight: 900 }}>{warningStars}/5</div>
                   <div style={{ fontSize: "11px", color: "#A1A1AA" }}>Estrellas</div>
                 </div>
               </div>
@@ -5564,7 +5590,7 @@ export default function VicetagramPage() {
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: "#1C1C1E" }}>
                   <div>
-                    <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/6)</div>
+                    <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/5)</div>
                     <GoldStarRow count={warningStars} size={15} />
                   </div>
                   <div style={{ display: "flex", gap: "6px" }}>
@@ -7829,7 +7855,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="⌘"
                         title="Consola de Comandos y Moderación"
-                        valueText={`${warningStars}/6 ★`}
+                        valueText={`${warningStars}/5 ★`}
                         onClick={() => setActiveSubModal("commands_console")}
                       />
                     )}
