@@ -8,6 +8,7 @@ const authClient = await readFile(new URL("../lib/supabase/client.js", import.me
 const authServer = await readFile(new URL("../lib/supabase/server.js", import.meta.url), "utf8");
 const authProxy = await readFile(new URL("../proxy.ts", import.meta.url), "utf8");
 const authCallback = await readFile(new URL("../app/auth/callback/route.js", import.meta.url), "utf8");
+const loginPage = await readFile(new URL("../app/login/page.js", import.meta.url), "utf8");
 const resetPage = await readFile(new URL("../app/reset-password/page.js", import.meta.url), "utf8");
 const globalCss = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 
@@ -383,3 +384,8 @@ assert.ok(globalCss.includes(".vt-profile-connection-row:focus-visible"), "Las f
 assert.ok(authCallback.includes("!requestedNext.startsWith(\"//\")"), "El callback de Auth debe rechazar destinos relativos que intenten iniciar una redirección externa.");
 assert.ok(authCallback.includes("!requestedNext.includes(\"\\\\\")"), "El callback de Auth debe rechazar separadores invertidos que puedan evadir la validación de URL.");
 assert.ok(authCallback.includes("candidate.origin === url.origin"), "El callback de Auth debe verificar el origen final antes de redirigir.");
+
+assert.ok(loginPage.includes("function getSafeNextPath(value, origin)"), "El inicio de sesión debe validar el destino de retorno antes de navegar.");
+assert.ok(loginPage.includes("destination.origin !== origin"), "El inicio de sesión debe impedir redirecciones a otros orígenes.");
+assert.ok(loginPage.includes("value.includes(\"\\\\\\\\\")"), "El inicio de sesión debe rechazar separadores invertidos en el destino de retorno.");
+assert.ok(loginPage.includes("router.replace(getSafeNextPath(next, window.location.origin))"), "El inicio de sesión debe usar la validación de destino segura.");
