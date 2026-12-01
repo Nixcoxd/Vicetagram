@@ -1451,6 +1451,8 @@ export default function VicetagramPage() {
 
     let stars = cached.warning_stars ?? 0;
     let banned = Boolean(cached.is_banned);
+    let nextRestrictionUntil = cached.moderation_restricted_until || null;
+    let nextModerationReason = cached.moderation_reason || "";
     let nextDisplay = cached.display_name || userObj.display_name || handle;
     let nextBio = cached.bio ?? "";
     let nextNote = cached.note_bubble ?? "";
@@ -1467,6 +1469,8 @@ export default function VicetagramPage() {
         const prof = rows[0];
         stars = Number(prof.warning_stars ?? stars);
         banned = Boolean(prof.is_banned);
+        nextRestrictionUntil = prof.moderation_restricted_until || null;
+        nextModerationReason = prof.moderation_reason || "";
         nextDisplay = prof.display_name || nextDisplay;
         nextBio = prof.bio ?? nextBio;
         nextNote = prof.note_bubble ?? nextNote;
@@ -1481,8 +1485,8 @@ export default function VicetagramPage() {
 
     setWarningStars(Math.min(5, Math.max(0, stars)));
     setIsBanned(banned);
-    setModerationRestrictedUntil(prof?.moderation_restricted_until || cached.moderation_restricted_until || null);
-    setModerationReason(prof?.moderation_reason || cached.moderation_reason || "");
+    setModerationRestrictedUntil(nextRestrictionUntil);
+    setModerationReason(nextModerationReason);
     setDisplayName(nextDisplay);
     setBioText(nextBio);
     setNoteBubble(nextNote);
@@ -2694,7 +2698,7 @@ export default function VicetagramPage() {
 
     if (cmd === "/ayuda") {
       logReply =
-        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /ver [usuario] | /privacidad privada|publica | /nota [texto] | /bio [texto] | /ia on|off | /tema oscuro|claro | /dm [usuario] [msg] | /llamada [usuario] | /video [usuario] | /limpiar";
+        "Comandos: /estrella +1 | /estrella -1 | /restringir usuario estrellas(3-5) horas motivo | /ban usuario | /unban usuario | /agregar usuario | /ver usuario | /privacidad privada|publica | /nota texto | /bio texto | /ia on|off | /dm usuario msg | /llamada usuario | /video usuario | /limpiar";
     } else if (cmd === "/privacidad") {
       const makePrivate = arg1.toLowerCase() === "privada";
       await handleTogglePrivacy(makePrivate);
@@ -2721,7 +2725,7 @@ export default function VicetagramPage() {
     } else if (cmd === "/unban") {
       const target = arg1 || activeHandle;
       await setStarsForHandle(target, 0);
-      logReply = `Usuario @${target} desbaneado (0 estrellas).`;
+      logReply = `Restricción retirada a @${target}. La cuenta sigue activa.`;
     } else if (cmd === "/agregar") {
       if (arg1) {
         await handleFollowOrAddUser(arg1);
