@@ -301,6 +301,9 @@ assert.ok(globalCss.includes("grid-template-columns: 34px 34px 34px minmax(0, 1f
 assert.ok(page.includes('className="vt-story-rail"'));
 assert.ok(globalCss.includes("scroll-snap-type: x proximity;"), "La fila de historias debe conservar el desplazamiento horizontal con ajuste suave.");
 assert.ok(globalCss.includes(".vt-story-rail::-webkit-scrollbar { display: none; }"), "La fila de historias debe ocultar la barra sin eliminar el desplazamiento táctil.");
+assert.ok(page.includes('className="vt-reel-open"'));
+assert.ok(globalCss.includes(".vt-reel-open {\n  min-width: 44px;\n  min-height: 44px;"), "Los controles para abrir Reels deben tener un área táctil accesible.");
+assert.ok(globalCss.includes(".vt-reel-open:focus-visible"), "Los controles de Reels deben mostrar foco visible al navegar con teclado.");
 
 assert.ok(page.includes("profileConnectionsOpen"));
 assert.ok(page.includes("profileConnectionsTab"));
