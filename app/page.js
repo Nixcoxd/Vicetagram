@@ -649,17 +649,6 @@ export default function VicetagramPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
 
-  useEffect(() => {
-    if (!activeHandle) return;
-    const savedSettings = readLocalJson("vicetagram_settings_" + activeHandle, null);
-    if (!savedSettings || typeof savedSettings !== "object") return;
-    if (typeof savedSettings.darkMode === "boolean") setDarkMode(savedSettings.darkMode);
-    if (typeof savedSettings.appLanguage === "string") setAppLanguage(savedSettings.appLanguage);
-    if (typeof savedSettings.mediaQuality === "string") setMediaQuality(savedSettings.mediaQuality);
-    if (typeof savedSettings.limitInteractions === "boolean") setLimitInteractions(savedSettings.limitInteractions);
-    if (typeof savedSettings.hiddenWords === "string") setHiddenWords(savedSettings.hiddenWords);
-  }, [activeHandle]);
-
   const theme = darkMode
     ? {
         bgOuter: "#000000",
@@ -692,6 +681,17 @@ export default function VicetagramPage() {
 
   const activeHandle = currentUser?.player_id || playerId || "NixcoxD";
   const activeDisplayName = displayName || activeHandle;
+
+  useEffect(() => {
+    if (!activeHandle) return;
+    const savedSettings = readLocalJson("vicetagram_settings_" + activeHandle, null);
+    if (!savedSettings || typeof savedSettings !== "object") return;
+    if (typeof savedSettings.darkMode === "boolean") setDarkMode(savedSettings.darkMode);
+    if (typeof savedSettings.appLanguage === "string") setAppLanguage(savedSettings.appLanguage);
+    if (typeof savedSettings.mediaQuality === "string") setMediaQuality(savedSettings.mediaQuality);
+    if (typeof savedSettings.limitInteractions === "boolean") setLimitInteractions(savedSettings.limitInteractions);
+    if (typeof savedSettings.hiddenWords === "string") setHiddenWords(savedSettings.hiddenWords);
+  }, [activeHandle]);
 
   function unlockAudioContext() {
     if (typeof window === "undefined") return null;
