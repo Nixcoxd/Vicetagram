@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
-const page = await readFile(new URL("../app/page.js", import.meta.url), "utf8");
+const page = await readFile(new URL("../components/VicetagramClient.jsx", import.meta.url), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const authClient = await readFile(new URL("../lib/supabase/client.js", import.meta.url), "utf8");
 const authServer = await readFile(new URL("../lib/supabase/server.js", import.meta.url), "utf8");
