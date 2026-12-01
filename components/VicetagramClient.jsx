@@ -2294,6 +2294,7 @@ export default function VicetagramPage() {
 
   return (
     <main
+      className="vt-shell"
       style={{
         minHeight: "100vh",
         backgroundColor: theme.bgOuter,
@@ -2304,7 +2305,51 @@ export default function VicetagramPage() {
         padding: "14px 8px",
       }}
     >
+      <style>{`
+        .vt-shell {
+          min-height: 100svh !important;
+          padding: 0 !important;
+          align-items: stretch;
+          overscroll-behavior-y: contain;
+        }
+        .vt-device {
+          width: min(100%, 520px) !important;
+          max-width: 520px !important;
+          min-height: 100svh !important;
+          border-radius: 0 !important;
+          border-left: 0 !important;
+          border-right: 0 !important;
+          padding-bottom: env(safe-area-inset-bottom);
+        }
+        .vt-device button, .vt-device a {
+          -webkit-tap-highlight-color: transparent;
+          touch-action: manipulation;
+        }
+        .vt-device nav[aria-label="Navegación principal"] {
+          min-height: 56px;
+          padding-bottom: env(safe-area-inset-bottom);
+        }
+        @media (min-width: 700px) {
+          .vt-shell {
+            min-height: 100svh !important;
+            padding: 24px 16px !important;
+            align-items: flex-start;
+          }
+          .vt-device {
+            min-height: calc(100svh - 48px) !important;
+            border-radius: 28px !important;
+            border: 1px solid rgba(255,255,255,.12) !important;
+            box-shadow: 0 24px 80px rgba(0,0,0,.38);
+          }
+        }
+        @media (max-width: 360px) {
+          .vt-device nav[aria-label="Navegación principal"] {
+            height: 50px;
+          }
+        }
+      `}</style>
       <div
+        className="vt-device"
         style={{
           width: "100%",
           maxWidth: "430px",
