@@ -847,3 +847,36 @@ button {
   .vt-notification-item { min-height:72px !important; padding:12px !important; }
   .vt-notification-item-top { font-size:12px; }
 }
+
+
+/* Profile — connections, editor and media grid */
+.vt-profile-stats { flex:1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; text-align:center; }
+.vt-profile-stat { display:grid; align-content:center; justify-items:center; gap:3px; min-width:0; min-height:52px; padding:5px 2px; border:0; border-radius:10px; background:transparent; color:inherit; font:inherit; cursor:pointer; touch-action:manipulation; }
+.vt-profile-stat strong { font-size:15px; line-height:1.2; font-weight:800; }
+.vt-profile-stat span { font-size:11px; }
+.vt-profile-stat:focus-visible,.vt-profile-grid-tab:focus-visible { outline:2px solid #a855f7; outline-offset:2px; }
+.vt-profile-edit-heading { display:grid; gap:3px; }
+.vt-profile-edit-heading strong { font-size:14px; }
+.vt-profile-edit-heading span { color:var(--vt-muted,#a8a8a8); font-size:11px; }
+.vt-profile-connections-backdrop { position:absolute; inset:0; z-index:46; display:flex; align-items:flex-end; justify-content:center; padding:12px; background:rgba(0,0,0,.62); }
+.vt-profile-connections { display:grid; grid-template-rows:auto auto minmax(0,1fr); gap:10px; width:100%; max-height:min(76%,620px); padding:14px; border:1px solid var(--vt-border,#333); border-radius:20px 20px 14px 14px; background:var(--vt-surface,#111); color:inherit; overflow:hidden; }
+.vt-profile-connections-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:15px; }
+.vt-profile-connections-heading button { width:40px; height:40px; border:0; border-radius:10px; background:transparent; color:inherit; font-size:18px; cursor:pointer; }
+.vt-profile-connections-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.vt-profile-connections-tabs button { min-height:42px; border:1px solid var(--vt-border,#333); border-radius:12px; background:transparent; color:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+.vt-profile-connections-tabs button.is-active { border-color:#a855f7; background:rgba(168,85,247,.16); color:#e9d5ff; }
+.vt-profile-connections-list { display:grid; align-content:start; gap:5px; overflow:auto; overscroll-behavior:contain; }
+.vt-profile-connection-row { display:flex; align-items:center; gap:11px; width:100%; min-height:60px; padding:7px; border:0; border-radius:12px; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+.vt-profile-connection-row:hover { background:rgba(160,120,190,.1); }
+.vt-profile-connection-row > span:nth-child(2) { display:grid; gap:3px; flex:1; min-width:0; }
+.vt-profile-connection-row strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+.vt-profile-connection-row small { color:var(--vt-muted,#a8a8a8); font-size:11px; }
+.vt-profile-connections-empty { padding:20px 10px; color:var(--vt-muted,#a8a8a8); text-align:center; font-size:12px; }
+@media (max-width:600px) {
+  .vt-profile-stat { min-height:56px; }
+  .vt-profile-stat strong { font-size:16px; }
+  .vt-profile-stat span { font-size:10px; }
+  .vt-profile-connections-backdrop { padding:0; }
+  .vt-profile-connections { max-height:82%; padding:14px 12px calc(14px + env(safe-area-inset-bottom)); border-radius:20px 20px 0 0; }
+  .vt-profile-connection-row { min-height:64px; }
+}
