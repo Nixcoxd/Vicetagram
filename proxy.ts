@@ -32,8 +32,11 @@ export async function proxy(request: NextRequest) {
     pathname === "/login" ||
     pathname.startsWith("/auth/callback") ||
     pathname.startsWith("/reset-password");
+  // API handlers must return their own JSON status codes (401/403), not a
+  // browser-oriented redirect to the login page. Each API route enforces auth.
+  const isApiRoute = pathname.startsWith("/api/");
 
-  if ((error || !user) && !isAuthRoute) {
+  if ((error || !user) && !isAuthRoute && !isApiRoute) {
     const destination = request.nextUrl.clone();
     destination.pathname = "/login";
     destination.searchParams.set("next", pathname);
