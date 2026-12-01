@@ -304,6 +304,11 @@ assert.ok(globalCss.includes(".vt-story-rail::-webkit-scrollbar { display: none;
 assert.ok(page.includes('className="vt-reel-open"'));
 assert.ok(globalCss.includes(".vt-reel-open {\n  min-width: 44px;\n  min-height: 44px;"), "Los controles para abrir Reels deben tener un área táctil accesible.");
 assert.ok(globalCss.includes(".vt-reel-open:focus-visible"), "Los controles de Reels deben mostrar foco visible al navegar con teclado.");
+assert.ok(page.includes('className="vt-notification-filters"'), "El centro de notificaciones debe conservar sus filtros.");
+assert.ok(page.includes('aria-pressed={notificationFilter === "all"}'), "El filtro Todas debe exponer su estado accesible.");
+assert.ok(page.includes('aria-pressed={notificationFilter === "unread"}'), "El filtro No leídas debe exponer su estado accesible.");
+assert.ok(globalCss.includes(".vt-notification-item:focus-visible"), "Las notificaciones deben tener foco visible por teclado.");
+assert.ok(globalCss.includes("min-height: 80px !important;"), "Las notificaciones deben conservar un área cómoda para tocar en móvil.");
 
 assert.ok(page.includes("profileConnectionsOpen"));
 assert.ok(page.includes("profileConnectionsTab"));
