@@ -1,0 +1,33 @@
+name: Vicetagram CI
+
+on:
+  push:
+    branches:
+      - feature/vicetagram-2.0-phased-upgrade
+      - main
+      - feature/vicetagram-redesign-dec2026
+  pull_request:
+    branches:
+      - repair/vicetagram-production-auth
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Preservation checks and Next.js build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify protected assets and critical behavior
+        run: npm run test:preservation
+      - name: Build Next.js application
+        run: npm run build

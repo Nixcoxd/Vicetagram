@@ -4,6 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
+function getSafeNextPath(value, origin) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes(String.fromCharCode(92))) {
+    return "/";
+  }
+  try {
+    const destination = new URL(value, origin);
+    if (destination.origin !== origin) return "/";
+    return destination.pathname + destination.search + destination.hash;
+  } catch {
+    return "/";
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState("login");
@@ -40,7 +53,7 @@ export default function LoginPage() {
         });
         if (authError) throw authError;
         const next = new URLSearchParams(window.location.search).get("next");
-        router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+        router.replace(getSafeNextPath(next, window.location.origin));
         router.refresh();
       } else {
         const cleanHandle = playerId.trim();
@@ -79,7 +92,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 20, background: "linear-gradient(145deg,#09090b,#3b0764 55%,#831843)", color: "#fff", fontFamily: "system-ui,sans-serif" }}>
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 20, background: "linear-gradient(145deg,rgba(9,9,11,.82),rgba(59,7,100,.72) 55%,rgba(131,24,67,.68)), url(\"/login-bg.jpg\") center / cover fixed", color: "#fff", fontFamily: "system-ui,sans-serif" }}>
       <section style={{ width: "100%", maxWidth: 420, padding: 28, borderRadius: 22, background: "rgba(12,12,14,.88)", border: "1px solid rgba(255,255,255,.16)", boxShadow: "0 24px 80px rgba(0,0,0,.4)" }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
           <div style={{ fontFamily: "Georgia,serif", fontStyle: "italic", fontWeight: 800, fontSize: 34 }}>Vicetagram</div>

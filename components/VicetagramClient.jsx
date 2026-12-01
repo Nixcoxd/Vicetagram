@@ -1,20 +1,31 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { supabase } from "../lib/supabase";
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "../lib/supabase/client";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/^[\'"]|[\'"]$/g, "");
+const SUPABASE_ANON_KEY = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim().replace(/^[\'"]|[\'"]$/g, "");
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const LOGIN_BG_SRC = "/login-bg.jpg";
 
 async function sbFetch(path, options = {}) {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL o una clave pública de Supabase en Vercel.");
+  }
   const url = `${SUPABASE_URL}${path}`;
-  const { data: { session } } = await supabase.auth.getSession();
-  const accessToken = session?.access_token || SUPABASE_PUBLISHABLE_KEY;
+  // Usa el JWT de la sesión iniciada para las consultas PostgREST.
+  // En SSR/no autenticado se mantiene la clave pública como identidad anónima.
+  let accessToken = "";
+  if (typeof window !== "undefined") {
+    try {
+      accessToken = window.sessionStorage.getItem("vicetagram_access_token") || "";
+    } catch {}
+  }
   const headers = {
-    apikey: SUPABASE_PUBLISHABLE_KEY,
-    Authorization: `Bearer ${accessToken}`,
+    // La publishable key va en apikey; Authorization debe llevar solo un JWT de usuario.
+    apikey: SUPABASE_ANON_KEY,
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...(options.isUpload ? {} : { "Content-Type": "application/json" }),
     ...(options.headers || {}),
   };
@@ -215,28 +226,82 @@ function AvatarImage({ src, label, size = 48, ring = false, greenRing = false })
   );
 }
 
-function StarRatingIcon({ filled = false, size = 18 }) {
+const STAR_LEVEL_COLORS = ["#FDE047", "#FBBF24", "#FB923C", "#F97316", "#EF4444"];
+
+function StarRatingIcon({ filled = false, size = 18, level = 1 }) {
+  const color = STAR_LEVEL_COLORS[Math.max(0, Math.min(5, level - 1))];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      style={{
+        display: "block",
+        overflow: "visible",
+        filter: filled ? `drop-shadow(0 0 4px ${color}66)` : "none",
+        transition: "filter 180ms ease, transform 180ms ease",
+      }}
+    >
       <polygon
         points="12,2.4 14.9,8.4 21.5,9.3 16.7,14 17.9,20.6 12,17.4 6.1,20.6 7.3,14 2.5,9.3 9.1,8.4"
-        fill={filled ? "#F59E0B" : "#FFFFFF"}
-        stroke="#111827"
-        strokeWidth="2.1"
+        fill={filled ? color : "#27272A"}
+        stroke={filled ? color : "#71717A"}
+        strokeWidth={filled ? "1.5" : "1.35"}
         strokeLinejoin="round"
       />
+      {filled && (
+        <circle cx="12" cy="11.5" r="1.15" fill="#FFFFFF" opacity="0.72" />
+      )}
     </svg>
   );
 }
 
-function GoldStarRow({ count = 0, max = 5, size = 16 }) {
-  const total = Math.max(1, max);
+function CreatorBadge({ compact = false }) {
+  return (
+    <span role="img" aria-label="Creador Fundador de Vicetagram" title="Creador Fundador de Vicetagram"
+      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: compact ? "3px" : "5px",
+        padding: compact ? "2px 5px" : "4px 8px", borderRadius: "999px",
+        border: "1px solid rgba(250, 204, 21, 0.7)",
+        background: "linear-gradient(135deg, rgba(120, 53, 15, 0.48), rgba(88, 28, 135, 0.42))",
+        color: "#FDE68A", boxShadow: "0 0 12px rgba(250, 204, 21, 0.16)",
+        fontSize: compact ? "10px" : "11px", fontWeight: 800, lineHeight: 1.2, whiteSpace: "nowrap", verticalAlign: "middle" }}>
+      <svg width={compact ? "13" : "15"} height={compact ? "13" : "15"} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M3 8l4.5 4L12 4l4.5 8L21 8l-2 11H5L3 8Z" fill="#FACC15" stroke="#FDE68A" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M6 21h12" stroke="#FDE68A" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+      {!compact && <span>Creador Fundador</span>}
+    </span>
+  );
+}
+
+function GoldStarRow({ count = 0, size = 16 }) {
+  const total = 5;
   const active = Math.max(0, Math.min(total, Number(count) || 0));
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: "2px" }}>
-      {Array.from({ length: total }).map((_, idx) => (
-        <StarRatingIcon key={idx} filled={idx < active} size={size} />
-      ))}
+    <div
+      role="group"
+      aria-label={`Nivel de advertencia: ${active} de 5 estrellas`}
+      style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}
+    >
+      {Array.from({ length: total }).map((_, idx) => {
+        const level = idx + 1;
+        const filled = level <= active;
+        const description = level === 5
+          ? "La quinta estrella activa la restricción máxima de funciones"
+          : `Estrella de advertencia nivel ${level}`;
+        return (
+          <span
+            key={level}
+            role="img"
+            title={`${description} · ${filled ? "Activa" : "Inactiva"}`}
+            aria-label={`${description} · ${filled ? "Activa" : "Inactiva"}`}
+            style={{ display: "inline-flex", alignItems: "center" }}
+          >
+            <StarRatingIcon filled={filled} size={size} level={level} />
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -245,6 +310,10 @@ function VicetagramWordmark({ dark = true }) {
   return (
     <span
       style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "9px",
         fontFamily: "'Georgia', 'Times New Roman', serif",
         fontStyle: "italic",
         fontWeight: 700,
@@ -255,7 +324,15 @@ function VicetagramWordmark({ dark = true }) {
         userSelect: "none",
       }}
     >
-      Vicetagram
+      <img
+        src="/vicetagram-logo.webp"
+        alt=""
+        aria-hidden="true"
+        width="38"
+        height="38"
+        style={{ width: "38px", height: "38px", objectFit: "cover", borderRadius: "11px", flexShrink: 0 }}
+      />
+      <span>Vicetagram</span>
     </span>
   );
 }
@@ -282,6 +359,12 @@ function PillNavIcon({ kind, active = false, badge = 0, avatarSrc = "", avatarLa
           <path d="M5 9.5V20h5v-6h4v6h5V9.5" />
         </svg>
       )}
+      {kind === "create" && (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <path d="M12 8v8M8 12h8" />
+        </svg>
+      )}
       {kind === "reels" && (
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="5" />
@@ -298,6 +381,12 @@ function PillNavIcon({ kind, active = false, badge = 0, avatarSrc = "", avatarLa
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="11" cy="11" r="7" />
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+      )}
+      {kind === "explore" && (
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m15.8 8.2-2.5 5.1-5.1 2.5 2.5-5.1 5.1-2.5Z" />
         </svg>
       )}
       {kind === "profile" && (
@@ -342,9 +431,12 @@ function SettingsRow({ icon, title, subtitle, valueText, danger = false, onClick
   return (
     <button
       type="button"
+      className="vt-settings-row"
       onClick={onClick}
       style={{
         width: "100%",
+        minHeight: "48px",
+        touchAction: "manipulation",
         padding: "13px 14px",
         backgroundColor: "transparent",
         border: "none",
@@ -395,9 +487,9 @@ function SettingsSectionBlock({ header, children }) {
   );
 }
 
-export default function VicetagramPage() {
+export default function VicetagramClient() {
   const [darkMode, setDarkMode] = useState(true);
-  const [screen, setScreen] = useState("app");
+  const [screen, setScreen] = useState("auth");
   const [authTab, setAuthTab] = useState("login");
   const [navTab, setNavTab] = useState("feed");
   const [loginBgError, setLoginBgError] = useState(false);
@@ -433,6 +525,10 @@ export default function VicetagramPage() {
   });
   const [settingsSearch, setSettingsSearch] = useState("");
   const [activeSubModal, setActiveSubModal] = useState(null);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportTargetHandle, setReportTargetHandle] = useState("");
+  const [reportReason, setReportReason] = useState("spam");
+  const [reportDetails, setReportDetails] = useState("");
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [restrictedUsers, setRestrictedUsers] = useState([]);
   const [mutedUsers, setMutedUsers] = useState([]);
@@ -453,6 +549,7 @@ export default function VicetagramPage() {
 
   const [callState, setCallState] = useState({
     status: "idle",
+    role: null,
     type: "audio",
     peer: "",
     signalId: null,
@@ -460,7 +557,7 @@ export default function VicetagramPage() {
     muted: false,
     cameraOff: false,
     facingMode: "user",
-    mediaMode: "simulated",
+    mediaMode: "pending",
   });
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
@@ -481,52 +578,75 @@ export default function VicetagramPage() {
   const [storyReply, setStoryReply] = useState("");
 
   const [notifications, setNotifications] = useState([]);
+  const [notificationFilter, setNotificationFilter] = useState("all");
+  const [notificationsSyncAvailable, setNotificationsSyncAvailable] = useState(false);
   const [closeFriends, setCloseFriends] = useState([]);
 
   const [inboxTab, setInboxTab] = useState("primary");
+  const [inboxSearch, setInboxSearch] = useState("");
   const [activeChatHandle, setActiveChatHandle] = useState(null);
   const [chatThreads, setChatThreads] = useState({});
   const [unreadPeers, setUnreadPeers] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [chatMediaBusy, setChatMediaBusy] = useState(false);
+  const [chatPeerTyping, setChatPeerTyping] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const chatPhotoInputRef = useRef(null);
+  const voiceRecorderRef = useRef(null);
+  const voiceChunksRef = useRef([]);
+  const typingTimerRef = useRef(null);
+  const typingExpiryTimerRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const directMessageSyncInFlightRef = useRef(false);
+  const mediaSignedUrlCacheRef = useRef({});
 
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [psnOnlineId, setPsnOnlineId] = useState("");
   const [bioText, setBioText] = useState("");
   const [musicTrack, setMusicTrack] = useState("");
   const [noteBubble, setNoteBubble] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileGridTab, setProfileGridTab] = useState("posts");
+  const [profileConnectionsOpen, setProfileConnectionsOpen] = useState(false);
+  const [profileConnectionsTab, setProfileConnectionsTab] = useState("followers");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accountType, setAccountType] = useState("cuenta básica");
-  const [generatedCode, setGeneratedCode] = useState("");
-  const [codeInput, setCodeInput] = useState("");
-  const [pendingUser, setPendingUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
+  const [isOwner, setIsOwner] = useState(false);
 
   const [warningStars, setWarningStars] = useState(0);
   const [isBanned, setIsBanned] = useState(false);
+  const [moderationRestrictedUntil, setModerationRestrictedUntil] = useState(null);
+  const [moderationReason, setModerationReason] = useState("");
+  const [moderationAppealText, setModerationAppealText] = useState("");
+  const isModerationRestricted = warningStars >= 3 && (!moderationRestrictedUntil || Date.parse(moderationRestrictedUntil) > Date.now());
   const [privateAccount, setPrivateAccount] = useState(false);
   const [aiFilterEnabled, setAiFilterEnabled] = useState(true);
 
   const [posts, setPosts] = useState([]);
+  const [postCarouselIndexes, setPostCarouselIndexes] = useState({});
+  const recordedPostViewsRef = useRef(new Set());
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [repostedPostIds, setRepostedPostIds] = useState([]);
   const [postComments, setPostComments] = useState({});
+  const [commentLikes, setCommentLikes] = useState({ counts: {}, mine: [] });
   const [openCommentsPostId, setOpenCommentsPostId] = useState(null);
   const [commentDraft, setCommentDraft] = useState("");
 
   const [caption, setCaption] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);
   const [aiFilterApplied, setAiFilterApplied] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [exploreTab, setExploreTab] = useState("accounts");
   const [friendRequests, setFriendRequests] = useState([]);
 
   const [commandInput, setCommandInput] = useState("");
@@ -568,45 +688,19 @@ export default function VicetagramPage() {
   const newPasswordValid =
     newPwdChecks.minLength && newPwdChecks.hasUpper && newPwdChecks.hasNumber;
 
-  const activeHandle = currentUser?.player_id || playerId || "";
+  const activeHandle = currentUser?.player_id || playerId || "NixcoxD";
   const activeDisplayName = displayName || activeHandle;
 
   useEffect(() => {
-    let mounted = true;
-    const bootstrapAuth = async () => {
-      const { data: { user }, error } = await supabase.auth.getUser();
-      if (!mounted) return;
-      if (error || !user) {
-        window.location.replace("/login");
-        return;
-      }
-      const metadata = user.user_metadata || {};
-      const handle = metadata.player_id || user.email?.split("@")[0] || "";
-      if (!handle) {
-        setErrorMsg("Tu cuenta no tiene un nombre de usuario asociado. Contacta al soporte.");
-        return;
-      }
-      const loggedUser = {
-        id: user.id,
-        player_id: handle,
-        display_name: metadata.display_name || handle,
-        email: user.email || "",
-        account_type: metadata.account_type || "cuenta básica",
-      };
-      setPlayerId(handle);
-      setCurrentUser(loggedUser);
-      setScreen("app");
-      await hydrateUserProfile(loggedUser);
-    };
-    bootstrapAuth();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") window.location.replace("/login");
-    });
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
-  }, []);
+    if (!activeHandle) return;
+    const savedSettings = readLocalJson("vicetagram_settings_" + activeHandle, null);
+    if (!savedSettings || typeof savedSettings !== "object") return;
+    if (typeof savedSettings.darkMode === "boolean") setDarkMode(savedSettings.darkMode);
+    if (typeof savedSettings.appLanguage === "string") setAppLanguage(savedSettings.appLanguage);
+    if (typeof savedSettings.mediaQuality === "string") setMediaQuality(savedSettings.mediaQuality);
+    if (typeof savedSettings.limitInteractions === "boolean") setLimitInteractions(savedSettings.limitInteractions);
+    if (typeof savedSettings.hiddenWords === "string") setHiddenWords(savedSettings.hiddenWords);
+  }, [activeHandle]);
 
   function unlockAudioContext() {
     if (typeof window === "undefined") return null;
@@ -661,12 +755,19 @@ export default function VicetagramPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleFirstGesture = () => {
+    // No crear AudioContext al cargar la página: algunos navegadores lo bloquean
+    // antes de una interacción explícita y muestran una advertencia de autoplay.
+    const handleAudioGesture = () => {
       unlockAudioContext();
-      window.removeEventListener("pointerdown", handleFirstGesture);
+      window.removeEventListener("click", handleAudioGesture);
+      window.removeEventListener("keydown", handleAudioGesture);
     };
-    window.addEventListener("pointerdown", handleFirstGesture, { once: true });
-    return () => window.removeEventListener("pointerdown", handleFirstGesture);
+    window.addEventListener("click", handleAudioGesture, { once: true });
+    window.addEventListener("keydown", handleAudioGesture, { once: true });
+    return () => {
+      window.removeEventListener("click", handleAudioGesture);
+      window.removeEventListener("keydown", handleAudioGesture);
+    };
   }, []);
 
   function pushNotification(
@@ -690,16 +791,20 @@ export default function VicetagramPage() {
       detail,
       actionType,
       target,
+      category,
+      actorHandle,
       read: false,
       createdAt: Date.now(),
       time: formatMessageTime(new Date()),
     };
 
-    setNotifications((prev) => {
-      const updated = [newNotif, ...prev].slice(0, 60);
-      writeLocalJson(`vicetagram_notifs_${activeHandle}`, updated);
-      return updated;
-    });
+    if (!notificationsSyncAvailable) {
+      setNotifications((prev) => {
+        const updated = [newNotif, ...prev].slice(0, 60);
+        writeLocalJson("vicetagram_notifs_" + activeHandle, updated);
+        return updated;
+      });
+    }
 
     if (!muteNotifications) {
       playNotificationTone(soundTone, soundVolume, false);
@@ -730,13 +835,36 @@ export default function VicetagramPage() {
   }
 
   async function syncDirectMessages(forHandle = activeHandle) {
-    if (!forHandle) return;
+    if (!forHandle || directMessageSyncInFlightRef.current) return;
+    directMessageSyncInFlightRef.current = true;
     try {
       const encoded = encodeURIComponent(forHandle);
       const rows = await sbFetch(
         `/rest/v1/direct_messages?or=(sender_id.eq.${encoded},recipient_id.eq.${encoded})&order=created_at.asc`
       );
       if (!Array.isArray(rows)) return;
+
+      // El destinatario confirma entrega cuando su sesión sincroniza el mensaje.
+      const pendingDeliveryIds = rows
+        .filter((row) => row.recipient_id === forHandle && !row.delivered_at)
+        .map((row) => row.id);
+      if (pendingDeliveryIds.length > 0) {
+        try {
+          await sbFetch(
+            `/rest/v1/direct_messages?id=in.(${pendingDeliveryIds.join(",")})&recipient_id=eq.${encodeURIComponent(forHandle)}&delivered_at=is.null`,
+            {
+              method: "PATCH",
+              body: JSON.stringify({ delivered_at: new Date().toISOString() }),
+            }
+          );
+          const deliveredAt = new Date().toISOString();
+          for (const row of rows) {
+            if (pendingDeliveryIds.includes(row.id)) row.delivered_at = deliveredAt;
+          }
+        } catch (deliveryError) {
+          console.warn("No se pudo confirmar entrega de mensajes:", deliveryError?.message || deliveryError);
+        }
+      }
 
       const grouped = {};
       const seenIds = readLocalJson(`vicetagram_seen_dm_ids_${forHandle}`, []);
@@ -749,16 +877,49 @@ export default function VicetagramPage() {
         const textBody = row.body || "";
         const fromMe = sender === forHandle;
         const peer = fromMe ? recipient : sender;
-        if (!peer || !textBody) continue;
+        if (!peer || (!textBody && !row.media_path)) continue;
         if (!fromMe && blockedUsers.includes(sender)) continue;
 
         if (!grouped[peer]) grouped[peer] = [];
+        let mediaUrl = null;
+        if (row.media_path) {
+          const cachedMedia = mediaSignedUrlCacheRef.current[row.media_path];
+          if (cachedMedia && cachedMedia.expiresAt > Date.now() + 30000) {
+            mediaUrl = cachedMedia.url;
+          } else {
+            try {
+              const signed = await sbFetch(
+                `/storage/v1/object/sign/dm-media/${row.media_path.split("/").map(encodeURIComponent).join("/")}`,
+                { method: "POST", body: JSON.stringify({ expiresIn: 900 }) }
+              );
+              if (signed?.signedURL) {
+                mediaUrl = signed.signedURL.startsWith("http")
+                  ? signed.signedURL
+                  : `${SUPABASE_URL}/storage/v1${signed.signedURL}`;
+                mediaSignedUrlCacheRef.current[row.media_path] = {
+                  url: mediaUrl,
+                  expiresAt: Date.now() + 14 * 60 * 1000,
+                };
+              }
+            } catch (mediaError) {
+              console.warn("No se pudo generar URL temporal del archivo:", mediaError?.message || mediaError);
+            }
+          }
+        }
         grouped[peer].push({
           id: row.id,
           fromMe,
           text: textBody,
+          mediaType: row.media_type || "text",
+          mediaPath: row.media_path || null,
+          mediaUrl,
+          mediaMimeType: row.media_mime_type || null,
+          mediaSizeBytes: row.media_size_bytes || null,
+          durationSeconds: row.duration_seconds || null,
+          replyToId: row.reply_to_id || null,
           liked: Boolean(row.liked),
-          delivered: true,
+          delivered: Boolean(row.delivered_at || fromMe),
+          read: Boolean(row.read_at),
           time: formatMessageTime(row.created_at),
         });
 
@@ -794,28 +955,53 @@ export default function VicetagramPage() {
         writeLocalJson(`vicetagram_chats_${forHandle}`, merged);
         return merged;
       });
-    } catch {}
+    } catch (err) {
+      setErrorMsg(`No se pudieron sincronizar los mensajes: ${err?.message || "error de conexión"}.`);
+    } finally {
+      directMessageSyncInFlightRef.current = false;
+    }
   }
 
   async function syncStoriesAndComments() {
     try {
       const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
-      if (Array.isArray(storyRows) && storyRows.length > 0) {
-        const normalized = storyRows.map((s) => ({
+      if (Array.isArray(storyRows)) {
+        let viewsByStory = {};
+        try {
+          const viewRows = await sbFetch("/rest/v1/story_views?select=story_id,viewer_player");
+          if (Array.isArray(viewRows)) {
+            viewRows.forEach((view) => {
+              const key = String(view.story_id);
+              if (!viewsByStory[key]) viewsByStory[key] = [];
+              if (!viewsByStory[key].includes(view.viewer_player)) viewsByStory[key].push(view.viewer_player);
+            });
+          }
+        } catch {}
+
+        const normalized = await Promise.all(storyRows.map(async (s) => ({
           ...s,
+          image_url: s.media_type === "video" ? "" : await signStorageReference(s.image_url),
+          video_url: s.media_type === "video" ? await signStorageReference(s.video_url) : "",
+          close_friends: Boolean(s.close_friends_only),
+          text: s.story_text || s.text || "",
+          viewers: viewsByStory[String(s.id)] || [],
           created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
           expires_at:
             typeof s.expires_at === "number"
               ? s.expires_at
               : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
-        }));
+        })));
         setAllStories(normalized);
+        setStoryViewer((current) => {
+          if (!current || current.player_id !== activeHandle) return current;
+          return normalized.find((story) => String(story.id) === String(current.id)) || current;
+        });
         writeLocalJson("vicetagram_stories_global", normalized);
       }
     } catch {}
 
     try {
-      const commentRows = await sbFetch("/rest/v1/post_comments?select=*&order=created_at.asc");
+      const commentRows = await sbFetch("/rest/v1/comments?select=*&order=created_at.asc");
       if (Array.isArray(commentRows) && commentRows.length > 0) {
         const groupedComments = { ...readLocalJson("vicetagram_comments_global", {}) };
         for (const c of commentRows) {
@@ -827,7 +1013,7 @@ export default function VicetagramPage() {
           if (!exists) {
             groupedComments[c.post_id].push({
               id: c.id,
-              author: c.author_id || "usuario",
+              author: c.player_id || "usuario",
               text: c.body,
             });
           }
@@ -838,20 +1024,60 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function openStory(story) {
+    if (!story) return;
+    setStoryViewer(story);
+    if (!story.id || story.player_id === activeHandle || !activeHandle) return;
+
+    const storyId = String(story.id);
+    try {
+      await sbFetch("/rest/v1/story_views?on_conflict=story_id,viewer_player", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates" },
+        body: JSON.stringify({ story_id: storyId, viewer_player: activeHandle }),
+      });
+    } catch {}
+
+    setAllStories((prev) => prev.map((item) => (
+      String(item.id) === storyId
+        ? { ...item, viewers: Array.from(new Set([...(item.viewers || []), activeHandle])) }
+        : item
+    )));
+  }
+
+  async function getIceServers() {
+    const fallback = [{ urls: "stun:stun.l.google.com:19302" }];
+    try {
+      const accessToken = window.sessionStorage.getItem("vicetagram_access_token") || "";
+      if (!accessToken) return fallback;
+      const response = await fetch("/api/turn-credentials", {
+        method: "GET",
+        headers: { Authorization: "Bearer " + accessToken },
+        cache: "no-store",
+      });
+      if (!response.ok) return fallback;
+      const payload = await response.json();
+      return Array.isArray(payload.iceServers) && payload.iceServers.length
+        ? payload.iceServers
+        : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
   async function appendIceCandidateToSignal(signalId, role, candidateObj) {
     if (!signalId || !candidateObj) return;
     try {
       const rows = await sbFetch(
-        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,caller_candidates,callee_candidates`
+        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,ice_candidates`
       );
       const current = Array.isArray(rows) ? rows[0] : null;
       if (!current) return;
-      const field = role === "caller" ? "caller_candidates" : "callee_candidates";
-      const existingList = Array.isArray(current[field]) ? current[field] : [];
-      const nextList = [...existingList, candidateObj];
+      const existingList = Array.isArray(current.ice_candidates) ? current.ice_candidates : [];
+      const nextList = [...existingList, { role, candidate: candidateObj }];
       await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
         method: "PATCH",
-        body: JSON.stringify({ [field]: nextList, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ ice_candidates: nextList, updated_at: new Date().toISOString() }),
       });
     } catch {}
   }
@@ -867,7 +1093,7 @@ export default function VicetagramPage() {
       if (!sig) return;
 
       if (sig.status === "ended" || sig.status === "declined") {
-        endOrDeclineCall();
+        endOrDeclineCall("", true);
         return;
       }
 
@@ -887,14 +1113,11 @@ export default function VicetagramPage() {
         });
       }
 
-      const remoteCandidates =
-        role === "caller"
-          ? Array.isArray(sig.callee_candidates)
-            ? sig.callee_candidates
-            : []
-          : Array.isArray(sig.caller_candidates)
-          ? sig.caller_candidates
-          : [];
+      const remoteRole = role === "caller" ? "callee" : "caller";
+      const allCandidates = Array.isArray(sig.ice_candidates) ? sig.ice_candidates : [];
+      const remoteCandidates = allCandidates
+        .filter((item) => item?.role === remoteRole && item?.candidate)
+        .map((item) => item.candidate);
 
       if (pc.remoteDescription && remoteCandidates.length > addedRemoteIceCountRef.current) {
         const sliceToAdd = remoteCandidates.slice(addedRemoteIceCountRef.current);
@@ -911,9 +1134,11 @@ export default function VicetagramPage() {
   async function syncCallSignals(forHandle = activeHandle) {
     if (!forHandle) return;
 
-    if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connected")) {
-      const role = callState.status === "ringing_out" ? "caller" : "callee";
-      await pollActiveCallNegotiation(callState.signalId, role);
+    if (
+      callState.signalId &&
+      ["ringing_out", "connecting", "connected"].includes(callState.status)
+    ) {
+      await pollActiveCallNegotiation(callState.signalId, callState.role || "caller");
     }
 
     if (callState.status !== "idle") return;
@@ -935,6 +1160,7 @@ export default function VicetagramPage() {
       const isVideo = incoming.call_type === "video";
       setCallState({
         status: "ringing_in",
+        role: "callee",
         type: isVideo ? "video" : "audio",
         peer: incoming.caller_id,
         signalId: incoming.id,
@@ -942,7 +1168,7 @@ export default function VicetagramPage() {
         muted: false,
         cameraOff: !isVideo,
         facingMode: "user",
-        mediaMode: "simulated",
+        mediaMode: "pending",
       });
       pushNotification(
         isVideo ? `Videollamada entrante de @${incoming.caller_id}` : `Llamada entrante de @${incoming.caller_id}`,
@@ -955,19 +1181,282 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  function storageReferenceFromValue(value) {
+    if (typeof value !== "string" || !value) return "";
+    if (value.startsWith("captures-private/") || value.startsWith("reels-private/")) return value;
+    const marker = "/storage/v1/object/sign/";
+    const index = value.indexOf(marker);
+    if (index >= 0) {
+      const encoded = value.slice(index + marker.length).split("?")[0];
+      try {
+        return encoded.split("/").map((part) => decodeURIComponent(part)).join("/");
+      } catch {
+        return encoded;
+      }
+    }
+    return value;
+  }
+
+  function storageObjectFromValue(value) {
+    if (typeof value !== "string" || !value) return null;
+    const buckets = ["captures-private", "reels-private", "captures", "reels"];
+    for (const bucket of buckets) {
+      if (value.startsWith(bucket + "/")) {
+        return { bucket, path: value.slice(bucket.length + 1) };
+      }
+      for (const kind of ["public", "sign"]) {
+        const marker = "/storage/v1/object/" + kind + "/" + bucket + "/";
+        const index = value.indexOf(marker);
+        if (index >= 0) {
+          const encoded = value.slice(index + marker.length).split("?")[0];
+          let objectPath = encoded;
+          try {
+            objectPath = encoded.split("/").map((part) => decodeURIComponent(part)).join("/");
+          } catch {}
+          return { bucket, path: objectPath };
+        }
+      }
+    }
+    return null;
+  }
+
+  async function signStorageReference(value) {
+    const reference = storageReferenceFromValue(value);
+    const match = /^(captures-private|reels-private)\/(.+)$/.exec(reference);
+    if (!match) return value || "";
+    const bucket = match[1];
+    const objectPath = match[2].split("/").map(encodeURIComponent).join("/");
+    try {
+      const result = await sbFetch("/storage/v1/object/sign/" + bucket + "/" + objectPath, {
+        method: "POST",
+        body: JSON.stringify({ expiresIn: 86400 }),
+      });
+      const signed = result?.signedURL || result?.signedUrl;
+      if (!signed) return "";
+      if (/^https?:\/\//i.test(signed)) return signed;
+      if (signed.startsWith("/storage/v1/")) return SUPABASE_URL + signed;
+      return SUPABASE_URL + "/storage/v1" + (signed.startsWith("/") ? signed : "/" + signed);
+    } catch {
+      return "";
+    }
+  }
+
+  async function syncPostLikes(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const localLikes = readLocalJson("vicetagram_likes_" + forHandle, []);
+      if (Array.isArray(localLikes) && localLikes.length) {
+        await Promise.all(localLikes.map(async (id) => {
+          try {
+            await sbFetch("/rest/v1/post_likes?on_conflict=post_id,player_id", {
+              method: "POST",
+              headers: { Prefer: "resolution=ignore-duplicates" },
+              body: JSON.stringify({ post_id: String(id), player_id: forHandle }),
+            });
+          } catch {}
+        }));
+      }
+      const rows = await sbFetch("/rest/v1/post_likes?select=post_id,player_id");
+      if (!Array.isArray(rows)) return;
+      const counts = {};
+      const mine = [];
+      rows.forEach((row) => {
+        const id = String(row.post_id);
+        counts[id] = (counts[id] || 0) + 1;
+        if (row.player_id === forHandle) mine.push(id);
+      });
+      setLikedPostIds(mine);
+      writeLocalJson("vicetagram_likes_" + forHandle, mine);
+      setPosts((prev) => prev.map((post) => ({
+        ...post,
+        likes: counts[String(post.id)] || 0,
+      })));
+    } catch {}
+  }
+
+  async function syncCommentLikes(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch("/rest/v1/comment_likes?select=comment_id,player_id");
+      if (!Array.isArray(rows)) return;
+      const counts = {};
+      const mine = [];
+      rows.forEach((row) => {
+        const id = String(row.comment_id);
+        counts[id] = (counts[id] || 0) + 1;
+        if (row.player_id === forHandle) mine.push(id);
+      });
+      setCommentLikes({ counts, mine });
+    } catch {}
+  }
+
+  async function toggleLikeComment(commentId) {
+    const id = String(commentId || "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return;
+    const alreadyLiked = commentLikes.mine.includes(id);
+    try {
+      if (alreadyLiked) {
+        await sbFetch("/rest/v1/comment_likes?comment_id=eq." + encodeURIComponent(id) + "&player_id=eq." + encodeURIComponent(activeHandle), { method: "DELETE" });
+      } else {
+        await sbFetch("/rest/v1/comment_likes", {
+          method: "POST",
+          body: JSON.stringify({ comment_id: id, player_id: activeHandle }),
+        });
+      }
+      await syncCommentLikes(activeHandle);
+    } catch (error) {
+      setErrorMsg("No se pudo actualizar el Me gusta del comentario: " + (error?.message || "inténtalo nuevamente") + ".");
+    }
+  }
+
+  async function syncPostViews(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch("/rest/v1/post_views?select=post_id,viewer_player");
+      if (Array.isArray(rows)) {
+        const viewsByPost = {};
+        rows.forEach((row) => {
+          const key = String(row.post_id);
+          if (!viewsByPost[key]) viewsByPost[key] = [];
+          if (!viewsByPost[key].includes(row.viewer_player)) viewsByPost[key].push(row.viewer_player);
+        });
+        setPosts((prev) => prev.map((post) => ({
+          ...post,
+          viewers: viewsByPost[String(post.id)] || [],
+          views_count: (viewsByPost[String(post.id)] || []).length,
+        })));
+      }
+    } catch {}
+  }
+
+  async function recordPostView(post) {
+    if (!post?.id || post.media_type !== "video" || !activeHandle || post.player_id === activeHandle) return;
+    const postId = String(post.id);
+    const key = postId + ":" + activeHandle;
+    if (recordedPostViewsRef.current.has(key)) return;
+    recordedPostViewsRef.current.add(key);
+    try {
+      await sbFetch("/rest/v1/post_views?on_conflict=post_id,viewer_player", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates" },
+        body: JSON.stringify({ post_id: postId, viewer_player: activeHandle }),
+      });
+      await syncPostViews(activeHandle);
+    } catch {
+      recordedPostViewsRef.current.delete(key);
+    }
+  }
+
+  async function syncSavedPosts(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const localSaved = readLocalJson("vicetagram_saved_" + forHandle, []);
+      if (Array.isArray(localSaved) && localSaved.length) {
+        await Promise.all(localSaved.map(async (id) => {
+          try {
+            await sbFetch("/rest/v1/saved_posts?on_conflict=post_id,player_id", {
+              method: "POST",
+              headers: { Prefer: "resolution=ignore-duplicates" },
+              body: JSON.stringify({ post_id: String(id), player_id: forHandle }),
+            });
+          } catch {}
+        }));
+      }
+      const rows = await sbFetch(
+        "/rest/v1/saved_posts?player_id=eq." + encodeURIComponent(forHandle) + "&select=post_id"
+      );
+      if (!Array.isArray(rows)) return;
+      const mine = rows.map((row) => String(row.post_id));
+      setSavedPostIds(mine);
+      writeLocalJson("vicetagram_saved_" + forHandle, mine);
+    } catch {}
+  }
+
+  async function syncCloseFriends(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        "/rest/v1/close_friends?owner_player=eq." + encodeURIComponent(forHandle) + "&select=friend_player"
+      );
+      if (Array.isArray(rows)) {
+        const handles = rows.map((row) => row.friend_player).filter(Boolean);
+        setCloseFriends(handles);
+        writeLocalJson("vicetagram_closefriends_" + forHandle, handles);
+      }
+    } catch {}
+  }
+
+  async function syncBlockedUsers(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        "/rest/v1/user_blocks?blocker_player=eq." + encodeURIComponent(forHandle) + "&select=blocked_player"
+      );
+      if (Array.isArray(rows)) {
+        const handles = rows.map((row) => row.blocked_player).filter(Boolean);
+        setBlockedUsers(handles);
+        writeLocalJson("vicetagram_blocked_" + forHandle, handles);
+      }
+    } catch {}
+  }
+
+  async function syncNotifications(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        "/rest/v1/notifications?recipient_player=eq." + encodeURIComponent(forHandle) +
+          "&select=*&order=created_at.desc&limit=60"
+      );
+      if (!Array.isArray(rows)) return;
+
+      const normalized = rows
+        .filter((row) =>
+          (!row.actor_player || (!blockedUsers.includes(row.actor_player) && !mutedUsers.includes(row.actor_player))) &&
+          notifPrefs[row.category] !== false
+        )
+        .map((row) => {
+          const created = new Date(row.created_at);
+          return {
+            id: row.id,
+            title: row.title,
+            detail: row.detail || "",
+            actionType: row.action_type || "info",
+            target: row.target_id || "",
+            category: row.category,
+            actorHandle: row.actor_player || "",
+            read: Boolean(row.is_read),
+            createdAt: created.getTime(),
+            time: formatMessageTime(created),
+          };
+        });
+
+      setNotifications(normalized);
+      writeLocalJson("vicetagram_notifs_" + forHandle, normalized);
+      setNotificationsSyncAvailable(true);
+    } catch {
+      setNotificationsSyncAvailable(false);
+    }
+  }
+
   async function refreshAllData() {
     const localMap = readLocalJson("vicetagram_profiles_map", {});
     let remoteProfiles = [];
+    let remoteProfilesLoaded = false;
 
     try {
-      const rows = await sbFetch("/rest/v1/profiles?select=*&order=created_at.desc");
-      if (Array.isArray(rows)) remoteProfiles = rows;
+      const rows = await sbFetch("/rest/v1/profiles?select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role,moderation_restricted_until,moderation_reason");
+      if (Array.isArray(rows)) {
+        remoteProfiles = rows;
+        remoteProfilesLoaded = true;
+      }
     } catch {}
 
     const combinedByHandle = new Map();
-    Object.values(localMap).forEach((p) => {
-      if (p?.player_id) combinedByHandle.set(p.player_id, p);
-    });
+    if (!remoteProfilesLoaded) {
+      Object.values(localMap).forEach((p) => {
+        if (p?.player_id) combinedByHandle.set(p.player_id, p);
+      });
+    }
     remoteProfiles.forEach((p) => {
       if (p?.player_id) {
         const prev = combinedByHandle.get(p.player_id) || {};
@@ -980,16 +1469,58 @@ export default function VicetagramPage() {
           music_track: p.music_track ?? prev.music_track ?? "",
           avatar_url: p.avatar_url ?? prev.avatar_url ?? "",
           is_private: Boolean(p.is_private ?? prev.is_private ?? false),
+          moderation_restricted_until: p.moderation_restricted_until ?? prev.moderation_restricted_until ?? null,
+          moderation_reason: p.moderation_reason ?? prev.moderation_reason ?? "",
         });
       }
     });
 
-    setDirectoryProfiles(Array.from(combinedByHandle.values()));
+    const profileRowsForUi = Array.from(combinedByHandle.values());
+    const signedProfiles = await Promise.all(profileRowsForUi.map(async (profile) => ({
+      ...profile,
+      avatar_url: await signStorageReference(profile.avatar_url),
+    })));
+    setDirectoryProfiles(signedProfiles);
 
     try {
       const postRows = await sbFetch("/rest/v1/posts?select=*&order=created_at.desc");
-      if (Array.isArray(postRows)) setPosts(postRows);
+      if (Array.isArray(postRows)) {
+        const mediaByPost = {};
+        try {
+          const mediaRows = await sbFetch("/rest/v1/post_media?select=*&order=media_order.asc");
+          if (Array.isArray(mediaRows)) {
+            const signedMediaRows = await Promise.all(mediaRows.map(async (media) => ({
+              ...media,
+              media_url: await signStorageReference(media.media_url),
+            })));
+            signedMediaRows.forEach((media) => {
+              const key = String(media.post_id);
+              if (!mediaByPost[key]) mediaByPost[key] = [];
+              mediaByPost[key].push(media.media_url);
+            });
+          }
+        } catch {}
+
+        const signedPosts = await Promise.all(postRows.map(async (post) => {
+          const imageUrl = await signStorageReference(post.image_url);
+          return {
+            ...post,
+            image_url: imageUrl,
+            video_url: await signStorageReference(post.video_url),
+            media_items: mediaByPost[String(post.id)] || (imageUrl ? [imageUrl] : []),
+          };
+        }));
+        setPosts(signedPosts);
+      }
     } catch {}
+
+    await syncPostLikes(activeHandle);
+    await syncCommentLikes(activeHandle);
+    await syncPostViews(activeHandle);
+    await syncSavedPosts(activeHandle);
+    await syncNotifications(activeHandle);
+    await syncBlockedUsers(activeHandle);
+    await syncCloseFriends(activeHandle);
 
     try {
       const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
@@ -1008,7 +1539,9 @@ export default function VicetagramPage() {
     const cached = localMap[handle] || {};
 
     let stars = cached.warning_stars ?? 0;
-    let banned = cached.is_banned ?? stars >= 6;
+    let banned = Boolean(cached.is_banned);
+    let nextRestrictionUntil = cached.moderation_restricted_until || null;
+    let nextModerationReason = cached.moderation_reason || "";
     let nextDisplay = cached.display_name || userObj.display_name || handle;
     let nextBio = cached.bio ?? "";
     let nextNote = cached.note_bubble ?? "";
@@ -1016,15 +1549,18 @@ export default function VicetagramPage() {
     let nextAvatar = cached.avatar_url ?? "";
     let nextType = cached.account_type || userObj.account_type || "cuenta básica";
     let nextPrivate = Boolean(cached.is_private ?? false);
+    let nextOwner = Boolean(userObj.is_owner || userObj.role === "owner");
 
     try {
       const rows = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=*`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=player_id,display_name,bio,note_bubble,music_track,avatar_url,account_type,is_private,warning_stars,is_banned,is_owner,role,moderation_restricted_until,moderation_reason`
       );
       if (Array.isArray(rows) && rows.length > 0) {
         const prof = rows[0];
         stars = Number(prof.warning_stars ?? stars);
-        banned = Boolean(prof.is_banned) || stars >= 6;
+        banned = Boolean(prof.is_banned);
+        nextRestrictionUntil = prof.moderation_restricted_until || null;
+        nextModerationReason = prof.moderation_reason || "";
         nextDisplay = prof.display_name || nextDisplay;
         nextBio = prof.bio ?? nextBio;
         nextNote = prof.note_bubble ?? nextNote;
@@ -1032,11 +1568,16 @@ export default function VicetagramPage() {
         nextAvatar = prof.avatar_url ?? nextAvatar;
         nextType = prof.account_type || nextType;
         if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
+        nextOwner = Boolean(prof.is_owner || prof.role === "owner");
       }
     } catch {}
 
-    setWarningStars(stars);
+    nextAvatar = await signStorageReference(nextAvatar);
+
+    setWarningStars(Math.min(5, Math.max(0, stars)));
     setIsBanned(banned);
+    setModerationRestrictedUntil(nextRestrictionUntil);
+    setModerationReason(nextModerationReason);
     setDisplayName(nextDisplay);
     setBioText(nextBio);
     setNoteBubble(nextNote);
@@ -1044,11 +1585,14 @@ export default function VicetagramPage() {
     setAvatarUrl(nextAvatar);
     setAccountType(nextType);
     setPrivateAccount(nextPrivate);
+    setIsOwner(nextOwner);
+    setCurrentUser((prev) => prev ? { ...prev, is_owner: nextOwner, role: nextOwner ? "owner" : (prev.role || "user") } : prev);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
     setUnreadPeers(readLocalJson(`vicetagram_unread_peers_${handle}`, []));
     setAllStories(readLocalJson("vicetagram_stories_global", []));
     setHighlights(readLocalJson(`vicetagram_highlights_${handle}`, []));
     setNotifications(readLocalJson(`vicetagram_notifs_${handle}`, []));
+    setNotificationsSyncAvailable(false);
     setCloseFriends(readLocalJson(`vicetagram_closefriends_${handle}`, []));
     setLikedPostIds(readLocalJson(`vicetagram_likes_${handle}`, []));
     setSavedPostIds(readLocalJson(`vicetagram_saved_${handle}`, []));
@@ -1075,6 +1619,60 @@ export default function VicetagramPage() {
   }
 
   useEffect(() => {
+    let cancelled = false;
+    const restoreSession = async () => {
+      try {
+        const authClient = getSupabaseBrowserClient();
+        const { data, error } = await authClient.auth.getSession();
+        if (error) throw error;
+        const session = data?.session;
+        const meta = session?.user?.user_metadata || {};
+        const handle = meta.player_id || "";
+        if (!session?.access_token || !handle || cancelled) return;
+        window.sessionStorage.setItem("vicetagram_access_token", session.access_token);
+        if (session.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", session.refresh_token);
+        const restoredUser = {
+          id: session.user.id,
+          player_id: handle,
+          display_name: meta.display_name || handle,
+          email: session.user.email || "",
+          account_type: meta.account_type || "cuenta básica",
+          is_owner: false,
+          role: "user",
+          access_token: session.access_token,
+          refresh_token: session.refresh_token || null,
+        };
+        setPlayerId(handle);
+        setCurrentUser(restoredUser);
+        const banned = await hydrateUserProfile(restoredUser);
+        if (!cancelled && !banned) {
+          setScreen("app");
+          setNavTab("feed");
+        }
+      } catch (error) {
+        console.error("No se pudo restaurar la sesión de Vicetagram:", error);
+      }
+    };
+    void restoreSession();
+    const authClient = getSupabaseBrowserClient();
+    const { data: listener } = authClient.auth.onAuthStateChange((_event, session) => {
+      try {
+        if (session?.access_token) {
+          window.sessionStorage.setItem("vicetagram_access_token", session.access_token);
+          if (session.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", session.refresh_token);
+        } else {
+          window.sessionStorage.removeItem("vicetagram_access_token");
+          window.sessionStorage.removeItem("vicetagram_refresh_token");
+        }
+      } catch {}
+    });
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
     writeLocalJson(`vicetagram_sound_cfg_${activeHandle}`, {
       tone: soundTone,
       volume: soundVolume,
@@ -1083,15 +1681,148 @@ export default function VicetagramPage() {
     });
   }, [activeHandle, soundTone, soundVolume, muteNotifications, notifPrefs]);
 
+  // Realtime para mensajes: la suscripción acelera la sincronización entre sesiones.
+  // El polling más lento se conserva como respaldo ante desconexiones del socket.
+  useEffect(() => {
+    if (screen !== "app" || !activeHandle || !SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+
+    let realtimeClient = null;
+    let channel = null;
+    let disposed = false;
+
+    try {
+      const accessToken = window.sessionStorage.getItem("vicetagram_access_token") || "";
+      if (!accessToken) return;
+
+      realtimeClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      realtimeClient.realtime.setAuth(accessToken);
+
+      const channelName = `vicetagram-dm-${activeHandle.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      channel = realtimeClient
+        .channel(channelName)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "direct_messages", filter: `sender_id=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncDirectMessages(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "direct_messages", filter: `recipient_id=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncDirectMessages(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "direct_message_presence", filter: `recipient_id=eq.${activeHandle}` },
+          () => {
+            if (!disposed && activeChatHandle) void refreshPeerTyping(activeChatHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "post_likes" },
+          () => {
+            if (!disposed) void syncPostLikes(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncNotifications(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "story_views" },
+          () => {
+            if (!disposed) void syncStoriesAndComments();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "user_blocks", filter: `blocker_player=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncBlockedUsers(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "close_friends", filter: `owner_player=eq.${activeHandle}` },
+          () => {
+            if (!disposed) void syncCloseFriends(activeHandle);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "post_views" },
+          () => {
+            if (!disposed) void syncPostViews(activeHandle);
+          }
+        )
+        .subscribe((status) => {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.warn("Realtime de mensajes no disponible; se mantiene la sincronización de respaldo.");
+          }
+        });
+    } catch (realtimeError) {
+      console.warn("No se pudo iniciar Realtime de mensajes:", realtimeError?.message || realtimeError);
+    }
+
+    return () => {
+      disposed = true;
+      if (realtimeClient && channel) {
+        void realtimeClient.removeChannel(channel);
+      }
+    };
+  }, [screen, activeHandle, activeChatHandle, blockedUsers]);
+
   useEffect(() => {
     if (screen !== "app" || !activeHandle) return;
     refreshAllData();
-    const timer = setInterval(() => {
-      syncDirectMessages(activeHandle);
+    const callSignalTimer = setInterval(() => {
       syncCallSignals(activeHandle);
     }, 2500);
-    return () => clearInterval(timer);
+    const dmFallbackTimer = setInterval(() => {
+      syncDirectMessages(activeHandle);
+    }, 10000);
+    return () => {
+      clearInterval(callSignalTimer);
+      clearInterval(dmFallbackTimer);
+    };
   }, [screen, activeHandle, callState.status, callState.signalId, blockedUsers]);
+
+  useEffect(() => {
+    if (screen !== "app" || !activeHandle || !activeChatHandle) {
+      setChatPeerTyping(false);
+      return;
+    }
+    refreshPeerTyping(activeChatHandle);
+    const presenceTimer = setInterval(() => refreshPeerTyping(activeChatHandle), 10000);
+    return () => {
+      clearInterval(presenceTimer);
+      setChatPeerTyping(false);
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      updateChatTyping(false);
+    };
+  }, [screen, activeHandle, activeChatHandle]);
+
+  useEffect(() => () => {
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") {
+      voiceRecorderRef.current.stream?.getTracks?.().forEach((track) => track.stop());
+      voiceRecorderRef.current.stop();
+    }
+  }, []);
 
   useEffect(() => {
     if (callState.status === "connected") {
@@ -1132,46 +1863,52 @@ export default function VicetagramPage() {
     addedRemoteIceCountRef.current = 0;
   }
 
+  function bindCallConnectionState(pc, signalId) {
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") {
+        setCallState((prev) =>
+          prev.signalId === signalId
+            ? { ...prev, status: "connected", mediaMode: "real" }
+            : prev
+        );
+      } else if (pc.connectionState === "failed") {
+        setErrorMsg("No se pudo establecer la llamada. Comprueba la red y vuelve a intentarlo.");
+      }
+    };
+  }
+
   async function startCallWithPeer(targetHandle, type = "audio") {
     if (!targetHandle || targetHandle === activeHandle || isBanned) return;
-    stopLocalMediaTracks();
-    unlockAudioContext();
-
-    let mediaMode = "simulated";
-    let videoOff = type !== "video";
-    let pc = null;
-
-    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: type === "video" ? { facingMode: callState.facingMode || "user" } : false,
-        });
-        localStreamRef.current = stream;
-        mediaMode = "real";
-        videoOff = type !== "video";
-        if (localVideoRef.current && type === "video") {
-          localVideoRef.current.srcObject = stream;
-        }
-        if (typeof RTCPeerConnection !== "undefined") {
-          pc = new RTCPeerConnection({
-            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-          });
-          stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-          pc.ontrack = (ev) => {
-            if (remoteVideoRef.current && ev.streams?.[0]) {
-              remoteVideoRef.current.srcObject = ev.streams[0];
-            }
-          };
-          peerConnRef.current = pc;
-        }
-      } catch {
-        mediaMode = "simulated";
-      }
+    if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+      setErrorMsg("Este navegador no permite llamadas WebRTC o no tiene acceso al micrófono.");
+      return;
     }
 
+    stopLocalMediaTracks();
+    unlockAudioContext();
     let createdSignalId = null;
+
     try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: type === "video" ? { facingMode: callState.facingMode || "user" } : false,
+      });
+      localStreamRef.current = stream;
+      if (type === "video" && localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+      }
+
+      const pc = new RTCPeerConnection({
+        iceServers: await getIceServers(),
+      });
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      pc.ontrack = (event) => {
+        if (remoteVideoRef.current && event.streams?.[0]) {
+          remoteVideoRef.current.srcObject = event.streams[0];
+        }
+      };
+      peerConnRef.current = pc;
+
       const created = await sbFetch("/rest/v1/call_signals", {
         method: "POST",
         headers: { Prefer: "return=representation" },
@@ -1180,127 +1917,153 @@ export default function VicetagramPage() {
           callee_id: targetHandle,
           call_type: type,
           status: "ringing",
-          caller_candidates: [],
-          callee_candidates: [],
+          ice_candidates: [],
         }),
       });
       const row = Array.isArray(created) ? created[0] : created;
-      createdSignalId = row?.id || null;
-      if (createdSignalId) {
-        seenCallSignalIdsRef.current.add(createdSignalId);
-        if (pc) {
-          pc.onicecandidate = (ev) => {
-            if (ev.candidate) {
-              appendIceCandidateToSignal(createdSignalId, "caller", ev.candidate.toJSON());
-            }
-          };
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(createdSignalId)}`, {
-            method: "PATCH",
-            body: JSON.stringify({ offer_sdp: offer, updated_at: new Date().toISOString() }),
-          });
+      const signalId = row?.id;
+      if (!signalId) throw new Error("Supabase no devolvió el identificador de señalización.");
+      createdSignalId = signalId;
+
+      seenCallSignalIdsRef.current.add(signalId);
+      appliedRemoteOfferRef.current = false;
+      appliedRemoteAnswerRef.current = false;
+      addedRemoteIceCountRef.current = 0;
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          void appendIceCandidateToSignal(signalId, "caller", event.candidate.toJSON());
         }
+      };
+      bindCallConnectionState(pc, signalId);
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await sbFetch("/rest/v1/call_signals?id=eq." + encodeURIComponent(signalId), {
+        method: "PATCH",
+        body: JSON.stringify({ offer_sdp: offer, updated_at: new Date().toISOString() }),
+      });
+
+      setCallState({
+        status: "ringing_out",
+        role: "caller",
+        type,
+        peer: targetHandle,
+        signalId,
+        seconds: 0,
+        muted: false,
+        cameraOff: type !== "video",
+        facingMode: "user",
+        mediaMode: "real",
+      });
+      if (pc.connectionState === "connected") {
+        setCallState((prev) => prev.signalId === signalId ? { ...prev, status: "connected" } : prev);
       }
-    } catch {}
-
-    setCallState({
-      status: "ringing_out",
-      type,
-      peer: targetHandle,
-      signalId: createdSignalId,
-      seconds: 0,
-      muted: false,
-      cameraOff: videoOff,
-      facingMode: "user",
-      mediaMode,
-    });
-
-    setTimeout(() => {
-      setCallState((prev) =>
-        prev.status === "ringing_out" && prev.peer === targetHandle
-          ? { ...prev, status: "connected" }
-          : prev
-      );
-    }, 2000);
+    } catch (error) {
+      if (createdSignalId) {
+        try {
+          await sbFetch("/rest/v1/call_signals?id=eq." + encodeURIComponent(createdSignalId), {
+            method: "PATCH",
+            body: JSON.stringify({ status: "ended", updated_at: new Date().toISOString() }),
+          });
+        } catch {}
+      }
+      stopLocalMediaTracks();
+      setCallState({
+        status: "idle",
+        role: null,
+        type: "audio",
+        peer: "",
+        signalId: null,
+        seconds: 0,
+        muted: false,
+        cameraOff: false,
+        facingMode: "user",
+        mediaMode: "pending",
+      });
+      setErrorMsg("No se pudo iniciar la llamada: " + (error?.message || "error de conexión") + ".");
+    }
   }
 
   async function acceptIncomingCall() {
     const peer = callState.peer;
     const type = callState.type;
-    const sigId = callState.signalId;
-    let mediaMode = "simulated";
+    const signalId = callState.signalId;
 
-    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: type === "video",
-        });
-        localStreamRef.current = stream;
-        mediaMode = "real";
-        if (localVideoRef.current && type === "video") {
-          localVideoRef.current.srcObject = stream;
-        }
-        if (typeof RTCPeerConnection !== "undefined") {
-          const pc = new RTCPeerConnection({
-            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-          });
-          stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-          pc.ontrack = (ev) => {
-            if (remoteVideoRef.current && ev.streams?.[0]) {
-              remoteVideoRef.current.srcObject = ev.streams[0];
-            }
-          };
-          if (sigId) {
-            pc.onicecandidate = (ev) => {
-              if (ev.candidate) {
-                appendIceCandidateToSignal(sigId, "callee", ev.candidate.toJSON());
-              }
-            };
-          }
-          peerConnRef.current = pc;
-        }
-      } catch {
-        mediaMode = "simulated";
+    if (!signalId || !navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+      setErrorMsg("No se puede aceptar: falta señalización o acceso a micrófono/cámara WebRTC.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: type === "video",
+      });
+      localStreamRef.current = stream;
+      if (type === "video" && localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
       }
-    }
 
-    if (sigId) {
-      try {
-        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "accepted", updated_at: new Date().toISOString() }),
-        });
-        await pollActiveCallNegotiation(sigId, "callee");
-      } catch {}
-    }
+      const pc = new RTCPeerConnection({
+        iceServers: await getIceServers(),
+      });
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      pc.ontrack = (event) => {
+        if (remoteVideoRef.current && event.streams?.[0]) {
+          remoteVideoRef.current.srcObject = event.streams[0];
+        }
+      };
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          void appendIceCandidateToSignal(signalId, "callee", event.candidate.toJSON());
+        }
+      };
+      peerConnRef.current = pc;
+      bindCallConnectionState(pc, signalId);
 
-    setCallState((prev) => ({
-      ...prev,
-      status: "connected",
-      mediaMode,
-      seconds: 0,
-    }));
-    if (peer) {
-      setActiveChatHandle(peer);
-      setNavTab("messages");
+      await sbFetch("/rest/v1/call_signals?id=eq." + encodeURIComponent(signalId), {
+        method: "PATCH",
+        body: JSON.stringify({ status: "accepted", updated_at: new Date().toISOString() }),
+      });
+
+      setCallState((prev) => ({
+        ...prev,
+        status: "connecting",
+        role: "callee",
+        mediaMode: "real",
+        seconds: 0,
+      }));
+      await pollActiveCallNegotiation(signalId, "callee");
+      if (pc.connectionState === "connected") {
+        setCallState((prev) => prev.signalId === signalId ? { ...prev, status: "connected" } : prev);
+      }
+
+      if (peer) {
+        setActiveChatHandle(peer);
+        setNavTab("messages");
+      }
+    } catch (error) {
+      stopLocalMediaTracks();
+      setErrorMsg("No se pudo aceptar la llamada: " + (error?.message || "error de conexión") + ".");
     }
   }
 
-  async function endOrDeclineCall(reasonText = "") {
+  async function endOrDeclineCall(reasonText = "", remoteTerminated = false) {
     const prev = callState;
     stopLocalMediaTracks();
 
-    if (prev.signalId) {
+    if (prev.signalId && !remoteTerminated) {
       try {
+        const nextStatus = prev.status === "ringing_in" ? "declined" : "ended";
+        const updatePayload = {
+          status: nextStatus,
+          updated_at: new Date().toISOString(),
+        };
+        if (nextStatus === "ended") updatePayload.duration_seconds = prev.seconds;
         await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(prev.signalId)}`, {
           method: "PATCH",
-          body: JSON.stringify({
-            status: prev.status === "connected" ? "ended" : "declined",
-            duration_seconds: prev.seconds,
-            updated_at: new Date().toISOString(),
-          }),
+          body: JSON.stringify(updatePayload),
         });
       } catch {}
     }
@@ -1337,6 +2100,7 @@ export default function VicetagramPage() {
 
     setCallState({
       status: "idle",
+      role: null,
       type: "audio",
       peer: "",
       signalId: null,
@@ -1344,7 +2108,7 @@ export default function VicetagramPage() {
       muted: false,
       cameraOff: false,
       facingMode: "user",
-      mediaMode: "simulated",
+      mediaMode: "pending",
     });
   }
 
@@ -1399,64 +2163,89 @@ export default function VicetagramPage() {
   const activeStoriesList = allStories.filter((s) => s.expires_at > nowTs);
   const myActiveStories = activeStoriesList.filter((s) => s.player_id === activeHandle);
   const myMemoryStories = allStories.filter((s) => s.player_id === activeHandle);
+  const reelPosts = posts.filter((post) => post.media_type === "video" && post.video_url);
 
   async function handlePublishStory(e) {
     e.preventDefault();
     if (isBanned) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida: no puedes publicar contenido hasta que termine la sanción."); return; }
     setErrorMsg("");
 
     if (!storyTextDraft.trim() && !storyImageFile) {
-      setErrorMsg("Agrega una foto o escribe un texto para tu historia de 24 horas.");
+      setErrorMsg("Agrega una foto, un video o escribe un texto para tu historia de 24 horas.");
+      return;
+    }
+
+    const storyIsVideo = Boolean(storyImageFile && ["video/mp4", "video/webm"].includes(storyImageFile.type));
+    const storyImageTypes = ["image/png", "image/jpeg", "image/webp"];
+    if (storyImageFile && (
+      storyIsVideo
+        ? storyImageFile.size > 100 * 1024 * 1024
+        : !storyImageTypes.includes(storyImageFile.type) || storyImageFile.size > 20 * 1024 * 1024
+    )) {
+      setErrorMsg(storyIsVideo
+        ? "El video de la historia debe ser MP4 o WEBM y pesar máximo 100 MB."
+        : "La historia debe ser PNG, JPG o WEBP y pesar máximo 20 MB.");
       return;
     }
 
     setLoading(true);
+    let uploadedStoryRef = "";
     try {
-      let uploadedStoryUrl = "";
       if (storyImageFile) {
-        const safeName = `stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+        const storyBucket = storyIsVideo ? "reels-private" : "captures-private";
+        const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        await sbFetch(`/storage/v1/object/${storyBucket}/${safeName}`, {
           method: "POST",
           isUpload: true,
           body: storyImageFile,
         });
-        uploadedStoryUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+        uploadedStoryRef = storyBucket + "/" + safeName;
       }
 
-      const createdAt = Date.now();
-      const expiresAt = createdAt + TWENTY_FOUR_HOURS_MS;
-      const newStory = {
-        id: createdAt,
+      const expiresAt = new Date(Date.now() + TWENTY_FOUR_HOURS_MS).toISOString();
+      const storyPayload = {
+        player_id: activeHandle,
+        image_url: storyIsVideo ? null : (uploadedStoryRef || null),
+        media_type: storyIsVideo ? "video" : "image",
+        video_url: storyIsVideo ? uploadedStoryRef : null,
+        story_text: storyTextDraft.trim() || null,
+        close_friends_only: Boolean(storyCloseFriendsOnly),
+        expires_at: expiresAt,
+      };
+      const inserted = await sbFetch("/rest/v1/stories", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(storyPayload),
+      });
+      const row = Array.isArray(inserted) ? inserted[0] : inserted;
+      if (!row?.id) throw new Error("Supabase no devolvió el ID de la historia.");
+
+      const mediaReference = storyIsVideo ? row.video_url : row.image_url;
+      const signedMediaUrl = mediaReference ? await signStorageReference(mediaReference) : "";
+      const createdAt = Date.parse(row.created_at) || Date.now();
+      const normalizedStory = {
+        ...row,
+        id: row.id,
         player_id: activeHandle,
         display_name: activeDisplayName,
         avatar_url: avatarUrl,
-        text: storyTextDraft.trim(),
-        image_url: uploadedStoryUrl,
-        close_friends: storyCloseFriendsOnly,
+        text: row.story_text || "",
+        image_url: storyIsVideo ? "" : signedMediaUrl,
+        video_url: storyIsVideo ? signedMediaUrl : "",
+        media_type: row.media_type || (storyIsVideo ? "video" : "image"),
+        close_friends: Boolean(row.close_friends_only),
+        close_friends_only: Boolean(row.close_friends_only),
         created_at: createdAt,
-        expires_at: expiresAt,
+        expires_at: Date.parse(row.expires_at) || Date.parse(expiresAt),
         viewers: [],
       };
 
-      const nextStories = [newStory, ...allStories];
-      setAllStories(nextStories);
-      writeLocalJson("vicetagram_stories_global", nextStories);
-
-      try {
-        await sbFetch("/rest/v1/stories", {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            display_name: activeDisplayName,
-            avatar_url: avatarUrl,
-            text: storyTextDraft.trim(),
-            image_url: uploadedStoryUrl,
-            close_friends: storyCloseFriendsOnly,
-            expires_at: new Date(expiresAt).toISOString(),
-          }),
-        });
-      } catch {}
+      setAllStories((prev) => {
+        const next = [normalizedStory, ...prev.filter((story) => String(story.id) !== String(row.id))];
+        writeLocalJson("vicetagram_stories_global", next);
+        return next;
+      });
 
       setStoryTextDraft("");
       setStoryImageFile(null);
@@ -1464,7 +2253,16 @@ export default function VicetagramPage() {
       setStoryComposerOpen(false);
       setInfoMsg("Historia publicada por 24 horas. Luego quedará en tus Recuerdos.");
     } catch (err) {
-      setErrorMsg(`No se pudo subir la historia: ${err?.message || "Error"}`);
+      if (uploadedStoryRef) {
+        const objectRef = storageObjectFromValue(uploadedStoryRef);
+        if (objectRef) {
+          const encodedPath = objectRef.path.split("/").map(encodeURIComponent).join("/");
+          try {
+            await sbFetch("/storage/v1/object/" + objectRef.bucket + "/" + encodedPath, { method: "DELETE" });
+          } catch {}
+        }
+      }
+      setErrorMsg(`No se pudo publicar la historia: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
     }
@@ -1490,18 +2288,94 @@ export default function VicetagramPage() {
     setInfoMsg(`Agregada a Destacadas: "${title}"`);
   }
 
-  function toggleCloseFriend(targetHandle) {
-    const isCf = closeFriends.includes(targetHandle);
-    const nextCf = isCf
-      ? closeFriends.filter((h) => h !== targetHandle)
-      : [...closeFriends, targetHandle];
-    setCloseFriends(nextCf);
-    writeLocalJson(`vicetagram_closefriends_${activeHandle}`, nextCf);
-    setInfoMsg(
-      isCf
-        ? `@${targetHandle} quitado de Mejores Amigos.`
-        : `@${targetHandle} agregado a Mejores Amigos.`
-    );
+  async function toggleCloseFriend(targetHandle) {
+    const handle = String(targetHandle || "").trim();
+    if (!handle || handle === activeHandle) return;
+    const isCf = closeFriends.includes(handle);
+
+    try {
+      if (isCf) {
+        await sbFetch(
+          "/rest/v1/close_friends?owner_player=eq." + encodeURIComponent(activeHandle) +
+            "&friend_player=eq." + encodeURIComponent(handle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/close_friends", {
+          method: "POST",
+          body: JSON.stringify({ owner_player: activeHandle, friend_player: handle }),
+        });
+      }
+      await syncCloseFriends(activeHandle);
+      setInfoMsg(isCf
+        ? "@" + handle + " quitado de Mejores Amigos."
+        : "@" + handle + " agregado a Mejores Amigos.");
+    } catch {
+      setCloseFriends((prev) => {
+        const next = isCf ? prev.filter((item) => item !== handle) : [...prev, handle];
+        writeLocalJson("vicetagram_closefriends_" + activeHandle, next);
+        return next;
+      });
+      setInfoMsg("Lista de Mejores Amigos actualizada solo en este dispositivo; falta sincronizar la migración.");
+    }
+  }
+
+  async function toggleBlockUser(targetHandle) {
+    const handle = String(targetHandle || "").trim();
+    if (!handle || handle === activeHandle) return;
+    const alreadyBlocked = blockedUsers.includes(handle);
+
+    try {
+      if (alreadyBlocked) {
+        await sbFetch(
+          "/rest/v1/user_blocks?blocker_player=eq." + encodeURIComponent(activeHandle) +
+            "&blocked_player=eq." + encodeURIComponent(handle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/user_blocks", {
+          method: "POST",
+          body: JSON.stringify({ blocker_player: activeHandle, blocked_player: handle }),
+        });
+        const requestFilter = "or=(and(from_player.eq." + activeHandle + ",to_player.eq." + handle +
+          "),and(from_player.eq." + handle + ",to_player.eq." + activeHandle + "))";
+        try {
+          await sbFetch("/rest/v1/friend_requests?" + encodeURIComponent(requestFilter), { method: "DELETE" });
+        } catch {}
+        if (activeChatHandle === handle) setActiveChatHandle(null);
+      }
+      await syncBlockedUsers(activeHandle);
+      if (!alreadyBlocked && inspectedUser?.player_id === handle) setInspectedUser(null);
+      setInfoMsg(alreadyBlocked ? "Cuenta desbloqueada." : "Cuenta bloqueada. Se ocultaron sus publicaciones y se restringieron mensajes.");
+    } catch {
+      setBlockedUsers((prev) => {
+        const next = alreadyBlocked ? prev.filter((item) => item !== handle) : [...prev, handle];
+        writeLocalJson("vicetagram_blocked_" + activeHandle, next);
+        return next;
+      });
+      setInfoMsg("Bloqueo actualizado solo en este dispositivo; falta sincronizar la migración de seguridad.");
+    }
+  }
+
+  async function submitUserReport() {
+    if (!reportTargetHandle || reportTargetHandle === activeHandle) return;
+    try {
+      await sbFetch("/rest/v1/user_reports", {
+        method: "POST",
+        body: JSON.stringify({
+          reporter_player: activeHandle,
+          reported_player: reportTargetHandle,
+          reason: reportReason,
+          details: reportDetails.trim() || null,
+        }),
+      });
+      setReportModalOpen(false);
+      setReportDetails("");
+      setReportTargetHandle("");
+      setInfoMsg("Reporte enviado. El equipo de moderación lo revisará.");
+    } catch (error) {
+      setErrorMsg("No se pudo enviar el reporte: " + (error?.message || "aplica primero la migración de reportes."));
+    }
   }
 
   function toggleListMembership(listSetter, storageKey, currentList, targetHandle, label) {
@@ -1532,6 +2406,7 @@ export default function VicetagramPage() {
     const cleanTarget = (targetHandle || "").trim();
     const cleanText = (text || "").trim();
     if (!cleanTarget || !cleanText) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida para enviar mensajes."); return; }
 
     setSendingMsg(true);
     try {
@@ -1564,12 +2439,157 @@ export default function VicetagramPage() {
     }
   }
 
-  function markPeerAsRead(peerHandle) {
+  async function sendChatMediaFile(file, mediaType, durationSeconds = null) {
+    if (!file || !activeHandle || !activeChatHandle || chatMediaBusy) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida para enviar archivos por mensaje."); return; }
+    const allowed = mediaType === "image"
+      ? ["image/jpeg", "image/png", "image/webp"]
+      : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
+    // MediaRecorder suele devolver MIME con parámetros (p. ej. audio/webm;codecs=opus).
+    // Validamos el tipo base para no rechazar notas de voz grabadas por el propio navegador.
+    const normalizedMimeType = (file.type || "").split(";")[0].trim().toLowerCase();
+    const maxBytes = mediaType === "image" ? 12 * 1024 * 1024 : 20 * 1024 * 1024;
+    if (!allowed.includes(normalizedMimeType) || file.size > maxBytes) {
+      setErrorMsg(mediaType === "image"
+        ? "La foto debe ser JPG, PNG o WEBP y pesar hasta 12 MB."
+        : "El audio debe usar un formato compatible y pesar hasta 20 MB.");
+      return;
+    }
+
+    setChatMediaBusy(true);
+    setErrorMsg("");
+    try {
+      const ext = (file.name.split(".").pop() || (mediaType === "image" ? "jpg" : "webm"))
+        .toLowerCase().replace(/[^a-z0-9]/g, "");
+      const objectPath = `${activeHandle}/${activeChatHandle}/${crypto.randomUUID()}.${ext}`;
+      await sbFetch(`/storage/v1/object/dm-media/${objectPath.split("/").map(encodeURIComponent).join("/")}`, {
+        method: "POST",
+        isUpload: true,
+        headers: { "Content-Type": file.type, "x-upsert": "false" },
+        body: file,
+      });
+
+      await sbFetch("/rest/v1/direct_messages", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: activeChatHandle,
+          body: "",
+          liked: false,
+          media_type: mediaType,
+          media_path: objectPath,
+          media_mime_type: file.type,
+          media_size_bytes: file.size,
+          duration_seconds: durationSeconds,
+          client_message_id: crypto.randomUUID(),
+        }),
+      });
+      await syncDirectMessages(activeHandle);
+    } catch (err) {
+      setErrorMsg(`No se pudo enviar el archivo: ${err?.message || "error"}.`);
+    } finally {
+      setChatMediaBusy(false);
+    }
+  }
+
+  async function startVoiceRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setErrorMsg("Tu navegador no admite grabación de voz.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferred = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, preferred ? { mimeType: preferred } : undefined);
+      voiceChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) voiceChunksRef.current.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const mime = recorder.mimeType || "audio/webm";
+        const blob = new Blob(voiceChunksRef.current, { type: mime });
+        voiceChunksRef.current = [];
+        if (blob.size) {
+          const extension = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
+          const voiceFile = new File([blob], `voice-message.${extension}`, { type: mime });
+          await sendChatMediaFile(voiceFile, "audio", Math.max(1, Math.round((Date.now() - recorder.startedAt) / 1000)));
+        }
+      };
+      recorder.startedAt = Date.now();
+      voiceRecorderRef.current = recorder;
+      recorder.start(250);
+      setIsRecordingVoice(true);
+    } catch (err) {
+      setErrorMsg(`No se pudo acceder al micrófono: ${err?.message || "permiso denegado"}.`);
+    }
+  }
+
+  function stopVoiceRecording(cancel = false) {
+    const recorder = voiceRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    if (cancel) {
+      recorder.onstop = () => recorder.stream?.getTracks?.().forEach((track) => track.stop());
+      voiceChunksRef.current = [];
+    }
+    setIsRecordingVoice(false);
+    recorder.stop();
+    voiceRecorderRef.current = null;
+  }
+
+  async function updateChatTyping(isTyping) {
+    if (!activeHandle || !activeChatHandle) return;
+    try {
+      await sbFetch("/rest/v1/direct_message_presence?on_conflict=sender_id,recipient_id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: activeChatHandle,
+          typing_until: isTyping ? new Date(Date.now() + 5000).toISOString() : null,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    } catch (err) {
+      console.warn("No se pudo actualizar el indicador de escritura:", err?.message || err);
+    }
+  }
+
+  async function refreshPeerTyping(peerHandle = activeChatHandle) {
+    if (!activeHandle || !peerHandle) return;
+    try {
+      const rows = await sbFetch(
+        `/rest/v1/direct_message_presence?sender_id=eq.${encodeURIComponent(peerHandle)}&recipient_id=eq.${encodeURIComponent(activeHandle)}&select=typing_until&limit=1`
+      );
+      const typing = Boolean(rows?.[0]?.typing_until && Date.parse(rows[0].typing_until) > Date.now());
+      setChatPeerTyping(typing);
+    } catch {
+      setChatPeerTyping(false);
+    }
+  }
+
+  async function markPeerAsRead(peerHandle) {
     setUnreadPeers((prev) => {
       const next = prev.filter((h) => h !== peerHandle);
       writeLocalJson(`vicetagram_unread_peers_${activeHandle}`, next);
       return next;
     });
+
+    if (!activeHandle || !peerHandle) return;
+    try {
+      await sbFetch(
+        `/rest/v1/direct_messages?sender_id=eq.${encodeURIComponent(peerHandle)}&recipient_id=eq.${encodeURIComponent(activeHandle)}&read_at=is.null`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ delivered_at: new Date().toISOString(), read_at: new Date().toISOString() }),
+        }
+      );
+      await syncDirectMessages(activeHandle);
+    } catch (err) {
+      setErrorMsg(`No se pudo guardar el visto: ${err?.message || "error de conexión"}.`);
+    }
   }
 
   async function toggleMessageLike(targetHandle, msgId) {
@@ -1582,7 +2602,7 @@ export default function VicetagramPage() {
     setChatThreads(nextThreads);
     writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
 
-    if (typeof msgId === "number") {
+    if (msgId !== null && msgId !== undefined && msgId !== "") {
       try {
         await sbFetch(`/rest/v1/direct_messages?id=eq.${encodeURIComponent(msgId)}`, {
           method: "PATCH",
@@ -1594,24 +2614,35 @@ export default function VicetagramPage() {
 
   async function handleFollowOrAddUser(targetHandle) {
     if (!targetHandle || targetHandle === activeHandle) return;
-    const alreadyFollowing = friendRequests.some(
+    const existingRequest = friendRequests.find(
       (r) => r.from_player === activeHandle && r.to_player === targetHandle
     );
 
-    if (alreadyFollowing) {
-      setInfoMsg(`Ya sigues a @${targetHandle}.`);
+    if (existingRequest) {
+      const message = existingRequest.status === "pending"
+        ? "Tu solicitud para @" + targetHandle + " está pendiente."
+        : existingRequest.status === "accepted"
+        ? "Ya sigues a @" + targetHandle + "."
+        : "La solicitud anterior a @" + targetHandle + " fue rechazada.";
+      setInfoMsg(message);
       return;
     }
 
+    const targetProfile = directoryProfiles.find((profile) => profile.player_id === targetHandle);
+    const requestStatus = targetProfile?.is_private ? "pending" : "accepted";
     const newRel = {
       id: Date.now(),
       from_player: activeHandle,
       to_player: targetHandle,
-      status: "accepted",
+      status: requestStatus,
     };
 
     setFriendRequests((prev) => [newRel, ...prev]);
-    setInfoMsg(`Ahora sigues a @${targetHandle}.`);
+    setInfoMsg(
+      requestStatus === "pending"
+        ? "Solicitud enviada a @" + targetHandle + "."
+        : "Ahora sigues a @" + targetHandle + "."
+    );
 
     try {
       await sbFetch("/rest/v1/friend_requests", {
@@ -1620,31 +2651,63 @@ export default function VicetagramPage() {
         body: JSON.stringify({
           from_player: activeHandle,
           to_player: targetHandle,
-          status: "accepted",
+          status: requestStatus,
         }),
       });
       await refreshAllData();
-    } catch {}
+    } catch (error) {
+      setErrorMsg("No se pudo enviar la solicitud: " + (error?.message || "error de conexión") + ".");
+    }
+  }
+
+  async function respondToFriendRequest(requestId, decision) {
+    if (!["accepted", "declined"].includes(decision)) return;
+    const request = friendRequests.find((item) => String(item.id) === String(requestId));
+    if (!request || request.to_player !== activeHandle || request.status !== "pending") return;
+
+    try {
+      await sbFetch(
+        "/rest/v1/friend_requests?id=eq." + encodeURIComponent(requestId) +
+          "&to_player=eq." + encodeURIComponent(activeHandle) + "&status=eq.pending",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status: decision }),
+        }
+      );
+      await refreshAllData();
+      setInfoMsg(
+        decision === "accepted"
+          ? "Aceptaste la solicitud de @" + request.from_player + "."
+          : "Rechazaste la solicitud de @" + request.from_player + "."
+      );
+    } catch (error) {
+      setErrorMsg("No se pudo actualizar la solicitud: " + (error?.message || "error de conexión") + ".");
+    }
   }
 
   async function handleRequestPasswordRecovery(e) {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
+
     const cleanEmail = recoverEmail.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes("@")) {
       setErrorMsg("Ingresa el correo electrónico registrado en tu cuenta.");
       return;
     }
+
     setLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      const authClient = getSupabaseBrowserClient();
+      const { error } = await authClient.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: window.location.origin + "/auth/callback?next=/reset-password",
       });
       if (error) throw error;
-      setInfoMsg("Si el correo está registrado, recibirás un enlace seguro para restablecer la contraseña.");
+      setRecoverCodeInput("");
+      setRecoverStep("reset");
+      setInfoMsg("Te enviamos un enlace o código de recuperación a tu correo. Sigue las instrucciones del mensaje y vuelve aquí para confirmar el código si te lo solicita.");
     } catch (err) {
-      setErrorMsg(err?.message || "No se pudo enviar el correo de recuperación.");
+      setErrorMsg(err?.message || "No se pudo enviar el correo de recuperación. Inténtalo nuevamente.");
     } finally {
       setLoading(false);
     }
@@ -1654,6 +2717,12 @@ export default function VicetagramPage() {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
+
+    const recoveryCode = recoverCodeInput.trim();
+    if (!recoveryCode) {
+      setErrorMsg("Ingresa el código recibido por correo.");
+      return;
+    }
     if (!newPasswordValid) {
       setErrorMsg("La nueva contraseña debe tener 8+ caracteres, 1 mayúscula y 1 número.");
       return;
@@ -1662,64 +2731,114 @@ export default function VicetagramPage() {
       setErrorMsg("Las contraseñas no coinciden.");
       return;
     }
+
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) throw error;
+      const cleanEmail = recoverEmail.trim().toLowerCase();
+      const authClient = getSupabaseBrowserClient();
+      const { error: verifyError } = await authClient.auth.verifyOtp({
+        email: cleanEmail,
+        token: recoveryCode,
+        type: "recovery",
+      });
+      if (verifyError) throw verifyError;
+      const { error: updateError } = await authClient.auth.updateUser({ password: newPassword });
+      if (updateError) throw updateError;
+      await authClient.auth.signOut();
+
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("vicetagram_access_token");
+        window.sessionStorage.removeItem("vicetagram_refresh_token");
+      }
+      setPassword("");
+      setRecoverCodeInput("");
       setNewPassword("");
       setConfirmPassword("");
-      setInfoMsg("Contraseña actualizada correctamente.");
-      setScreen("app");
+      setRecoverStep("request");
+      setAuthTab("login");
+      setScreen("auth");
+      setInfoMsg("Tu contraseña fue actualizada correctamente. Ya puedes iniciar sesión.");
     } catch (err) {
-      setErrorMsg(err?.message || "No se pudo actualizar la contraseña.");
+      setErrorMsg(err?.message || "No se pudo actualizar la contraseña. Comprueba el código e inténtalo de nuevo.");
     } finally {
       setLoading(false);
     }
   }
 
-  async function setStarsForHandle(targetHandle, newStarCount) {
-    const clamped = Math.max(0, Math.min(6, newStarCount));
-    const bannedFlag = clamped >= 6;
+  async function submitModerationAppeal(e) {
+    e.preventDefault();
+    const message = moderationAppealText.trim();
+    if (message.length < 10 || message.length > 2000 || !activeHandle) return;
+    try {
+      const actions = await sbFetch(
+        "/rest/v1/moderation_actions?target_player=eq." + encodeURIComponent(activeHandle) + "&order=created_at.desc&limit=1&select=id"
+      );
+      const latestAction = Array.isArray(actions) ? actions[0] : null;
+      await sbFetch("/rest/v1/moderation_appeals", {
+        method: "POST",
+        body: JSON.stringify({
+          action_id: latestAction?.id || null,
+          player_id: activeHandle,
+          message,
+        }),
+      });
+      setModerationAppealText("");
+      setInfoMsg("Apelación enviada. El equipo administrador podrá revisar la sanción.");
+    } catch (error) {
+      setErrorMsg("No se pudo enviar la apelación: " + (error?.message || "inténtalo nuevamente") + ".");
+    }
+  }
+
+  async function setStarsForHandle(targetHandle, newStarCount, restrictionHours = null, reason = "") {
+    const clamped = Math.max(0, Math.min(5, newStarCount));
+    const bannedFlag = false;
+
+    try {
+      const moderationRows = await sbFetch("/rest/v1/rpc/admin_set_profile_moderation_v2", {
+        method: "POST",
+        body: JSON.stringify({
+          p_target_player_id: targetHandle,
+          p_warning_stars: clamped,
+          p_restriction_hours: restrictionHours,
+          p_reason: reason || null,
+        }),
+      });
+      var moderationResult = Array.isArray(moderationRows) ? moderationRows[0] : moderationRows;
+    } catch (error) {
+      setErrorMsg("No se pudo cambiar la moderación: " + (error?.message || "se requieren permisos de propietario") + ".");
+      return { clamped, bannedFlag, updated: false };
+    }
 
     mergeProfileCache(targetHandle, {
       warning_stars: clamped,
-      is_banned: bannedFlag,
+      is_banned: false,
+      moderation_restricted_until: moderationResult?.moderation_restricted_until || null,
+      moderation_reason: moderationResult?.moderation_reason || "",
     });
 
     if (targetHandle === activeHandle) {
       setWarningStars(clamped);
-      setIsBanned(bannedFlag);
-      if (bannedFlag) {
-        setErrorMsg("6 estrellas alcanzadas: cuenta baneada.");
-        setScreen("banned");
-      }
+      setIsBanned(false);
+      setModerationRestrictedUntil(moderationResult?.moderation_restricted_until || null);
+      setModerationReason(moderationResult?.moderation_reason || "");
+      setInfoMsg(clamped >= 3 ? `Cuenta restringida hasta ${new Date(moderationResult?.moderation_restricted_until).toLocaleString()}.` : "Restricción retirada. La cuenta vuelve a tener todas sus funciones.");
     }
 
     setDirectoryProfiles((prev) =>
       prev.map((p) =>
         p.player_id === targetHandle
-          ? { ...p, warning_stars: clamped, is_banned: bannedFlag }
+          ? { ...p, warning_stars: clamped, is_banned: false, moderation_restricted_until: moderationResult?.moderation_restricted_until || null, moderation_reason: moderationResult?.moderation_reason || "" }
           : p
       )
     );
 
     if (inspectedUser?.player_id === targetHandle) {
       setInspectedUser((prev) =>
-        prev ? { ...prev, warning_stars: clamped, is_banned: bannedFlag } : prev
+        prev ? { ...prev, warning_stars: clamped, is_banned: false, moderation_restricted_until: moderationResult?.moderation_restricted_until || null, moderation_reason: moderationResult?.moderation_reason || "" } : prev
       );
     }
 
-    try {
-      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(targetHandle)}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          warning_stars: clamped,
-          is_banned: bannedFlag,
-        }),
-      });
-    } catch {}
-
-    return { clamped, bannedFlag };
+    return { clamped, bannedFlag, updated: true };
   }
 
   async function handleRunCommand(e) {
@@ -1737,7 +2856,7 @@ export default function VicetagramPage() {
 
     if (cmd === "/ayuda") {
       logReply =
-        "Comandos: /estrella +1 | /estrella -1 | /ban [usuario] | /unban [usuario] | /agregar [usuario] | /ver [usuario] | /privacidad privada|publica | /nota [texto] | /bio [texto] | /ia on|off | /tema oscuro|claro | /dm [usuario] [msg] | /llamada [usuario] | /video [usuario] | /limpiar";
+        "Comandos: /estrella +1 | /estrella -1 | /restringir usuario estrellas(3-5) horas motivo | /ban usuario | /unban usuario | /agregar usuario | /ver usuario | /privacidad privada|publica | /nota texto | /bio texto | /ia on|off | /dm usuario msg | /llamada usuario | /video usuario | /limpiar";
     } else if (cmd === "/privacidad") {
       const makePrivate = arg1.toLowerCase() === "privada";
       await handleTogglePrivacy(makePrivate);
@@ -1745,15 +2864,26 @@ export default function VicetagramPage() {
     } else if (cmd === "/estrella") {
       const delta = arg1 === "-1" ? -1 : 1;
       const { clamped } = await setStarsForHandle(activeHandle, warningStars + delta);
-      logReply = `Estrellas de @${activeHandle}: ${clamped}/5 (6 ★ = baneo).`;
+      logReply = `Estrellas de @${activeHandle}: ${clamped}/5. ${clamped >= 3 ? "Restricción activa." : "Sin restricción."}`;
+    } else if (cmd === "/restringir") {
+      const target = parts[1] || activeHandle;
+      const requestedStars = Number(parts[2]);
+      const hours = Number(parts[3]);
+      const reason = parts.slice(4).join(" ") || "Incumplimiento de las normas de la comunidad";
+      if (!Number.isInteger(requestedStars) || requestedStars < 3 || requestedStars > 5 || !Number.isInteger(hours) || hours < 1 || hours > 720) {
+        logReply = "Uso: /restringir usuario estrellas(3-5) horas(1-720) motivo";
+      } else {
+        const result = await setStarsForHandle(target, requestedStars, hours, reason);
+        logReply = result.updated ? `@${target}: ${requestedStars} estrellas. Restricción por ${hours} horas. La cuenta permanece activa.` : "No se pudo aplicar la restricción.";
+      }
     } else if (cmd === "/ban") {
       const target = arg1 || activeHandle;
-      await setStarsForHandle(target, 6);
-      logReply = `Usuario @${target} baneado (6 estrellas).`;
+      await setStarsForHandle(target, 5, 168, "Sanción máxima aplicada por administración");
+      logReply = `@${target} recibió 5 estrellas y una restricción de 7 días. Su cuenta sigue activa.`;
     } else if (cmd === "/unban") {
       const target = arg1 || activeHandle;
       await setStarsForHandle(target, 0);
-      logReply = `Usuario @${target} desbaneado (0 estrellas).`;
+      logReply = `Restricción retirada a @${target}. La cuenta sigue activa.`;
     } else if (cmd === "/agregar") {
       if (arg1) {
         await handleFollowOrAddUser(arg1);
@@ -1846,26 +2976,33 @@ export default function VicetagramPage() {
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signUp({
+      const authClient = getSupabaseBrowserClient();
+      const { data, error } = await authClient.auth.signUp({
         email: cleanEmail,
         password,
         options: {
-          data: { player_id: cleanId, display_name: cleanDisplay, account_type: accountType },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          data: {
+            player_id: cleanId,
+            display_name: cleanDisplay,
+            account_type: accountType,
+            psn_online_id: psnOnlineId.trim() || null,
+            psn_link_status: psnOnlineId.trim() ? "pending_verification" : "not_linked",
+          },
+          emailRedirectTo: window.location.origin + "/auth/callback",
         },
       });
       if (error) throw error;
-      if (data.session && data.user) {
-        const loggedUser = { id: data.user.id, player_id: cleanId, display_name: cleanDisplay, email: cleanEmail, account_type: accountType };
-        setCurrentUser(loggedUser);
-        setScreen("app");
-        window.location.assign("/");
-      } else {
-        setInfoMsg("Cuenta creada. Revisa tu correo para confirmar la dirección y luego inicia sesión.");
-        setAuthTab("login");
+      if (data.session?.access_token) {
+        window.sessionStorage.setItem("vicetagram_access_token", data.session.access_token);
+        if (data.session.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", data.session.refresh_token);
       }
+      setInfoMsg(psnOnlineId.trim()
+        ? "Cuenta creada. Revisa tu correo y confirma la dirección. Tu ID de PlayStation quedó guardado como pendiente de verificación; todavía no está vinculado ni verificado por Sony."
+        : "Cuenta creada. Revisa tu correo y confirma la dirección. Después podrás iniciar sesión con tu contraseña.");
+      setAuthTab("login");
+      setScreen("auth");
     } catch (err) {
-      setErrorMsg(`No se pudo crear la cuenta: ${err?.message || "Error de autenticación"}`);
+      setErrorMsg("Error al registrar: " + (err?.message || "No se pudo crear la cuenta"));
     } finally {
       setLoading(false);
     }
@@ -1882,91 +3019,46 @@ export default function VicetagramPage() {
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      const authClient = getSupabaseBrowserClient();
+      const { data, error } = await authClient.auth.signInWithPassword({ email: cleanEmail, password });
       if (error) throw error;
-      const metadata = data.user?.user_metadata || {};
-      const resolvedId = metadata.player_id || cleanEmail.split("@")[0];
+      const sessionData = data.session;
+      const userMeta = data.user?.user_metadata || {};
+      const resolvedId = userMeta.player_id || "";
+      if (!sessionData?.access_token || !resolvedId) {
+        throw new Error("La cuenta autenticada no contiene una sesión o identificador de jugador válido. Contacta al administrador.");
+      }
+      window.sessionStorage.setItem("vicetagram_access_token", sessionData.access_token);
+      if (sessionData.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", sessionData.refresh_token);
+      const matchingProfiles = await sbFetch(
+        "/rest/v1/profiles?player_id=eq." + encodeURIComponent(resolvedId) + "&select=player_id,display_name,account_type,is_owner,role&limit=2"
+      );
+      if (!Array.isArray(matchingProfiles) || matchingProfiles.length !== 1) {
+        throw new Error(matchingProfiles?.length > 1
+          ? "Hay más de un perfil para este identificador. Contacta al administrador."
+          : "La autenticación fue correcta, pero no se encontró tu perfil vinculado. Contacta al administrador.");
+      }
+      const profile = matchingProfiles[0];
       const loggedUser = {
         id: data.user.id,
-        player_id: resolvedId,
-        display_name: metadata.display_name || resolvedId,
+        player_id: profile.player_id,
+        display_name: profile.display_name || profile.player_id,
         email: cleanEmail,
-        account_type: metadata.account_type || "cuenta básica",
+        account_type: profile.account_type || userMeta.account_type || "cuenta básica",
+        is_owner: Boolean(profile.is_owner || profile.role === "owner"),
+        role: profile.role || "user",
+        access_token: sessionData.access_token,
+        refresh_token: sessionData.refresh_token || null,
       };
-      setPlayerId(resolvedId);
+      setPlayerId(loggedUser.player_id);
       setCurrentUser(loggedUser);
-      await hydrateUserProfile(loggedUser);
-      window.location.assign("/");
-    } catch (err) {
-      setErrorMsg(`Error al iniciar sesión: ${err?.message || "Credenciales inválidas"}`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleVerify2fa(e) {
-    e.preventDefault();
-    setErrorMsg("");
-    setInfoMsg("");
-
-    if (codeInput.trim() !== generatedCode) {
-      setErrorMsg("El código 2FA no coincide.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      if (pendingUser) {
-        const cleanProfile = {
-          player_id: pendingUser.player_id,
-          display_name: pendingUser.display_name || pendingUser.player_id,
-          email: pendingUser.email,
-          account_type: pendingUser.account_type,
-          bio: "",
-          note_bubble: "",
-          music_track: "",
-          avatar_url: "",
-          warning_stars: 0,
-          is_banned: false,
-          is_private: false,
-          created_at: new Date().toISOString(),
-        };
-
-        mergeProfileCache(pendingUser.player_id, cleanProfile);
-
-        try {
-          await sbFetch("/rest/v1/profiles", {
-            method: "POST",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({
-              player_id: cleanProfile.player_id,
-              display_name: cleanProfile.display_name,
-              email: cleanProfile.email,
-              account_type: cleanProfile.account_type,
-              warning_stars: 0,
-              is_banned: false,
-              is_private: false,
-            }),
-          });
-        } catch {}
-
-        setPlayerId(cleanProfile.player_id);
-        setDisplayName(cleanProfile.display_name);
-        setBioText("");
-        setNoteBubble("");
-        setMusicTrack("");
-        setAvatarUrl("");
-        setPrivateAccount(false);
-        setWarningStars(0);
-        setIsBanned(false);
-        setCurrentUser(pendingUser);
-        setPendingUser(null);
-        setCodeInput("");
+      const banned = await hydrateUserProfile(loggedUser);
+      if (!banned) {
         setScreen("app");
         setNavTab("feed");
-        await refreshAllData();
-        setInfoMsg(`Perfil creado para @${cleanProfile.player_id}.`);
       }
+    } catch (err) {
+      setErrorMsg("Error al iniciar sesión: " + (err?.message || "No se pudo autenticar"));
     } finally {
       setLoading(false);
     }
@@ -1982,8 +3074,7 @@ export default function VicetagramPage() {
       bio: bioText,
       note_bubble: noteBubble,
       music_track: musicTrack,
-      avatar_url: avatarUrl,
-      account_type: accountType,
+      avatar_url: storageReferenceFromValue(avatarUrl),
       is_private: privateAccount,
     };
 
@@ -2007,22 +3098,27 @@ export default function VicetagramPage() {
   async function handleAvatarUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 20 * 1024 * 1024) {
+      setErrorMsg("La foto de perfil debe ser PNG, JPG o WEBP y pesar máximo 20 MB.");
+      return;
+    }
     setLoading(true);
     setErrorMsg("");
     try {
-      const safeName = `avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+      const safeName = `${activeHandle}/avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
         method: "POST",
         isUpload: true,
         body: file,
       });
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-      setAvatarUrl(publicUrl);
-      mergeProfileCache(activeHandle, { avatar_url: publicUrl });
+      const avatarRef = "captures-private/" + safeName;
+      const signedAvatarUrl = await signStorageReference(avatarRef);
+      setAvatarUrl(signedAvatarUrl);
+      mergeProfileCache(activeHandle, { avatar_url: avatarRef });
       try {
         await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
           method: "PATCH",
-          body: JSON.stringify({ avatar_url: publicUrl }),
+          body: JSON.stringify({ avatar_url: avatarRef }),
         });
       } catch {}
       setInfoMsg("Foto de perfil subida y guardada.");
@@ -2037,82 +3133,180 @@ export default function VicetagramPage() {
     setErrorMsg("");
     setInfoMsg("");
     setAiFilterApplied(false);
-    const file = e.target.files?.[0] || null;
+    const files = Array.from(e.target.files || []);
 
-    if (!file) {
+    if (!files.length) {
       setSelectedFile(null);
+      setSelectedFiles([]);
       return;
     }
 
-    if (aiFilterEnabled && !isInGameScreenshot(file)) {
-      setSelectedFile(null);
-      setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
+    const validImages = ["image/png", "image/jpeg", "image/webp"];
+    const validVideos = ["video/mp4", "video/webm"];
+    const firstIsVideo = validVideos.includes(files[0].type);
+
+    if (firstIsVideo) {
+      if (files.length !== 1) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("Un Reel debe contener un solo video.");
+        return;
+      }
+      if (files[0].size > 100 * 1024 * 1024) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("El Reel supera el límite de 100 MB.");
+        return;
+      }
+      setSelectedFile(files[0]);
+      setSelectedFiles(files);
+      setInfoMsg("Video listo para publicar como Reel: " + files[0].name);
       return;
     }
 
-    setSelectedFile(file);
-    setInfoMsg(`Captura validada: ${file.name}`);
+    if (files.length > 10) {
+      setSelectedFile(null);
+      setSelectedFiles([]);
+      setErrorMsg("Puedes agregar hasta 10 imágenes por publicación.");
+      return;
+    }
+
+    for (const file of files) {
+      if (!validImages.includes(file.type)) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("No mezcles videos e imágenes. Usa PNG, JPG o WEBP para un carrusel.");
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("Cada imagen debe pesar máximo 20 MB.");
+        return;
+      }
+      if (aiFilterEnabled && !isInGameScreenshot(file)) {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
+        return;
+      }
+    }
+
+    setSelectedFile(files[0]);
+    setSelectedFiles(files);
+    setInfoMsg(files.length > 1
+      ? "Carrusel listo: " + files.length + " imágenes seleccionadas."
+      : "Captura validada: " + files[0].name);
   }
 
   async function handlePublishCapture(e) {
     e.preventDefault();
     if (isBanned) return;
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida: no puedes subir publicaciones ni reels."); return; }
     setErrorMsg("");
     setInfoMsg("");
 
     if (!selectedFile) {
-      setErrorMsg("Selecciona una captura de pantalla del juego.");
+      setErrorMsg("Selecciona una captura, varias imágenes o un video para tu Reel.");
       return;
     }
 
+    const isVideo = ["video/mp4", "video/webm"].includes(selectedFile.type);
+    const uploadFiles = isVideo ? [selectedFile] : (selectedFiles.length ? selectedFiles : [selectedFile]);
     setLoading(true);
     try {
-      const fileToUpload =
-        aiFilterEnabled && aiFilterApplied
-          ? await applyVisualAiFilterToFile(selectedFile)
-          : selectedFile;
+      const bucket = isVideo ? "reels-private" : "captures-private";
+      const folder = isVideo ? "reels" : "posts";
+      const mediaRefs = await Promise.all(uploadFiles.map(async (file, index) => {
+        const fileToUpload =
+          !isVideo && aiFilterEnabled && aiFilterApplied
+            ? await applyVisualAiFilterToFile(file)
+            : file;
+        const safeName = activeHandle + "/" + folder + "/" + Date.now() + "-" + index + "-" +
+          fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        await sbFetch("/storage/v1/object/" + bucket + "/" + safeName, {
+          method: "POST",
+          isUpload: true,
+          body: fileToUpload,
+        });
+        return bucket + "/" + safeName;
+      }));
+      const signedMediaUrls = await Promise.all(mediaRefs.map((reference) => signStorageReference(reference)));
 
-      const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-        method: "POST",
-        isUpload: true,
-        body: fileToUpload,
-      });
+      const postPayload = {
+        player_id: activeHandle,
+        caption: caption.trim() || "",
+        image_url: isVideo ? "" : mediaRefs[0],
+        media_type: isVideo ? "video" : "image",
+        video_url: isVideo ? mediaRefs[0] : null,
+        ai_filter_applied: Boolean(!isVideo && aiFilterEnabled && aiFilterApplied),
+      };
 
-      const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-
+      let createdPost = null;
+      let carouselSaved = true;
       try {
-        await sbFetch("/rest/v1/posts", {
+        const insertedRows = await sbFetch("/rest/v1/posts", {
           method: "POST",
           headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
-          }),
+          body: JSON.stringify(postPayload),
         });
+        createdPost = Array.isArray(insertedRows) ? insertedRows[0] : insertedRows;
+
+        if (!isVideo && mediaRefs.length > 1 && createdPost?.id) {
+          const mediaRows = mediaRefs.map((reference, index) => ({
+            post_id: String(createdPost.id),
+            player_id: activeHandle,
+            media_url: reference,
+            media_order: index,
+            media_type: "image",
+          }));
+          try {
+            await sbFetch("/rest/v1/post_media", {
+              method: "POST",
+              body: JSON.stringify(mediaRows),
+            });
+          } catch {
+            carouselSaved = false;
+          }
+        }
         await refreshAllData();
+        if (!carouselSaved && createdPost?.id) {
+          setPosts((prev) => prev.map((post) => (
+            String(post.id) === String(createdPost.id)
+              ? { ...post, media_items: signedMediaUrls }
+              : post
+          )));
+        }
       } catch {
         setPosts((prev) => [
           {
             id: Date.now(),
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
+            ...postPayload,
+            image_url: isVideo ? "" : signedMediaUrls[0],
+            video_url: isVideo ? signedMediaUrls[0] : null,
+            media_items: isVideo ? [] : signedMediaUrls,
           },
           ...prev,
         ]);
+        carouselSaved = false;
       }
 
       setCaption("");
       setSelectedFile(null);
+      setSelectedFiles([]);
       setAiFilterApplied(false);
-      setInfoMsg("Publicación compartida en tu perfil y en el inicio.");
-      setNavTab("feed");
+      setInfoMsg(
+        isVideo
+          ? "Reel publicado en tu perfil."
+          : mediaRefs.length > 1 && !carouselSaved
+            ? "Publicación creada; el carrusel queda en este dispositivo hasta aplicar su migración."
+            : mediaRefs.length > 1
+              ? "Carrusel de " + mediaRefs.length + " imágenes publicado."
+              : "Publicación compartida en tu perfil y en el inicio."
+      );
+      setNavTab(isVideo ? "reels" : "feed");
     } catch (err) {
-      setErrorMsg(`Error al subir captura: ${err?.message || "TypeError: Failed to fetch"}`);
+      setErrorMsg("Error al publicar el contenido: " + (err?.message || "TypeError: Failed to fetch"));
     } finally {
       setLoading(false);
     }
@@ -2124,44 +3318,163 @@ export default function VicetagramPage() {
     setViewedPost(null);
     setInfoMsg("Publicación eliminada.");
     try {
-      await sbFetch(`/rest/v1/posts?id=eq.${encodeURIComponent(pid)}`, {
+      await sbFetch("/rest/v1/posts?id=eq." + encodeURIComponent(pid), {
         method: "DELETE",
       });
+
+      const mediaValues = postObj.media_type === "video"
+        ? [postObj.video_url]
+        : (Array.isArray(postObj.media_items) && postObj.media_items.length
+          ? postObj.media_items
+          : [postObj.image_url]);
+      const objectRefs = mediaValues.map(storageObjectFromValue).filter(Boolean);
+      await Promise.all(objectRefs.map(async (objectRef) => {
+        const encodedPath = objectRef.path.split("/").map(encodeURIComponent).join("/");
+        try {
+          await sbFetch("/storage/v1/object/" + objectRef.bucket + "/" + encodedPath, { method: "DELETE" });
+        } catch {}
+      }));
     } catch {}
   }
 
   async function handleSendChatMessage(e) {
     e.preventDefault();
-    if (isBanned || sendingMsg || !activeChatHandle || !chatInput.trim()) return;
+    if (isBanned || isModerationRestricted || sendingMsg || !activeChatHandle || !chatInput.trim()) { if (isModerationRestricted) setErrorMsg("Tu cuenta está temporalmente restringida para enviar mensajes."); return; }
     const text = chatInput.trim();
     setChatInput("");
     setErrorMsg("");
     await sendRemoteDirectMessage(activeChatHandle, text);
   }
 
-  function toggleLikePost(pid, postAuthor = "") {
-    const isAlreadyLiked = likedPostIds.includes(pid);
-    setLikedPostIds((prev) => {
-      const next = isAlreadyLiked ? prev.filter((x) => x !== pid) : [...prev, pid];
-      writeLocalJson(`vicetagram_likes_${activeHandle}`, next);
-      return next;
+  function isPostLiked(pid) {
+    return likedPostIds.some((id) => String(id) === String(pid));
+  }
+
+  function isPostSaved(pid) {
+    return savedPostIds.some((id) => String(id) === String(pid));
+  }
+
+  function getPostMediaItems(post) {
+    const items = Array.isArray(post?.media_items) ? post.media_items.filter(Boolean) : [];
+    if (items.length) return items;
+    return post?.image_url ? [post.image_url] : [];
+  }
+
+  function getPostCarouselIndex(postId, total) {
+    if (!total) return 0;
+    const current = Number(postCarouselIndexes[String(postId)] || 0);
+    return Math.max(0, Math.min(total - 1, current));
+  }
+
+  function movePostCarousel(postId, delta, total) {
+    if (total < 2) return;
+    setPostCarouselIndexes((prev) => {
+      const current = Number(prev[String(postId)] || 0);
+      const next = (current + delta + total) % total;
+      return { ...prev, [String(postId)]: next };
     });
-    if (!isAlreadyLiked && postAuthor && postAuthor !== activeHandle) {
-      pushNotification(
-        `A @${activeHandle} le gustó tu publicación`,
-        `Interacción en publicación de @${postAuthor}`,
-        "post",
-        pid,
-        "likes",
-        postAuthor
-      );
+  }
+
+  async function sharePost(post) {
+    if (!post) return;
+    const shareText = [`@${post.player_id} en Vicetagram`, post.caption || "Mira esta publicación de la comunidad GTA VI."].join("\n");
+    const shareUrl = typeof window !== "undefined" ? window.location.origin : "";
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: "Vicetagram", text: shareText, url: shareUrl });
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+        setInfoMsg("Texto y enlace de Vicetagram copiados para compartir.");
+        return;
+      }
+      setInfoMsg("Tu navegador no permite compartir automáticamente. Puedes compartir @" + post.player_id);
+    } catch (error) {
+      if (error?.name !== "AbortError") setErrorMsg("No se pudo abrir la opción para compartir.");
     }
   }
 
-  function toggleSavePost(pid) {
+  async function toggleLikePost(pid, postAuthor = "") {
+    if (isModerationRestricted) { setErrorMsg("Durante la restricción solo puedes dar Me gusta a los comentarios."); return; }
+    const postId = String(pid);
+    const isAlreadyLiked = isPostLiked(postId);
+
+    try {
+      if (isAlreadyLiked) {
+        await sbFetch(
+          "/rest/v1/post_likes?post_id=eq." + encodeURIComponent(postId) +
+            "&player_id=eq." + encodeURIComponent(activeHandle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/post_likes", {
+          method: "POST",
+          body: JSON.stringify({ post_id: postId, player_id: activeHandle }),
+        });
+      }
+    } catch (error) {
+      const next = isAlreadyLiked
+        ? likedPostIds.filter((id) => String(id) !== postId)
+        : [...likedPostIds.map(String), postId];
+      setLikedPostIds(next);
+      writeLocalJson("vicetagram_likes_" + activeHandle, next);
+      setPosts((prev) => prev.map((post) => (
+        String(post.id) === postId
+          ? { ...post, likes: Math.max(0, (Number(post.likes) || 0) + (isAlreadyLiked ? -1 : 1)) }
+          : post
+      )));
+      setInfoMsg("Me gusta guardado en este dispositivo; falta sincronizar la migración de interacciones.");
+      return;
+    }
+
+    setLikedPostIds((prev) => {
+      const next = isAlreadyLiked
+        ? prev.filter((id) => String(id) !== postId)
+        : [...prev.map(String), postId];
+      writeLocalJson("vicetagram_likes_" + activeHandle, next);
+      return next;
+    });
+    setPosts((prev) => prev.map((post) => (
+      String(post.id) === postId
+        ? { ...post, likes: Math.max(0, (Number(post.likes) || 0) + (isAlreadyLiked ? -1 : 1)) }
+        : post
+    )));
+
+  }
+
+  async function toggleSavePost(pid) {
+    const postId = String(pid);
+    const isAlreadySaved = isPostSaved(postId);
+
+    try {
+      if (isAlreadySaved) {
+        await sbFetch(
+          "/rest/v1/saved_posts?post_id=eq." + encodeURIComponent(postId) +
+            "&player_id=eq." + encodeURIComponent(activeHandle),
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/saved_posts", {
+          method: "POST",
+          body: JSON.stringify({ post_id: postId, player_id: activeHandle }),
+        });
+      }
+    } catch {
+      const next = isAlreadySaved
+        ? savedPostIds.filter((id) => String(id) !== postId)
+        : [...savedPostIds.map(String), postId];
+      setSavedPostIds(next);
+      writeLocalJson("vicetagram_saved_" + activeHandle, next);
+      setInfoMsg("Publicación guardada en este dispositivo; falta sincronizar la migración de interacciones.");
+      return;
+    }
+
     setSavedPostIds((prev) => {
-      const next = prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid];
-      writeLocalJson(`vicetagram_saved_${activeHandle}`, next);
+      const next = isAlreadySaved
+        ? prev.filter((id) => String(id) !== postId)
+        : [...prev.map(String), postId];
+      writeLocalJson("vicetagram_saved_" + activeHandle, next);
       return next;
     });
   }
@@ -2175,6 +3488,7 @@ export default function VicetagramPage() {
   }
 
   async function addCommentToPost(pid, text, postAuthor = "") {
+    if (isModerationRestricted) { setErrorMsg("Tu cuenta está temporalmente restringida para comentar."); return; }
     if (!text.trim()) return;
     const cleanComment = text.trim();
     const commentObj = { id: Date.now(), author: activeHandle, text: cleanComment };
@@ -2189,27 +3503,64 @@ export default function VicetagramPage() {
     });
 
     try {
-      await sbFetch("/rest/v1/post_comments", {
+      await sbFetch("/rest/v1/comments", {
         method: "POST",
         body: JSON.stringify({
           post_id: pid,
-          author_id: activeHandle,
+          player_id: activeHandle,
           body: cleanComment,
         }),
       });
     } catch {}
 
-    if (postAuthor && postAuthor !== activeHandle) {
-      pushNotification(
-        `@${activeHandle} comentó en tu publicación`,
-        cleanComment,
-        "post",
-        pid,
-        "comments",
-        postAuthor
+
+  }
+
+  async function markNotificationRead(notificationId) {
+    if (!notificationId) return;
+    setNotifications((prev) => {
+      const updated = prev.map((notification) =>
+        String(notification.id) === String(notificationId) ? { ...notification, read: true } : notification
       );
+      writeLocalJson("vicetagram_notifs_" + activeHandle, updated);
+      return updated;
+    });
+
+    if (notificationsSyncAvailable && activeHandle) {
+      try {
+        await sbFetch(
+          "/rest/v1/notifications?id=eq." + encodeURIComponent(notificationId) +
+            "&recipient_player=eq." + encodeURIComponent(activeHandle),
+          { method: "PATCH", body: JSON.stringify({ is_read: true }) }
+        );
+      } catch {}
     }
   }
+
+  async function markAllNotificationsRead() {
+    if (notificationsSyncAvailable && activeHandle) {
+      try {
+        await sbFetch(
+          "/rest/v1/notifications?recipient_player=eq." + encodeURIComponent(activeHandle) + "&is_read=eq.false",
+          {
+            method: "PATCH",
+            body: JSON.stringify({ is_read: true }),
+          }
+        );
+        await syncNotifications(activeHandle);
+        return;
+      } catch {}
+    }
+
+    setNotifications((prev) => {
+      const marked = prev.map((notification) => ({ ...notification, read: true }));
+      writeLocalJson("vicetagram_notifs_" + activeHandle, marked);
+      return marked;
+    });
+  }
+
+  const viewedMediaItems = viewedPost ? getPostMediaItems(viewedPost) : [];
+  const viewedMediaIndex = viewedPost ? getPostCarouselIndex(viewedPost.id, viewedMediaItems.length) : 0;
 
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
   const unreadDmCount = unreadPeers.length;
@@ -2234,6 +3585,24 @@ export default function VicetagramPage() {
       )
     : otherRegisteredUsers;
 
+  const normalizedExploreQuery = searchQuery.trim().toLocaleLowerCase();
+  const filteredExplorePosts = posts.filter((post) => {
+    if (blockedUsers.includes(post.player_id)) return false;
+    if (!normalizedExploreQuery) return true;
+    const author = directoryProfiles.find((profile) => profile.player_id === post.player_id);
+    const searchable = [
+      post.caption,
+      post.player_id,
+      author?.display_name,
+    ].filter(Boolean).join(" ").toLocaleLowerCase();
+    return searchable.includes(normalizedExploreQuery) ||
+      (normalizedExploreQuery.startsWith("#") && searchable.includes(normalizedExploreQuery.slice(1)));
+  });
+  const trendingExploreTags = Array.from(new Set(
+    posts.flatMap((post) => (String(post.caption || "").match(/#[\\p{L}\\p{N}_]+/gu) || [])
+      .map((tag) => tag.toLocaleLowerCase()))
+  )).slice(0, 8);
+
   const allConversationHandles = Array.from(
     new Set([...Object.keys(chatThreads), ...myFollowingList, ...myFollowersList])
   ).filter((h) => h && h !== activeHandle && !blockedUsers.includes(h));
@@ -2245,9 +3614,9 @@ export default function VicetagramPage() {
     const hasMessages = (chatThreads[handle] || []).length > 0;
 
     const matchesSearch =
-      !searchQuery.trim() ||
-      handle.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-      (prof?.display_name || "").toLowerCase().includes(searchQuery.trim().toLowerCase());
+      !inboxSearch.trim() ||
+      handle.toLowerCase().includes(inboxSearch.trim().toLowerCase()) ||
+      (prof?.display_name || "").toLowerCase().includes(inboxSearch.trim().toLowerCase());
 
     if (!matchesSearch) return false;
 
@@ -2258,6 +3627,12 @@ export default function VicetagramPage() {
       return isConnected && !closeFriends.includes(handle);
     }
     return isConnected || closeFriends.includes(handle) || hasMessages;
+  }).sort((a, b) => {
+    const aMessages = chatThreads[a] || [];
+    const bMessages = chatThreads[b] || [];
+    const aId = Number(aMessages[aMessages.length - 1]?.id) || 0;
+    const bId = Number(bMessages[bMessages.length - 1]?.id) || 0;
+    return bId - aId;
   });
 
   const inspectedPosts = inspectedUser
@@ -2278,7 +3653,7 @@ export default function VicetagramPage() {
 
   const displayedProfilePosts =
     profileGridTab === "saved"
-      ? posts.filter((p) => savedPostIds.includes(p.id))
+      ? posts.filter((p) => isPostSaved(p.id))
       : profileGridTab === "repost"
       ? posts.filter((p) => repostedPostIds.includes(p.id))
       : myPosts;
@@ -2294,6 +3669,7 @@ export default function VicetagramPage() {
 
   return (
     <main
+      className={screen === "app" ? "vt-app-shell" : "vt-auth-shell"}
       style={{
         minHeight: "100vh",
         backgroundColor: theme.bgOuter,
@@ -2305,6 +3681,7 @@ export default function VicetagramPage() {
       }}
     >
       <div
+        className={screen === "app" ? "vt-app-frame" : "vt-auth-frame"}
         style={{
           width: "100%",
           maxWidth: "430px",
@@ -2399,6 +3776,8 @@ export default function VicetagramPage() {
                   ? formatDuration(callState.seconds)
                   : callState.status === "ringing_in"
                   ? "Llamada entrante..."
+                  : callState.status === "connecting"
+                  ? "Conectando audio/video..."
                   : "Llamando..."}
               </span>
             </div>
@@ -2435,9 +3814,11 @@ export default function VicetagramPage() {
                 <div style={{ fontSize: "20px", fontWeight: 900 }}>@{callState.peer}</div>
                 <div style={{ fontSize: "12px", color: "#A1A1AA", marginTop: "4px" }}>
                   {callState.status === "connected"
-                    ? `En línea · ${callState.mediaMode === "real" ? "Audio/Video WebRTC" : "Sala activa"}`
+                    ? "Conexión WebRTC establecida"
                     : callState.status === "ringing_in"
                     ? "Responde para iniciar la conversación"
+                    : callState.status === "connecting"
+                    ? "Negociando conexión entre dispositivos..."
                     : "Esperando respuesta..."}
                 </div>
               </div>
@@ -2588,11 +3969,6 @@ export default function VicetagramPage() {
                 type="button"
                 onClick={() => {
                   setNotificationsOpen(true);
-                  setNotifications((prev) => {
-                    const marked = prev.map((n) => ({ ...n, read: true }));
-                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
-                    return marked;
-                  });
                 }}
                 aria-label="Centro de notificaciones"
                 style={{
@@ -2655,11 +4031,6 @@ export default function VicetagramPage() {
                 type="button"
                 onClick={() => {
                   setNotificationsOpen(true);
-                  setNotifications((prev) => {
-                    const marked = prev.map((n) => ({ ...n, read: true }));
-                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
-                    return marked;
-                  });
                 }}
                 style={{
                   position: "relative",
@@ -2695,7 +4066,7 @@ export default function VicetagramPage() {
 
               <button
                 type="button"
-                onClick={() => setDarkMode(!darkMode)}
+                onClick={() => setActiveSubModal("accessibility")}
                 style={{
                   padding: "5px 9px",
                   borderRadius: "999px",
@@ -2753,19 +4124,19 @@ export default function VicetagramPage() {
         {screen === "banned" && (
           <div style={{ padding: "28px 18px", textAlign: "center", display: "grid", gap: "12px" }}>
             <div style={{ fontSize: "18px", fontWeight: 900, color: "#EF4444" }}>
-              6 ESTRELLAS — CUENTA BANEADA
+              CUENTA SUSPENDIDA POR REVISIÓN ADMINISTRATIVA
             </div>
             <div style={{ display: "flex", justifyContent: "center" }}>
-              <GoldStarRow count={5} max={5} size={22} />
+              <GoldStarRow count={5} size={22} />
             </div>
             <p style={{ margin: 0, fontSize: "13px", color: theme.muted }}>
-              El perfil <strong>{activeHandle}</strong> alcanzó 6 estrellas y el acceso está bloqueado.
+              El acceso a esta cuenta está suspendido por una decisión administrativa.
             </p>
             <button
               type="button"
-              onClick={async () => {
-                await supabase.auth.signOut();
-                window.location.assign("/login");
+              onClick={() => {
+                setCurrentUser(null);
+                setScreen("auth");
               }}
               style={{
                 padding: "10px",
@@ -2818,7 +4189,7 @@ export default function VicetagramPage() {
                 position: "absolute",
                 inset: 0,
                 background:
-                  "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.62) 55%, rgba(0,0,0,0.78) 100%)",
+                  "linear-gradient(180deg, rgba(18,8,28,0.12) 0%, rgba(18,8,28,0.22) 55%, rgba(18,8,28,0.36) 100%)",
                 zIndex: 1,
               }}
             />
@@ -2886,7 +4257,7 @@ export default function VicetagramPage() {
 
               {authTab === "login" ? (
                 <form onSubmit={handleLoginSubmit} style={{ display: "grid", gap: "10px" }}>
-                  <input
+                  <input id="vicetagram-field-1"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -2902,7 +4273,7 @@ export default function VicetagramPage() {
                       boxSizing: "border-box",
                     }}
                   />
-                  <input
+                  <input id="vicetagram-field-2"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -2960,7 +4331,7 @@ export default function VicetagramPage() {
                 </form>
               ) : (
                 <form onSubmit={handleRegisterSubmit} style={{ display: "grid", gap: "10px" }}>
-                  <input
+                  <input id="vicetagram-field-3"
                     type="text"
                     value={playerId}
                     onChange={(e) => setPlayerId(e.target.value)}
@@ -2976,7 +4347,7 @@ export default function VicetagramPage() {
                       boxSizing: "border-box",
                     }}
                   />
-                  <input
+                  <input id="vicetagram-field-4"
                     type="text"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
@@ -2992,7 +4363,34 @@ export default function VicetagramPage() {
                       boxSizing: "border-box",
                     }}
                   />
-                  <input
+                  <div style={{ display: "grid", gap: "6px" }}>
+                    <label htmlFor="vicetagram-psn-id" style={{ color: "#E4E4E7", fontSize: "12px", fontWeight: 700 }}>
+                      ID de PlayStation Network (opcional)
+                    </label>
+                    <input
+                      id="vicetagram-psn-id"
+                      type="text"
+                      value={psnOnlineId}
+                      onChange={(e) => setPsnOnlineId(e.target.value.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16))}
+                      placeholder="Ej. Nixco_Neitor"
+                      autoComplete="off"
+                      maxLength={16}
+                      style={{
+                        width: "100%",
+                        padding: "11px 12px",
+                        borderRadius: "10px",
+                        border: "1px solid rgba(255,255,255,0.18)",
+                        backgroundColor: "rgba(28, 28, 30, 0.88)",
+                        color: "#FFFFFF",
+                        fontSize: "13px",
+                        boxSizing: "border-box",
+                      }}
+                    />
+                    <span style={{ color: "#A1A1AA", fontSize: "11px", lineHeight: 1.4 }}>
+                      Guardaremos tu identificador como pendiente de verificación. La conexión oficial con Sony se habilitará cuando Vicetagram tenga acceso autorizado; nunca solicitaremos tu contraseña de PlayStation.
+                    </span>
+                  </div>
+                  <input id="vicetagram-field-5"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -3008,7 +4406,7 @@ export default function VicetagramPage() {
                       boxSizing: "border-box",
                     }}
                   />
-                  <input
+                  <input id="vicetagram-field-6"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -3029,7 +4427,7 @@ export default function VicetagramPage() {
                     <span>{pwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}</span>
                     <span>{pwdChecks.hasNumber ? "✓ 1 número" : "1 número"}</span>
                   </div>
-                  <select
+                  <select id="vicetagram-field-7"
                     value={accountType}
                     onChange={(e) => setAccountType(e.target.value)}
                     style={{
@@ -3066,7 +4464,7 @@ export default function VicetagramPage() {
             </div>
 
             <div style={{ position: "relative", zIndex: 2, textAlign: "center", fontSize: "11px", color: "#E4E4E7" }}>
-              Vicetagram · Capturas del juego y comunidad
+              Comparte tu mundo en Vice City · Comunidad GTA VI Online
             </div>
           </div>
         )}
@@ -3100,7 +4498,7 @@ export default function VicetagramPage() {
                 <div style={{ fontSize: "12px", color: theme.muted }}>
                   Escribe tu correo electrónico para enviar el código de recuperación.
                 </div>
-                <input
+                <input id="vicetagram-field-8"
                   type="email"
                   value={recoverEmail}
                   onChange={(e) => setRecoverEmail(e.target.value)}
@@ -3138,7 +4536,7 @@ export default function VicetagramPage() {
                 <div style={{ fontSize: "12px", color: theme.muted }}>
                   Correo: <strong>{recoverEmail}</strong>
                 </div>
-                <input
+                <input id="vicetagram-field-9"
                   type="text"
                   maxLength={6}
                   value={recoverCodeInput}
@@ -3156,7 +4554,7 @@ export default function VicetagramPage() {
                     boxSizing: "border-box",
                   }}
                 />
-                <input
+                <input id="vicetagram-field-10"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -3172,7 +4570,7 @@ export default function VicetagramPage() {
                     boxSizing: "border-box",
                   }}
                 />
-                <input
+                <input id="vicetagram-field-11"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -3207,47 +4605,6 @@ export default function VicetagramPage() {
               </form>
             )}
           </div>
-        )}
-
-        {screen === "2fa" && (
-          <form onSubmit={handleVerify2fa} style={{ padding: "22px 18px", display: "grid", gap: "12px" }}>
-            <div style={{ fontSize: "13px", color: theme.text }}>
-              Ingresa el código de 6 dígitos para crear el perfil de <strong>{pendingUser?.player_id}</strong>:
-            </div>
-            <input
-              type="text"
-              maxLength={6}
-              value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value)}
-              placeholder="123456"
-              style={{
-                width: "100%",
-                padding: "11px 12px",
-                borderRadius: "10px",
-                border: `1px solid ${theme.border}`,
-                backgroundColor: theme.inputBg,
-                color: theme.text,
-                fontSize: "16px",
-                letterSpacing: "4px",
-                boxSizing: "border-box",
-              }}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                padding: "11px",
-                borderRadius: "10px",
-                border: "none",
-                background: "linear-gradient(90deg, #581C87 0%, #DB2777 100%)",
-                color: "#FFFFFF",
-                fontWeight: 800,
-                cursor: "pointer",
-              }}
-            >
-              {loading ? "Verificando..." : "Verificar y abrir perfil"}
-            </button>
-          </form>
         )}
 
         {screen === "app" && viewedPost && (
@@ -3295,23 +4652,53 @@ export default function VicetagramPage() {
                 )}
               </div>
 
-              {viewedPost.image_url && (
+              {viewedPost.media_type === "video" && viewedPost.video_url ? (
+                <div style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}>
+                  <video
+                    src={viewedPost.video_url}
+                    controls
+                    autoPlay
+                    playsInline
+                    onPlay={() => { void recordPostView(viewedPost); }}
+                    style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", display: "block" }}
+                  />
+                </div>
+              ) : viewedMediaItems.length > 0 ? (
                 <div
                   onDoubleClick={() => {
-                    if (!likedPostIds.includes(viewedPost.id)) {
+                    if (!isPostLiked(viewedPost.id)) {
                       toggleLikePost(viewedPost.id, viewedPost.player_id);
                       setInfoMsg("Te gustó esta foto ♥");
                     }
                   }}
-                  style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}
+                  style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center", position: "relative" }}
                 >
                   <img
-                    src={viewedPost.image_url}
-                    alt="Captura completa"
-                    style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
+                    src={viewedMediaItems[viewedMediaIndex] || viewedMediaItems[0]}
+                    alt={"Captura " + (viewedMediaIndex + 1)}
+                    style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", display: "block" }}
                   />
+                  {viewedMediaItems.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Imagen anterior"
+                        onClick={() => movePostCarousel(viewedPost.id, -1, viewedMediaItems.length)}
+                        style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "36px", height: "36px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", cursor: "pointer" }}
+                      >‹</button>
+                      <button
+                        type="button"
+                        aria-label="Imagen siguiente"
+                        onClick={() => movePostCarousel(viewedPost.id, 1, viewedMediaItems.length)}
+                        style={{ position: "absolute", right: "12px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "36px", height: "36px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", cursor: "pointer" }}
+                      >›</button>
+                      <div style={{ position: "absolute", bottom: "12px", left: "50%", transform: "translateX(-50%)", padding: "4px 10px", borderRadius: "20px", backgroundColor: "rgba(0,0,0,.65)", color: "#FFFFFF", fontSize: "12px" }}>
+                        {viewedMediaIndex + 1}/{viewedMediaItems.length}
+                      </div>
+                    </>
+                  )}
                 </div>
-              )}
+              ) : null}
 
               <div style={{ padding: "12px 14px", display: "grid", gap: "10px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -3322,13 +4709,13 @@ export default function VicetagramPage() {
                       style={{
                         border: "none",
                         background: "transparent",
-                        color: likedPostIds.includes(viewedPost.id) ? "#EF4444" : theme.text,
+                        color: isPostLiked(viewedPost.id) ? "#EF4444" : theme.text,
                         fontSize: "20px",
                         cursor: "pointer",
                         padding: 0,
                       }}
                     >
-                      {likedPostIds.includes(viewedPost.id) ? "♥" : "♡"}
+                      {isPostLiked(viewedPost.id) ? "♥" : "♡"}
                     </button>
                     <button
                       type="button"
@@ -3351,7 +4738,7 @@ export default function VicetagramPage() {
                     style={{
                       border: "none",
                       background: "transparent",
-                      color: savedPostIds.includes(viewedPost.id) ? "#F59E0B" : theme.text,
+                      color: isPostSaved(viewedPost.id) ? "#F59E0B" : theme.text,
                       fontSize: "19px",
                       cursor: "pointer",
                       padding: 0,
@@ -3365,6 +4752,11 @@ export default function VicetagramPage() {
                   <strong>@{viewedPost.player_id}</strong>{" "}
                   <span style={{ color: theme.muted }}>{viewedPost.caption || "Sin descripción"}</span>
                 </div>
+                {viewedPost.media_type === "video" && viewedPost.player_id === activeHandle && (
+                  <div style={{ fontSize: "11px", color: theme.muted }}>
+                    {viewedPost.views_count || 0} visualizaciones
+                  </div>
+                )}
 
                 <div style={{ display: "grid", gap: "6px", borderTop: `1px solid ${theme.border}`, paddingTop: "8px" }}>
                   <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>Comentarios</div>
@@ -3372,8 +4764,9 @@ export default function VicetagramPage() {
                     <div style={{ fontSize: "12px", color: theme.muted }}>Sé el primero en comentar.</div>
                   ) : (
                     (postComments[viewedPost.id] || []).map((c, idx) => (
-                      <div key={c.id || idx} style={{ fontSize: "12px" }}>
-                        <strong>@{c.author}:</strong> {c.text}
+                      <div key={c.id || idx} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
+                        <span><strong>@{c.author}:</strong> {c.text}</span>
+                        <button type="button" onClick={() => toggleLikeComment(c.id)} disabled={!c.id || !/^[0-9a-f-]{36}$/i.test(String(c.id))} aria-label="Me gusta al comentario" style={{ border: "none", background: "transparent", color: commentLikes.mine.includes(String(c.id)) ? "#F43F5E" : theme.muted, cursor: c.id ? "pointer" : "default", padding: "3px 5px", whiteSpace: "nowrap" }}>♥ {commentLikes.counts[String(c.id)] || 0}</button>
                       </div>
                     ))
                   )}
@@ -3386,7 +4779,7 @@ export default function VicetagramPage() {
                     }}
                     style={{ display: "flex", gap: "6px", marginTop: "4px" }}
                   >
-                    <input
+                    <input id="vicetagram-field-13"
                       type="text"
                       value={commentDraft}
                       onChange={(e) => setCommentDraft(e.target.value)}
@@ -3486,16 +4879,16 @@ export default function VicetagramPage() {
               Tu historia estará visible durante 24 horas y después se guardará automáticamente en tus Recuerdos.
             </div>
             <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
-              <input
+              <input id="vicetagram-field-14"
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"
                 onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
                 style={{ fontSize: "12px", color: theme.text }}
               />
-              <input
+              <input id="vicetagram-field-15"
                 type="text"
                 value={storyTextDraft}
-                onChange={(e) => setStoryTextDraft(e.target.value)}
+                onChange={(e) => setStoryTextDraft(e.target.value.slice(0, 1000))}
                 placeholder="Texto o estado de tu historia..."
                 style={{
                   padding: "10px 12px",
@@ -3507,7 +4900,7 @@ export default function VicetagramPage() {
                 }}
               />
               <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                <input
+                <input id="vicetagram-field-16"
                   type="checkbox"
                   checked={storyCloseFriendsOnly}
                   onChange={(e) => setStoryCloseFriendsOnly(e.target.checked)}
@@ -3586,12 +4979,12 @@ export default function VicetagramPage() {
                         <img
                           src={st.image_url}
                           alt="Recuerdo"
-                          onClick={() => setStoryViewer(st)}
+                          onClick={() => { void openStory(st); }}
                           style={{ width: "100%", height: "120px", objectFit: "cover", borderRadius: "8px", cursor: "pointer" }}
                         />
                       ) : (
                         <div
-                          onClick={() => setStoryViewer(st)}
+                          onClick={() => { void openStory(st); }}
                           style={{
                             height: "120px",
                             borderRadius: "8px",
@@ -3636,6 +5029,10 @@ export default function VicetagramPage() {
 
         {screen === "app" && notificationsOpen && (
           <div
+            className="vt-notifications-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Centro de notificaciones"
             style={{
               position: "absolute",
               inset: 0,
@@ -3650,14 +5047,16 @@ export default function VicetagramPage() {
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>Centro de notificaciones</strong>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <div className="vt-notifications-heading">
+                <div>
+                  <strong>Centro de notificaciones</strong>
+                  <span>{unreadNotifCount > 0 ? unreadNotifCount + " sin leer" : "Estás al día"}</span>
+                </div>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                 <button
                   type="button"
                   onClick={() => {
-                    const marked = notifications.map((n) => ({ ...n, read: true }));
-                    setNotifications(marked);
-                    writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
+                    void markAllNotificationsRead();
                   }}
                   style={{
                     border: `1px solid ${theme.border}`,
@@ -3675,24 +5074,51 @@ export default function VicetagramPage() {
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(false)}
-                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                  aria-label="Cerrar notificaciones"
+                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", minWidth: "40px", minHeight: "40px" }}
                 >
                   ✕
                 </button>
+                </div>
               </div>
             </div>
+            <div className="vt-notification-filters" role="group" aria-label="Filtrar notificaciones">
+              <button type="button" aria-pressed={notificationFilter === "all"} className={notificationFilter === "all" ? "is-active" : ""} onClick={() => setNotificationFilter("all")}>Todas</button>
+              <button type="button" aria-pressed={notificationFilter === "unread"} className={notificationFilter === "unread" ? "is-active" : ""} onClick={() => setNotificationFilter("unread")}>No leídas ({unreadNotifCount})</button>
+            </div>
 
-            {notifications.length === 0 ? (
-              <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                No tienes notificaciones todavía.
+            {friendRequests.some((request) => request.to_player === activeHandle && request.status === "pending") && (
+              <section style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: "12px", border: "1px solid " + theme.border, backgroundColor: theme.card }}>
+                <strong style={{ fontSize: "13px" }}>Solicitudes de seguimiento</strong>
+                {friendRequests
+                  .filter((request) => request.to_player === activeHandle && request.status === "pending")
+                  .map((request) => (
+                    <div key={request.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "12px" }}>@{request.from_player} quiere seguirte</span>
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <button type="button" onClick={() => respondToFriendRequest(request.id, "accepted")} style={{ border: "none", borderRadius: "8px", padding: "7px 10px", background: "#7C3AED", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Aceptar</button>
+                        <button type="button" onClick={() => respondToFriendRequest(request.id, "declined")} style={{ border: "1px solid " + theme.border, borderRadius: "8px", padding: "7px 10px", background: "transparent", color: theme.text, fontWeight: 700, cursor: "pointer" }}>Rechazar</button>
+                      </div>
+                    </div>
+                  ))}
+              </section>
+            )}
+
+            {notifications.filter((n) => notificationFilter === "all" || !n.read).length === 0 ? (
+              <div className="vt-notifications-empty">
+                <span aria-hidden="true">♡</span>
+                <strong>{notificationFilter === "unread" ? "No tienes notificaciones pendientes" : "No tienes notificaciones todavía"}</strong>
+                <p>Cuando haya actividad en tu cuenta, aparecerá aquí.</p>
               </div>
             ) : (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {notifications.map((n) => (
+              <div className="vt-notification-list">
+                {notifications.filter((n) => notificationFilter === "all" || !n.read).map((n) => (
                   <button
                     key={n.id}
                     type="button"
+                    className={"vt-notification-item" + (!n.read ? " is-unread" : "")}
                     onClick={() => {
+                      void markNotificationRead(n.id);
                       setNotificationsOpen(false);
                       if ((n.actionType === "chat" || n.actionType === "call") && n.target) {
                         markPeerAsRead(n.target);
@@ -3704,7 +5130,7 @@ export default function VicetagramPage() {
                       }
                     }}
                     style={{
-                      padding: "10px 12px",
+                      padding: "12px",
                       borderRadius: "14px",
                       border: `1px solid ${!n.read ? "#A855F7" : theme.border}`,
                       backgroundColor: !n.read ? theme.elevated : theme.card,
@@ -3712,18 +5138,53 @@ export default function VicetagramPage() {
                       textAlign: "left",
                       cursor: "pointer",
                       display: "grid",
-                      gap: "2px",
+                      gap: "5px",
+                      width: "100%",
+                      minHeight: "68px",
                     }}
                   >
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+                    <div className="vt-notification-item-top">
                       <strong>{n.title}</strong>
                       <span style={{ color: theme.muted }}>{n.time}</span>
                     </div>
-                    <div style={{ fontSize: "12px", color: theme.muted }}>{n.detail}</div>
+                    <div style={{ fontSize: "12px", color: theme.muted, lineHeight: 1.45 }}>{n.detail}</div>
                   </button>
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {screen === "app" && profileConnectionsOpen && (
+          <div className="vt-profile-connections-backdrop" role="presentation" onClick={() => setProfileConnectionsOpen(false)}>
+            <section className="vt-profile-connections" role="dialog" aria-modal="true" aria-label="Seguidores y seguidos" onClick={(e) => e.stopPropagation()}>
+              <div className="vt-profile-connections-heading">
+                <strong>{profileConnectionsTab === "followers" ? "Seguidores" : "Seguidos"}</strong>
+                <button type="button" aria-label="Cerrar lista" onClick={() => setProfileConnectionsOpen(false)}>✕</button>
+              </div>
+              <div className="vt-profile-connections-tabs">
+                <button type="button" className={profileConnectionsTab === "followers" ? "is-active" : ""} aria-pressed={profileConnectionsTab === "followers"} onClick={() => setProfileConnectionsTab("followers")}>Seguidores ({myFollowersList.length})</button>
+                <button type="button" className={profileConnectionsTab === "following" ? "is-active" : ""} aria-pressed={profileConnectionsTab === "following"} onClick={() => setProfileConnectionsTab("following")}>Seguidos ({myFollowingList.length})</button>
+              </div>
+              <div className="vt-profile-connections-list">
+                {(profileConnectionsTab === "followers" ? myFollowersList : myFollowingList).length === 0 ? (
+                  <p className="vt-profile-connections-empty">Todavía no hay cuentas en esta lista.</p>
+                ) : (profileConnectionsTab === "followers" ? myFollowersList : myFollowingList).map((handle) => {
+                  const profile = directoryProfiles.find((item) => item.player_id === handle);
+                  return (
+                    <button key={handle} type="button" className="vt-profile-connection-row" onClick={() => {
+                      setProfileConnectionsOpen(false);
+                      if (profile) { setInspectedUser(profile); setInspectedTab("posts"); }
+                      else { setSearchQuery(handle); setNavTab("search"); }
+                    }}>
+                      <AvatarImage src={profile?.avatar_url} label={profile?.display_name || handle} size={42} />
+                      <span><strong>{profile?.display_name || handle}</strong><small>@{handle}</small></span>
+                      <span aria-hidden="true">›</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           </div>
         )}
 
@@ -3773,7 +5234,7 @@ export default function VicetagramPage() {
                   ✕
                 </button>
               </div>
-              <input
+              <input id="vicetagram-field-17"
                 type="text"
                 maxLength={60}
                 value={noteBubble}
@@ -3872,6 +5333,71 @@ export default function VicetagramPage() {
           </div>
         )}
 
+        {screen === "app" && reportModalOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 85,
+              backgroundColor: "rgba(0,0,0,.72)",
+              display: "grid",
+              placeItems: "center",
+              padding: "18px",
+            }}
+          >
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                await submitUserReport();
+              }}
+              style={{
+                width: "min(100%, 420px)",
+                backgroundColor: theme.card,
+                color: theme.text,
+                border: "1px solid " + theme.border,
+                borderRadius: "18px",
+                padding: "18px",
+                display: "grid",
+                gap: "12px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                <strong>Reportar a @{reportTargetHandle}</strong>
+                <button type="button" onClick={() => setReportModalOpen(false)} style={{ border: "none", background: "transparent", color: theme.text, cursor: "pointer", fontSize: "18px" }}>✕</button>
+              </div>
+              <label style={{ display: "grid", gap: "6px", fontSize: "12px", color: theme.muted }}>
+                Motivo del reporte
+                <select
+                  value={reportReason}
+                  onChange={(event) => setReportReason(event.target.value)}
+                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid " + theme.border, backgroundColor: theme.elevated, color: theme.text }}
+                >
+                  <option value="spam">Spam o estafa</option>
+                  <option value="harassment">Acoso o amenazas</option>
+                  <option value="impersonation">Suplantación de identidad</option>
+                  <option value="inappropriate_content">Contenido inapropiado</option>
+                  <option value="cheating">Trampas o conducta abusiva</option>
+                  <option value="other">Otro motivo</option>
+                </select>
+              </label>
+              <label style={{ display: "grid", gap: "6px", fontSize: "12px", color: theme.muted }}>
+                Detalles (opcional)
+                <textarea
+                  value={reportDetails}
+                  onChange={(event) => setReportDetails(event.target.value.slice(0, 1000))}
+                  rows={4}
+                  placeholder="Describe brevemente lo ocurrido..."
+                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid " + theme.border, backgroundColor: theme.elevated, color: theme.text, resize: "vertical" }}
+                />
+              </label>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                <button type="button" onClick={() => setReportModalOpen(false)} style={{ padding: "9px 12px", borderRadius: "10px", border: "1px solid " + theme.border, backgroundColor: "transparent", color: theme.text, cursor: "pointer" }}>Cancelar</button>
+                <button type="submit" disabled={!reportTargetHandle} style={{ padding: "9px 12px", borderRadius: "10px", border: "none", backgroundColor: "#4F46E5", color: "#FFFFFF", fontWeight: 700, cursor: "pointer" }}>Enviar reporte</button>
+              </div>
+            </form>
+          </div>
+        )}
+
         {screen === "app" && storyViewer && (
           <div
             style={{
@@ -3896,6 +5422,11 @@ export default function VicetagramPage() {
                     <div style={{ fontSize: "11px", color: "#A1A1AA" }}>
                       {storyViewer.expires_at ? formatTimeRemaining(storyViewer.expires_at) : "Historia activa"}
                     </div>
+                    {storyViewer.player_id === activeHandle && (
+                      <div style={{ fontSize: "11px", color: "#F9A8D4" }}>
+                        {(storyViewer.viewers || []).length} visualizaciones
+                      </div>
+                    )}
                   </div>
                 </div>
                 <button
@@ -3909,7 +5440,15 @@ export default function VicetagramPage() {
             </div>
 
             <div style={{ textAlign: "center", display: "grid", gap: "12px", justifyItems: "center" }}>
-              {storyViewer.image_url ? (
+              {storyViewer.media_type === "video" && storyViewer.video_url ? (
+                <video
+                  src={storyViewer.video_url}
+                  controls
+                  autoPlay
+                  playsInline
+                  style={{ width: "100%", maxHeight: "65vh", objectFit: "contain", borderRadius: "14px", backgroundColor: "#000000" }}
+                />
+              ) : storyViewer.image_url ? (
                 <img
                   src={storyViewer.image_url}
                   alt="Historia"
@@ -3923,56 +5462,66 @@ export default function VicetagramPage() {
               </div>
             </div>
 
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!storyReply.trim()) return;
-                await sendRemoteDirectMessage(
-                  storyViewer.player_id,
-                  `Respondió a tu historia: ${storyReply.trim()}`
-                );
-                if (storyViewer.player_id !== activeHandle) {
-                  pushNotification(
-                    `@${activeHandle} respondió a tu historia`,
-                    storyReply.trim(),
-                    "chat",
-                    activeHandle,
-                    "stories",
-                    activeHandle
-                  );
-                }
-                setInfoMsg(`Respuesta enviada a @${storyViewer.player_id}.`);
-                setStoryReply("");
-              }}
-              style={{
-                backgroundColor: "#27272A",
-                borderRadius: "14px",
-                padding: "8px 12px",
-                display: "flex",
-                gap: "8px",
-              }}
-            >
-              <input
-                type="text"
-                value={storyReply}
-                onChange={(e) => setStoryReply(e.target.value)}
-                placeholder="Responde a esta historia..."
-                style={{
-                  flex: 1,
-                  background: "transparent",
-                  border: "none",
-                  color: "#FFFFFF",
-                  fontSize: "13px",
-                  outline: "none",
-                }}
-              />
-              <button
-                type="submit"
-                style={{ border: "none", background: "transparent", color: "#F472B6", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-              >
-                Enviar
-              </button>
-            </form>
+            {storyViewer.player_id !== activeHandle && (
+              <>
+                <div style={{ display: "flex", justifyContent: "center", gap: "12px" }}>
+                  {["❤️", "😂", "🔥", "😍", "👏"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-label={"Reaccionar " + emoji}
+                      onClick={async () => {
+                        await sendRemoteDirectMessage(storyViewer.player_id, "Reaccionó a tu historia " + emoji);
+                        setInfoMsg("Reacción " + emoji + " enviada a @" + storyViewer.player_id + ".");
+                      }}
+                      style={{ border: "1px solid rgba(255,255,255,.18)", backgroundColor: "#27272A", borderRadius: "999px", padding: "8px 11px", fontSize: "18px", cursor: "pointer" }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!storyReply.trim()) return;
+                    await sendRemoteDirectMessage(
+                      storyViewer.player_id,
+                      "Respondió a tu historia: " + storyReply.trim()
+                    );
+                    setInfoMsg("Respuesta enviada a @" + storyViewer.player_id + ".");
+                    setStoryReply("");
+                  }}
+                  style={{
+                    backgroundColor: "#27272A",
+                    borderRadius: "14px",
+                    padding: "8px 12px",
+                    display: "flex",
+                    gap: "8px",
+                  }}
+                >
+                  <input id="vicetagram-field-18"
+                    type="text"
+                    value={storyReply}
+                    onChange={(e) => setStoryReply(e.target.value)}
+                    placeholder="Responde a esta historia..."
+                    style={{
+                      flex: 1,
+                      background: "transparent",
+                      border: "none",
+                      color: "#FFFFFF",
+                      fontSize: "13px",
+                      outline: "none",
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    style={{ border: "none", background: "transparent", color: "#F472B6", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+                  >
+                    Enviar
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         )}
 
@@ -4001,6 +5550,9 @@ export default function VicetagramPage() {
               </button>
               <strong style={{ fontSize: "15px" }}>
                 {activeSubModal === "notifications_sound" && "Notificaciones y Sonidos"}
+                {activeSubModal === "interaction_controls" && "Interacciones y palabras ocultas"}
+                {activeSubModal === "accessibility" && "Accesibilidad y multimedia"}
+                {activeSubModal === "time_management" && "Administración del tiempo"}
                 {activeSubModal === "meta_account" && "Cuenta de Meta"}
                 {activeSubModal === "activity" && "Tu actividad"}
                 {activeSubModal === "close_friends" && "Mejores amigos"}
@@ -4015,7 +5567,31 @@ export default function VicetagramPage() {
               <span style={{ width: "20px" }} />
             </div>
 
-            {activeSubModal === "notifications_sound" && (
+            
+            {activeSubModal === "interaction_controls" && (
+              <div className="vt-settings-panel">
+                <p>Administra quién puede interactuar contigo y cómo se filtran las conversaciones.</p>
+                <label className="vt-settings-toggle-row"><span><strong>Limitar interacciones</strong><small>Reduce interacciones de cuentas que no sigues.</small></span><input type="checkbox" checked={limitInteractions} onChange={(e) => setLimitInteractions(e.target.checked)} /></label>
+                <label className="vt-settings-field"><strong>Palabras ocultas</strong><small>Separa varias palabras con comas.</small><textarea rows={3} value={hiddenWords} onChange={(e) => setHiddenWords(e.target.value)} placeholder="spam, insultos..." /></label>
+                <div className="vt-settings-summary-row"><span>Bloqueados</span><strong>{blockedUsers.length}</strong></div>
+                <div className="vt-settings-summary-row"><span>Restringidos</span><strong>{restrictedUsers.length}</strong></div>
+                <div className="vt-settings-summary-row"><span>Silenciados</span><strong>{mutedUsers.length}</strong></div>
+                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { ...readLocalJson("vicetagram_settings_" + activeHandle, {}), limitInteractions, hiddenWords }); setInfoMsg("Preferencias de interacción guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
+              </div>
+            )}
+            {activeSubModal === "accessibility" && (
+              <div className="vt-settings-panel">
+                <p>Ajusta la apariencia y el consumo de datos de la aplicación.</p>
+                <label className="vt-settings-toggle-row"><span><strong>Modo oscuro</strong><small>Usar la apariencia oscura de Vicetagram.</small></span><input type="checkbox" checked={darkMode} onChange={(e) => setDarkMode(e.target.checked)} /></label>
+                <label className="vt-settings-field"><strong>Idioma</strong><select value={appLanguage} onChange={(e) => setAppLanguage(e.target.value)}><option>Español</option><option>Español (CL)</option></select></label>
+                <label className="vt-settings-field"><strong>Calidad multimedia</strong><select value={mediaQuality} onChange={(e) => setMediaQuality(e.target.value)}><option>Alta</option><option>Ahorro</option></select></label>
+                <button type="button" className="vt-settings-primary" onClick={() => { writeLocalJson("vicetagram_settings_" + activeHandle, { ...readLocalJson("vicetagram_settings_" + activeHandle, {}), darkMode, appLanguage, mediaQuality }); setInfoMsg("Preferencias de visualización guardadas en este dispositivo."); setActiveSubModal(null); }}>Guardar preferencias</button>
+              </div>
+            )}
+            {activeSubModal === "time_management" && (
+              <div className="vt-settings-panel"><p>Cuida tu tiempo en Vicetagram.</p><div className="vt-settings-summary-row"><span>Recordatorio de descanso</span><strong>Disponible próximamente</strong></div><p className="vt-settings-note">Esta opción todavía no programa alarmas ni notificaciones.</p></div>
+            )}
+{activeSubModal === "notifications_sound" && (
               <div style={{ display: "grid", gap: "12px" }}>
                 <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "#121212", border: "1px solid #262626", display: "grid", gap: "10px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -4040,7 +5616,7 @@ export default function VicetagramPage() {
 
                   <label style={{ display: "grid", gap: "6px", fontSize: "12px" }}>
                     <span>Tono de notificación (Web Audio)</span>
-                    <select
+                    <select id="vicetagram-field-19"
                       value={soundTone}
                       onChange={(e) => {
                         setSoundTone(e.target.value);
@@ -4057,7 +5633,7 @@ export default function VicetagramPage() {
 
                   <label style={{ display: "grid", gap: "4px", fontSize: "12px" }}>
                     <span>Volumen: {Math.round(soundVolume * 100)}%</span>
-                    <input
+                    <input id="vicetagram-field-20"
                       type="range"
                       min="0.05"
                       max="1"
@@ -4100,7 +5676,7 @@ export default function VicetagramPage() {
                   ].map((item) => (
                     <label key={item.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span>{item.label}</span>
-                      <input
+                      <input id="vicetagram-field-21"
                         type="checkbox"
                         checked={notifPrefs[item.key]}
                         onChange={(e) => setNotifPrefs((prev) => ({ ...prev, [item.key]: e.target.checked }))}
@@ -4117,7 +5693,7 @@ export default function VicetagramPage() {
                   <strong>Cuenta de Meta · @{activeHandle}</strong>
                   <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Correo: {currentUser?.email || email || "Registrado"}</span>
                   <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Tipo de perfil: {accountType}</span>
-                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Estrellas de advertencia: {warningStars}/5 (6 ★ = baneo)</span>
+                  <span style={{ color: "#A1A1AA", fontSize: "12px" }}>Estrellas de advertencia: {warningStars}/5</span>
                 </div>
                 <button
                   type="button"
@@ -4193,7 +5769,7 @@ export default function VicetagramPage() {
                           onClick={() => {
                             if (activeSubModal === "close_friends") toggleCloseFriend(handle);
                             else if (activeSubModal === "blocked")
-                              toggleListMembership(setBlockedUsers, "vicetagram_blocked", blockedUsers, handle, "Bloqueados");
+                              void toggleBlockUser(handle);
                             else if (activeSubModal === "favorites")
                               toggleListMembership(setFavoriteUsers, "vicetagram_favorites", favoriteUsers, handle, "Favoritos");
                             else if (activeSubModal === "muted")
@@ -4256,7 +5832,7 @@ export default function VicetagramPage() {
                   }}
                   style={{ display: "flex", gap: "6px" }}
                 >
-                  <input
+                  <input id="vicetagram-field-22"
                     type="text"
                     value={helpInput}
                     onChange={(e) => setHelpInput(e.target.value)}
@@ -4273,7 +5849,7 @@ export default function VicetagramPage() {
             {activeSubModal === "commands_console" && (
               <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "14px", backgroundColor: "#121212", border: "1px solid #262626" }}>
                 <form onSubmit={handleRunCommand} style={{ display: "flex", gap: "6px" }}>
-                  <input
+                  <input id="vicetagram-field-23"
                     type="text"
                     value={commandInput}
                     onChange={(e) => setCommandInput(e.target.value)}
@@ -4305,7 +5881,7 @@ export default function VicetagramPage() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", borderRadius: "10px", backgroundColor: "#1C1C1E" }}>
                   <div>
                     <div style={{ fontSize: "13px" }}>Estrellas ({warningStars}/5)</div>
-                    <GoldStarRow count={warningStars} max={5} size={15} />
+                    <GoldStarRow count={warningStars} size={15} />
                   </div>
                   <div style={{ display: "flex", gap: "6px" }}>
                     <button
@@ -4329,7 +5905,15 @@ export default function VicetagramPage() {
 
             {activeSubModal === "info_panel" && (
               <div style={{ display: "grid", gap: "10px", fontSize: "12px", color: "#D4D4D8", backgroundColor: "#121212", padding: "14px", borderRadius: "12px", border: "1px solid #262626" }}>
-                <div><strong>Estado del perfil:</strong> {isBanned ? "Baneado (6 ★)" : `Activo (${warningStars}/5 estrellas)`}</div>
+                <div><strong>Estado del perfil:</strong> {isBanned ? "Suspendido por revisión administrativa" : isModerationRestricted ? "Restringido temporalmente" : `Activo (${warningStars}/5 estrellas)`}</div>
+                {isModerationRestricted && <div><strong>Funciones limitadas:</strong> comentar, publicar y enviar mensajes. Puedes seguir viendo contenido y dando Me gusta.</div>}
+                {isModerationRestricted && moderationRestrictedUntil && <div><strong>Fin de la restricción:</strong> {new Date(moderationRestrictedUntil).toLocaleString()}</div>}
+                {moderationReason && <div><strong>Motivo:</strong> {moderationReason}</div>}
+                {isModerationRestricted && <form onSubmit={submitModerationAppeal} style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
+                  <label htmlFor="vicetagram-moderation-appeal" style={{ fontWeight: 700 }}>Apelar esta sanción</label>
+                  <textarea id="vicetagram-moderation-appeal" value={moderationAppealText} onChange={(e) => setModerationAppealText(e.target.value)} minLength={10} maxLength={2000} placeholder="Explica por qué consideras que la sanción debe revisarse (10 a 2000 caracteres)." style={{ minHeight: "88px", padding: "9px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#1C1C1E", color: "#FFFFFF", resize: "vertical" }} />
+                  <button type="submit" disabled={moderationAppealText.trim().length < 10} style={{ padding: "9px 12px", borderRadius: "8px", border: "none", backgroundColor: "#7E22CE", color: "#FFFFFF", fontWeight: 700, cursor: "pointer" }}>Enviar apelación</button>
+                </form>}
                 <div><strong>Privacidad:</strong> {privateAccount ? "Privada" : "Pública"}</div>
                 <div><strong>Calidad multimedia:</strong> {mediaQuality}</div>
                 <div><strong>Idioma:</strong> {appLanguage}</div>
@@ -4389,7 +5973,7 @@ export default function VicetagramPage() {
                       {inspectedUser.is_private ? "🔒 " : ""}
                       {inspectedUser.player_id}
                     </strong>
-                    <GoldStarRow count={inspectedUser.warning_stars || 0} max={5} size={14} />
+                    <GoldStarRow count={inspectedUser.warning_stars || 0} size={14} />
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
@@ -4417,7 +6001,7 @@ export default function VicetagramPage() {
                         type="button"
                         onClick={() => {
                           if (inspectedActiveStory) {
-                            setStoryViewer(inspectedActiveStory);
+                            void openStory(inspectedActiveStory);
                           } else {
                             setEnlargedAvatar({
                               url: inspectedUser.avatar_url,
@@ -4479,7 +6063,7 @@ export default function VicetagramPage() {
                     )}
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px", gap: "6px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 38px 38px 38px", gap: "6px" }}>
                     <button
                       type="button"
                       onClick={() => handleFollowOrAddUser(inspectedUser.player_id)}
@@ -4535,6 +6119,42 @@ export default function VicetagramPage() {
                     >
                       ★
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => { void toggleBlockUser(inspectedUser.player_id); }}
+                      title={blockedUsers.includes(inspectedUser.player_id) ? "Desbloquear cuenta" : "Bloquear cuenta"}
+                      style={{
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: blockedUsers.includes(inspectedUser.player_id) ? "#B91C1C" : theme.elevated,
+                        color: blockedUsers.includes(inspectedUser.player_id) ? "#FFFFFF" : theme.text,
+                        fontWeight: 800,
+                        fontSize: "15px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ⊘
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportTargetHandle(inspectedUser.player_id);
+                        setReportReason("spam");
+                        setReportModalOpen(true);
+                      }}
+                      title="Reportar cuenta"
+                      style={{
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: theme.elevated,
+                        color: theme.text,
+                        fontWeight: 800,
+                        fontSize: "15px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ⚑
+                    </button>
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", borderBottom: `1px solid ${theme.border}`, textAlign: "center" }}>
@@ -4579,20 +6199,25 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.media_type === "video" && p.video_url ? (
+                            <video src={p.video_url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : getPostMediaItems(p).length ? (
+                            <img src={getPostMediaItems(p)[0]} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
               ) : navTab === "feed" ? (
-                <div style={{ display: "grid", gap: "14px" }}>
-                  <div style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 6px" }}>
+                <div className="vt-feed-list" style={{ display: "grid", gap: "14px" }}>
+                  <div className="vt-story-rail" style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "4px 2px 6px" }}>
                     <button
                       type="button"
+                      aria-label={myActiveStories.length > 0 ? "Ver tu historia" : "Crear tu historia"}
                       onClick={() => {
                         if (myActiveStories.length > 0) {
-                          setStoryViewer(myActiveStories[0]);
+                          void openStory(myActiveStories[0]);
                         } else {
                           setStoryComposerOpen(true);
                         }
@@ -4648,7 +6273,8 @@ export default function VicetagramPage() {
                         <button
                           key={st.id}
                           type="button"
-                          onClick={() => setStoryViewer(st)}
+                          aria-label={`Ver historia de ${st.display_name || st.player_id}`}
+                          onClick={() => { void openStory(st); }}
                           style={{
                             display: "grid",
                             justifyItems: "center",
@@ -4681,6 +6307,7 @@ export default function VicetagramPage() {
                         <button
                           key={u.player_id}
                           type="button"
+                          aria-label={`Ver perfil de ${u.display_name || u.player_id}`}
                           onClick={() => setInspectedUser(u)}
                           style={{
                             display: "grid",
@@ -4746,8 +6373,10 @@ export default function VicetagramPage() {
                       .filter((p) => !blockedUsers.includes(p.player_id))
                       .map((p, idx) => {
                         const pid = p.id || idx;
-                        const liked = likedPostIds.includes(pid);
-                        const saved = savedPostIds.includes(pid);
+                        const mediaItems = getPostMediaItems(p);
+                        const mediaIndex = getPostCarouselIndex(pid, mediaItems.length);
+                        const liked = isPostLiked(pid);
+                        const saved = isPostSaved(pid);
                         const reposted = repostedPostIds.includes(pid);
                         const commentsForPost = postComments[pid] || [];
                         const authorProf = directoryProfiles.find((u) => u.player_id === p.player_id);
@@ -4755,6 +6384,7 @@ export default function VicetagramPage() {
                         return (
                           <article
                             key={pid}
+                            className="vt-feed-post"
                             style={{
                               borderRadius: "16px",
                               overflow: "hidden",
@@ -4793,19 +6423,67 @@ export default function VicetagramPage() {
                               </button>
                             </div>
 
-                            {p.image_url && (
+                            {p.media_type === "video" && p.video_url ? (
+                              <div onDoubleClick={() => { if (!liked) toggleLikePost(pid, p.player_id); }}>
+                                <video
+                                  src={p.video_url}
+                                  controls
+                                  playsInline
+                                  preload="metadata"
+                                  onPlay={() => { void recordPostView(p); }}
+                                  style={{ width: "100%", maxHeight: "520px", backgroundColor: "#000000", display: "block" }}
+                                />
+                              </div>
+                            ) : mediaItems.length > 0 ? (
                               <div
                                 onDoubleClick={() => {
                                   if (!liked) toggleLikePost(pid, p.player_id);
                                 }}
+                                onTouchStart={(event) => {
+                                  event.currentTarget.dataset.touchStartX = String(event.touches[0]?.clientX ?? 0);
+                                }}
+                                onTouchEnd={(event) => {
+                                  const startX = Number(event.currentTarget.dataset.touchStartX || 0);
+                                  const endX = Number(event.changedTouches[0]?.clientX ?? startX);
+                                  const deltaX = endX - startX;
+                                  if (mediaItems.length > 1 && Math.abs(deltaX) > 42) {
+                                    movePostCarousel(pid, deltaX < 0 ? 1 : -1, mediaItems.length);
+                                  }
+                                }}
+                                style={{ position: "relative", touchAction: mediaItems.length > 1 ? "pan-y" : "auto" }}
                               >
                                 <img
-                                  src={p.image_url}
-                                  alt="Captura"
+                                  src={mediaItems[mediaIndex] || mediaItems[0]}
+                                  alt={"Captura " + (mediaIndex + 1)}
                                   style={{ width: "100%", maxHeight: "420px", objectFit: "cover", display: "block", cursor: "pointer" }}
                                 />
+                                {mediaItems.length > 1 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="vt-post-carousel-control"
+                                      aria-label="Imagen anterior"
+                                      onClick={(event) => { event.stopPropagation(); movePostCarousel(pid, -1, mediaItems.length); }}
+                                      style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "32px", height: "32px", backgroundColor: "rgba(0,0,0,.55)", color: "#FFFFFF", cursor: "pointer" }}
+                                    >‹</button>
+                                    <button
+                                      type="button"
+                                      className="vt-post-carousel-control"
+                                      aria-label="Imagen siguiente"
+                                      onClick={(event) => { event.stopPropagation(); movePostCarousel(pid, 1, mediaItems.length); }}
+                                      style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", border: "none", borderRadius: "50%", width: "32px", height: "32px", backgroundColor: "rgba(0,0,0,.55)", color: "#FFFFFF", cursor: "pointer" }}
+                                    >›</button>
+                                    <div
+                                      className="vt-post-carousel-indicator"
+                                      aria-live="polite"
+                                      aria-atomic="true"
+                                      style={{ position: "absolute", bottom: "10px", left: "50%", transform: "translateX(-50%)", padding: "3px 9px", borderRadius: "20px", backgroundColor: "rgba(0,0,0,.6)", color: "#FFFFFF", fontSize: "11px" }}>
+                                      {mediaIndex + 1}/{mediaItems.length}
+                                    </div>
+                                  </>
+                                )}
                               </div>
-                            )}
+                            ) : null}
 
                             <div style={{ padding: "10px 12px", display: "grid", gap: "8px" }}>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -4813,16 +6491,18 @@ export default function VicetagramPage() {
                                   <button
                                     type="button"
                                     onClick={() => toggleLikePost(pid, p.player_id)}
-                                    style={{ border: "none", background: "transparent", color: liked ? "#EF4444" : theme.text, fontSize: "20px", cursor: "pointer", padding: 0 }}
+                                    aria-label={liked ? "Quitar Me gusta" : "Me gusta"}
+                                    style={{ border: "none", background: "transparent", color: liked ? "#EF4444" : theme.text, fontSize: "20px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                   >
                                     {liked ? "♥" : "♡"}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setOpenCommentsPostId(openCommentsPostId === pid ? null : pid)}
-                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                    aria-label={`Ver comentarios: ${commentsForPost.length}`}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                   >
-                                    💬
+                                    💬 <span style={{ fontSize: "11px", verticalAlign: "middle" }}>{commentsForPost.length || ""}</span>
                                   </button>
                                   <button
                                     type="button"
@@ -4836,11 +6516,20 @@ export default function VicetagramPage() {
                                   </button>
                                   <button
                                     type="button"
+                                    aria-label="Compartir publicación"
+                                    onClick={() => { void sharePost(p); }}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
+                                  >
+                                    ↗
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Enviar publicación por mensaje"
                                     onClick={() => {
                                       setActiveChatHandle(p.player_id !== activeHandle ? p.player_id : null);
                                       setNavTab("messages");
                                     }}
-                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "17px", cursor: "pointer", padding: 0 }}
+                                    style={{ border: "none", background: "transparent", color: theme.text, fontSize: "17px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                   >
                                     ✈
                                   </button>
@@ -4851,12 +6540,16 @@ export default function VicetagramPage() {
                                     toggleSavePost(pid);
                                     setInfoMsg(saved ? "Quitado de guardados." : "Guardado en tu colección.");
                                   }}
-                                  style={{ border: "none", background: "transparent", color: saved ? "#F59E0B" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0 }}
+                                  aria-label={saved ? "Quitar de guardados" : "Guardar publicación"}
+                                  style={{ border: "none", background: "transparent", color: saved ? "#F59E0B" : theme.text, fontSize: "18px", cursor: "pointer", padding: 0, minWidth: "40px", minHeight: "40px" }}
                                 >
                                   🔖
                                 </button>
                               </div>
 
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: theme.muted }}>
+                                <strong style={{ color: theme.text }}>{Number(p.likes) || 0}</strong> Me gusta
+                              </div>
                               {p.caption && (
                                 <div style={{ fontSize: "13px" }}>
                                   <strong>{p.player_id}</strong>{" "}
@@ -4889,7 +6582,7 @@ export default function VicetagramPage() {
                                     }}
                                     style={{ display: "flex", gap: "6px" }}
                                   >
-                                    <input
+                                    <input id="vicetagram-field-24"
                                       type="text"
                                       value={commentDraft}
                                       onChange={(e) => setCommentDraft(e.target.value)}
@@ -5021,6 +6714,7 @@ export default function VicetagramPage() {
                     </div>
 
                     <div
+                      className="vt-dm-thread"
                       style={{
                         display: "flex",
                         flexDirection: "column",
@@ -5064,7 +6758,14 @@ export default function VicetagramPage() {
                                   wordBreak: "break-word",
                                 }}
                               >
-                                {m.text}
+                                {m.mediaType === "image" && m.mediaUrl ? (
+                                  <a href={m.mediaUrl} target="_blank" rel="noreferrer">
+                                    <img src={m.mediaUrl} alt="Foto enviada en el chat"
+                                      style={{ display: "block", maxWidth: "100%", maxHeight: "280px", borderRadius: "10px", objectFit: "contain" }} />
+                                  </a>
+                                ) : m.mediaType === "audio" && m.mediaUrl ? (
+                                  <audio controls preload="none" src={m.mediaUrl} style={{ maxWidth: "240px", height: "38px" }} />
+                                ) : m.text}
                               </div>
                               <div
                                 style={{
@@ -5080,7 +6781,7 @@ export default function VicetagramPage() {
                                 <span>{m.time || ""}</span>
                                 {isLastSent && (
                                   <span>
-                                    · {m.liked ? "Visto ♥" : m.delivered !== false ? "Enviado" : "Pendiente"}
+                                    · {m.read ? "Visto" : m.delivered ? "Entregado" : "Enviado"}
                                   </span>
                                 )}
                               </div>
@@ -5091,11 +6792,45 @@ export default function VicetagramPage() {
                       <div ref={messagesEndRef} />
                     </div>
 
-                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                      <input
+                    {chatPeerTyping && (
+                      <div style={{ color: theme.muted, fontSize: "11px", padding: "0 4px" }}>
+                        @{activeChatHandle} está escribiendo…
+                      </div>
+                    )}
+                    <form className="vt-dm-composer" onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <input id="vicetagram-field-25" ref={chatPhotoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) sendChatMediaFile(file, "image");
+                          e.target.value = "";
+                        }}
+                      />
+                      <button type="button" disabled={chatMediaBusy || sendingMsg}
+                        onClick={() => chatPhotoInputRef.current?.click()}
+                        title="Enviar foto"
+                        style={{ border: "none", background: "transparent", color: theme.text, fontSize: "20px", cursor: "pointer" }}>＋</button>
+                      <button type="button" disabled={chatMediaBusy || sendingMsg}
+                        onClick={() => isRecordingVoice ? stopVoiceRecording(false) : startVoiceRecording()}
+                        title={isRecordingVoice ? "Detener y enviar nota de voz" : "Grabar nota de voz"}
+                        style={{ border: "none", background: "transparent", color: isRecordingVoice ? "#EF4444" : theme.text, fontSize: "18px", cursor: "pointer" }}>
+                        {isRecordingVoice ? "■" : "🎙"}
+                      </button>
+                      {isRecordingVoice && (
+                        <button type="button" onClick={() => stopVoiceRecording(true)}
+                          title="Cancelar grabación" style={{ border: "none", background: "transparent", color: "#EF4444", cursor: "pointer" }}>✕</button>
+                      )}
+                      <input id="vicetagram-field-26"
                         type="text"
                         value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setChatInput(value);
+                          if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+                          updateChatTyping(Boolean(value.trim()));
+                          if (value.trim()) {
+                            typingTimerRef.current = setTimeout(() => updateChatTyping(false), 3500);
+                          }
+                        }}
                         placeholder={`Mensaje para @${activeChatHandle}...`}
                         style={{
                           flex: 1,
@@ -5176,11 +6911,11 @@ export default function VicetagramPage() {
                       </div>
                     </div>
 
-                    <input
+                    <input id="vicetagram-field-27"
                       type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Buscar en mensajes..."
+                      value={inboxSearch}
+                      onChange={(e) => setInboxSearch(e.target.value)}
+                      placeholder="Buscar conversaciones o jugadores..."
                       style={{
                         width: "100%",
                         padding: "9px 12px",
@@ -5242,7 +6977,7 @@ export default function VicetagramPage() {
                               cursor: "pointer",
                             }}
                           >
-                            {tab.label}
+                            {tab.label}{tab.id === "primary" && unreadDmCount > 0 ? " · " + unreadDmCount : ""}
                           </button>
                         );
                       })}
@@ -5274,9 +7009,10 @@ export default function VicetagramPage() {
                           };
                           const msgs = chatThreads[handle] || [];
                           const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
-                          const isUnread = unreadPeers.includes(handle);
+                          const unreadMessageCount = msgs.filter((message) => !message.fromMe && !message.read).length;
+                          const isUnread = unreadPeers.includes(handle) || unreadMessageCount > 0;
                           const previewText = lastMsg
-                            ? `${lastMsg.fromMe ? "Tú: " : ""}${lastMsg.text}`
+                            ? `${lastMsg.fromMe ? "Tú: " : ""}${lastMsg.mediaType === "image" ? "📷 Foto" : lastMsg.mediaType === "audio" ? "🎙 Nota de voz" : lastMsg.text}`
                             : "Toca para iniciar chat";
 
                           return (
@@ -5339,15 +7075,10 @@ export default function VicetagramPage() {
                                     {previewText}
                                   </span>
                                   {isUnread && (
-                                    <span
-                                      style={{
-                                        width: "8px",
-                                        height: "8px",
-                                        borderRadius: "999px",
-                                        backgroundColor: "#A855F7",
-                                        flexShrink: 0,
-                                      }}
-                                    />
+                                    <span aria-label={String(unreadMessageCount || 1) + " mensajes sin leer"}
+                                      style={{ minWidth: "20px", height: "20px", padding: "0 5px", borderRadius: "999px", backgroundColor: "#A855F7", color: "#FFFFFF", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "10px", fontWeight: 800, flexShrink: 0 }}>
+                                      {unreadMessageCount || "•"}
+                                    </span>
                                   )}
                                 </div>
                               </button>
@@ -5359,92 +7090,84 @@ export default function VicetagramPage() {
                   </div>
                 )
               ) : navTab === "reels" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "16px" }}>Reels y Capturas</strong>
-                    <button
-                      type="button"
-                      onClick={() => setNavTab("create")}
-                      style={{ border: "none", background: "transparent", color: "#C084FC", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-                    >
-                      + Nuevo
-                    </button>
-                  </div>
-
-                  {posts.length === 0 ? (
-                    <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      Aún no hay capturas publicadas.
-                    </div>
+                <section className="vt-reels" aria-label="Reels de Vicetagram">
+                  <header className="vt-reels-header">
+                    <div><span className="vt-explore-eyebrow">VIDEOS DE LA COMUNIDAD</span><h1>Reels</h1><p>Momentos de Vice City en formato vertical.</p></div>
+                    <button type="button" onClick={() => setNavTab("create")} className="vt-reels-create">＋ Crear</button>
+                  </header>
+                  {reelPosts.length === 0 ? (
+                    <div className="vt-explore-empty"><span>▷</span><strong>Aún no hay Reels publicados</strong><p>Cuando la comunidad comparta vídeos, aparecerán aquí.</p><button type="button" onClick={() => setNavTab("create")}>Publicar el primer Reel</button></div>
                   ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "6px" }}>
-                      {posts.map((p, idx) => (
-                        <button
-                          key={p.id || idx}
-                          type="button"
-                          onClick={() => setViewedPost(p)}
-                          style={{
-                            position: "relative",
-                            aspectRatio: "9 / 14",
-                            borderRadius: "12px",
-                            overflow: "hidden",
-                            border: `1px solid ${theme.border}`,
-                            backgroundColor: theme.elevated,
-                            padding: 0,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {p.image_url && (
-                            <img src={p.image_url} alt={p.caption || "Reel"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          )}
-                          <div
-                            style={{
-                              position: "absolute",
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              padding: "8px",
-                              background: "linear-gradient(transparent, rgba(0,0,0,0.85))",
-                              color: "#FFFFFF",
-                              textAlign: "left",
-                              fontSize: "11px",
-                              fontWeight: 700,
-                            }}
-                          >
-                            @{p.player_id}
+                    <div className="vt-reels-grid">
+                      {reelPosts.map((p, idx) => (
+                        <article className="vt-reel-card" key={p.id || idx}>
+                          <video
+                            src={p.video_url}
+                            muted
+                            loop
+                            autoPlay
+                            playsInline
+                            controls
+                            preload="metadata"
+                            aria-label={`Reel publicado por @${p.player_id}`}
+                            onClick={(event) => event.stopPropagation()}
+                          />
+                          <div className="vt-reel-caption">
+                            <strong>@{p.player_id}</strong>
+                            {p.caption ? <span>{p.caption}</span> : null}
+                            <small>{Number(p.views_count) || 0} visualizaciones</small>
                           </div>
-                        </button>
+                          <button type="button" className="vt-reel-open" onClick={() => setViewedPost(p)} aria-label={`Abrir Reel de @${p.player_id}`}>↗</button>
+                        </article>
                       ))}
                     </div>
                   )}
-                </div>
+                </section>
               ) : navTab === "create" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <form
                     onSubmit={handlePublishCapture}
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
-                    <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
-                    <input
-                      type="text"
-                      value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
-                      placeholder="Escribe un pie de foto..."
-                      style={{
-                        padding: "10px 12px",
-                        borderRadius: "10px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "13px",
-                      }}
-                    />
+                    <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación o Reel</div>
+                    <label className="vt-create-upload" htmlFor="vicetagram-field-28">
+                      <span aria-hidden="true">＋</span><strong>Agregar fotos o video</strong>
+                      <small>Hasta 10 fotos por carrusel · 1 video por Reel</small>
+                    </label>
+                    <input id="vicetagram-field-28" className="vt-create-file-input" type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} aria-label="Seleccionar fotos o video" />
+                    {selectedFiles.length > 0 && (
+                      <div className="vt-create-selection" aria-live="polite">
+                        <div className="vt-create-selection-heading">
+                          <strong>{selectedFile?.type?.startsWith("video/") ? "Video seleccionado" : selectedFiles.length === 1 ? "Foto seleccionada" : "Carrusel seleccionado"}</strong>
+                          <span>{selectedFiles.length} {selectedFiles.length === 1 ? "archivo" : "archivos"}</span>
+                          <button type="button" onClick={() => { setSelectedFile(null); setSelectedFiles([]); setAiFilterApplied(false); }}>Quitar todo</button>
+                        </div>
+                        <div className="vt-create-file-list">
+                          {selectedFiles.map((file, index) => (
+                            <div className="vt-create-file-row" key={file.name + "-" + file.size + "-" + index}>
+                              <span className="vt-create-file-icon" aria-hidden="true">{file.type.startsWith("video/") ? "▷" : "▧"}</span>
+                              <span><strong>{file.name}</strong><small>{(file.size / (1024 * 1024)).toFixed(1)} MB</small></span>
+                              <button type="button" aria-label={"Quitar " + file.name} onClick={() => {
+                                const next = selectedFiles.filter((_, fileIndex) => fileIndex !== index);
+                                setSelectedFiles(next); setSelectedFile(next[0] || null); setAiFilterApplied(false);
+                              }}>×</button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <div className="vt-create-caption-wrap">
+                      <textarea id="vicetagram-field-29" value={caption} maxLength={2200} rows={4}
+                        onChange={(e) => setCaption(e.target.value)}
+                        placeholder="Escribe un pie de foto para tu publicación..." aria-label="Pie de foto" />
+                      <span>{caption.length}/2200</span>
+                    </div>
                     {aiFilterEnabled && (
                       <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                        <input
+                        <input id="vicetagram-field-30"
                           type="checkbox"
                           checked={aiFilterApplied}
-                          disabled={!selectedFile}
+                          disabled={!selectedFile || selectedFile.type.startsWith("video/")}
                           onChange={(e) => setAiFilterApplied(e.target.checked)}
                         />
                         Aplicar filtro visual IA (solo en capturas del juego)
@@ -5464,7 +7187,7 @@ export default function VicetagramPage() {
                         cursor: selectedFile && !loading ? "pointer" : "not-allowed",
                       }}
                     >
-                      {loading ? "Subiendo..." : "Compartir publicación"}
+                      {loading ? "Publicando contenido..." : selectedFile?.type?.startsWith("video/") ? "Publicar Reel" : "Compartir publicación"}
                     </button>
                   </form>
 
@@ -5486,140 +7209,149 @@ export default function VicetagramPage() {
                   </button>
                 </div>
               ) : navTab === "search" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <div style={{ display: "flex", gap: "8px" }}>
+                <section className="vt-explore" aria-label="Buscar jugadores en Vicetagram">
+                  <header className="vt-explore-heading">
+                    <div>
+                      <span className="vt-explore-eyebrow">ENCUENTRA JUGADORES</span>
+                      <h1>Buscar</h1>
+                      <p>Busca jugadores por identificador o nombre de perfil.</p>
+                    </div>
+                    <button type="button" className="vt-explore-refresh" onClick={refreshAllData} aria-label="Actualizar cuentas" title="Actualizar">↻</button>
+                  </header>
+                  <label className="vt-explore-search">
+                    <span aria-hidden="true">⌕</span>
                     <input
-                      type="text"
+                      id="vicetagram-search-players"
+                      type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Buscar persona registrada..."
-                      style={{
-                        flex: 1,
-                        padding: "10px 12px",
-                        borderRadius: "12px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "13px",
-                        boxSizing: "border-box",
-                      }}
+                      placeholder="Buscar jugadores..."
+                      aria-label="Buscar jugadores por nombre o identificador"
                     />
-                    <button
-                      type="button"
-                      onClick={refreshAllData}
-                      style={{
-                        padding: "0 12px",
-                        borderRadius: "12px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.elevated,
-                        color: theme.text,
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Actualizar
-                    </button>
-                  </div>
-
-                  <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>
-                    Cuentas registradas ({filteredDirectory.length})
-                  </div>
-
-                  {filteredDirectory.length === 0 ? (
-                    <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      No se encontraron otras cuentas registradas aún.
-                    </div>
-                  ) : (
-                    <div style={{ display: "grid", gap: "8px" }}>
-                      {filteredDirectory.map((u) => {
-                        const isAdded = myFollowingList.includes(u.player_id);
-                        return (
-                          <div
-                            key={u.player_id}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "8px",
-                              padding: "10px",
-                              borderRadius: "12px",
-                              border: `1px solid ${theme.border}`,
-                              backgroundColor: theme.card,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setInspectedUser(u)}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "10px",
-                                border: "none",
-                                background: "transparent",
-                                color: theme.text,
-                                textAlign: "left",
-                                cursor: "pointer",
-                                padding: 0,
-                                flex: 1,
-                                minWidth: 0,
-                              }}
-                            >
-                              <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={40} />
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontWeight: 700, fontSize: "13px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {u.is_private ? "🔒 " : ""}
-                                  {u.display_name || u.player_id}
-                                </div>
-                                <div style={{ fontSize: "11px", color: theme.muted }}>@{u.player_id}</div>
+                    {searchQuery && <button type="button" onClick={() => setSearchQuery("")} aria-label="Limpiar búsqueda">×</button>}
+                  </label>
+                  <section className="vt-explore-account-results" aria-label="Resultados de jugadores">
+                    <div className="vt-explore-section-title"><strong>{searchQuery.trim() ? "Resultados" : "Jugadores de Vicetagram"}</strong><span>{filteredDirectory.length} cuentas</span></div>
+                    {filteredDirectory.length === 0 ? (
+                      <div className="vt-explore-empty"><span>⌕</span><strong>{searchQuery.trim() ? "No encontramos jugadores" : "Aún no hay otros jugadores"}</strong><p>Prueba otro nombre o identificador.</p></div>
+                    ) : (
+                      <div className="vt-explore-account-grid">
+                        {filteredDirectory.map((u) => {
+                          const isAdded = myFollowingList.includes(u.player_id);
+                          return (
+                            <article key={u.player_id} className="vt-explore-account">
+                              <button type="button" className="vt-explore-account-main" onClick={() => setInspectedUser(u)}>
+                                <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={54} />
+                                <span className="vt-explore-account-copy">
+                                  <strong>{u.display_name || u.player_id}</strong>
+                                  <small>@{u.player_id}{u.is_private ? " · Privada" : ""}</small>
+                                  {u.bio ? <small className="vt-explore-bio">{u.bio}</small> : null}
+                                </span>
+                              </button>
+                              <div className="vt-explore-account-actions">
+                                <button type="button" className={isAdded ? "is-following" : "is-follow"} onClick={() => handleFollowOrAddUser(u.player_id)}>{isAdded ? "Siguiendo ✓" : "Seguir"}</button>
+                                <button type="button" className="is-message" onClick={async () => { markPeerAsRead(u.player_id); setActiveChatHandle(u.player_id); setNavTab("messages"); await syncDirectMessages(activeHandle); }}>Mensaje</button>
                               </div>
-                            </button>
-
-                            <div style={{ display: "flex", gap: "5px" }}>
-                              <button
-                                type="button"
-                                onClick={() => handleFollowOrAddUser(u.player_id)}
-                                style={{
-                                  padding: "6px 8px",
-                                  borderRadius: "8px",
-                                  border: "none",
-                                  backgroundColor: isAdded ? theme.elevated : "#4F46E5",
-                                  color: isAdded ? theme.text : "#FFFFFF",
-                                  fontWeight: 700,
-                                  fontSize: "11px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                {isAdded ? "Siguiendo ✓" : "Seguir"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  markPeerAsRead(u.player_id);
-                                  setActiveChatHandle(u.player_id);
-                                  setNavTab("messages");
-                                  await syncDirectMessages(activeHandle);
-                                }}
-                                style={{
-                                  padding: "6px 8px",
-                                  borderRadius: "8px",
-                                  border: `1px solid ${theme.border}`,
-                                  backgroundColor: theme.elevated,
-                                  color: theme.text,
-                                  fontWeight: 700,
-                                  fontSize: "11px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                Mensaje
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </section>
+              ) : navTab === "explore" ? (
+                <section className="vt-explore" aria-label="Explorar publicaciones y tendencias de Vicetagram">
+                  <header className="vt-explore-heading">
+                    <div>
+                      <span className="vt-explore-eyebrow">DESCUBRE LA COMUNIDAD</span>
+                      <h1>Explorar</h1>
+                      <p>Encuentra jugadores, publicaciones y momentos de Vice City.</p>
                     </div>
+                    <button type="button" className="vt-explore-refresh" onClick={refreshAllData} aria-label="Actualizar resultados" title="Actualizar">↻</button>
+                  </header>
+
+                  <label className="vt-explore-search">
+                    <span aria-hidden="true">⌕</span>
+                    <input
+                      id="vicetagram-field-31"
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar personas, publicaciones o #hashtags"
+                      aria-label="Buscar personas, publicaciones o hashtags"
+                    />
+                    {searchQuery && <button type="button" onClick={() => setSearchQuery("")} aria-label="Limpiar búsqueda">×</button>}
+                  </label>
+
+                  <div className="vt-explore-tabs" role="tablist" aria-label="Tipo de resultados">
+                    <button type="button" role="tab" aria-selected={exploreTab === "accounts"} className={exploreTab === "accounts" ? "is-active" : ""} onClick={() => setExploreTab("accounts")}>Personas <span>{filteredDirectory.length}</span></button>
+                    <button type="button" role="tab" aria-selected={exploreTab === "posts"} className={exploreTab === "posts" ? "is-active" : ""} onClick={() => setExploreTab("posts")}>Publicaciones <span>{filteredExplorePosts.length}</span></button>
+                  </div>
+
+                  {!normalizedExploreQuery && trendingExploreTags.length > 0 && (
+                    <section className="vt-explore-trends" aria-label="Hashtags populares en publicaciones">
+                      <div className="vt-explore-section-title"><strong>Temas de la comunidad</strong><span>Desde publicaciones recientes</span></div>
+                      <div className="vt-explore-tag-list">
+                        {trendingExploreTags.map((tag) => (
+                          <button type="button" key={tag} onClick={() => { setSearchQuery(tag); setExploreTab("posts"); }}>{tag}</button>
+                        ))}
+                      </div>
+                    </section>
                   )}
-                </div>
+
+                  {exploreTab === "accounts" ? (
+                    <section className="vt-explore-account-results" aria-label="Cuentas registradas">
+                      <div className="vt-explore-section-title"><strong>{normalizedExploreQuery ? "Resultados de personas" : "Jugadores de Vicetagram"}</strong><span>{filteredDirectory.length} cuentas</span></div>
+                      {filteredDirectory.length === 0 ? (
+                        <div className="vt-explore-empty"><span>⌕</span><strong>No encontramos esa cuenta</strong><p>Prueba con otro nombre o identificador.</p></div>
+                      ) : (
+                        <div className="vt-explore-account-grid">
+                          {filteredDirectory.map((u) => {
+                            const isAdded = myFollowingList.includes(u.player_id);
+                            return (
+                              <article key={u.player_id} className="vt-explore-account">
+                                <button type="button" className="vt-explore-account-main" onClick={() => setInspectedUser(u)}>
+                                  <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={54} />
+                                  <span className="vt-explore-account-copy">
+                                    <strong>{u.display_name || u.player_id}</strong>
+                                    <small>@{u.player_id}{u.is_private ? " · Privada" : ""}</small>
+                                    {u.bio ? <small className="vt-explore-bio">{u.bio}</small> : null}
+                                  </span>
+                                </button>
+                                <div className="vt-explore-account-actions">
+                                  <button type="button" className={isAdded ? "is-following" : "is-follow"} onClick={() => handleFollowOrAddUser(u.player_id)}>{isAdded ? "Siguiendo ✓" : "Seguir"}</button>
+                                  <button type="button" className="is-message" onClick={async () => { markPeerAsRead(u.player_id); setActiveChatHandle(u.player_id); setNavTab("messages"); await syncDirectMessages(activeHandle); }}>Mensaje</button>
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  ) : (
+                    <section className="vt-explore-post-results" aria-label="Publicaciones para explorar">
+                      <div className="vt-explore-section-title"><strong>{normalizedExploreQuery ? "Publicaciones encontradas" : "Descubre publicaciones"}</strong><span>{filteredExplorePosts.length} resultados</span></div>
+                      {filteredExplorePosts.length === 0 ? (
+                        <div className="vt-explore-empty"><span>▧</span><strong>No hay publicaciones para mostrar</strong><p>Prueba otro término o vuelve más tarde.</p></div>
+                      ) : (
+                        <div className="vt-explore-post-grid">
+                          {filteredExplorePosts.map((post, index) => {
+                            const media = getPostMediaItems(post);
+                            const author = directoryProfiles.find((profile) => profile.player_id === post.player_id);
+                            return (
+                              <button type="button" key={post.id || index} className="vt-explore-post-tile" onClick={() => setViewedPost(post)} aria-label={`Abrir publicación de @${post.player_id}`}>
+                                {post.media_type === "video" && post.video_url
+                                  ? <video src={post.video_url} muted playsInline preload="metadata" />
+                                  : media[0] ? <img src={media[0]} alt={post.caption || `Publicación de ${post.player_id}`} loading="lazy" /> : <span className="vt-explore-text-post">{post.caption || "Publicación de la comunidad"}</span>}
+                                <span className="vt-explore-post-overlay"><strong>@{post.player_id}</strong><small>{author?.display_name || ""}</small></span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  )}
+                </section>
               ) : navTab === "profile" ? (
                 <div style={{ display: "grid", gap: "11px" }}>
                   <div
@@ -5739,7 +7471,7 @@ export default function VicetagramPage() {
                         type="button"
                         onClick={() => {
                           if (myActiveStories.length > 0) {
-                            setStoryViewer(myActiveStories[0]);
+                            void openStory(myActiveStories[0]);
                           } else {
                             setEnlargedAvatar({
                               url: avatarUrl,
@@ -5788,26 +7520,26 @@ export default function VicetagramPage() {
                       </button>
                     </div>
 
-                    <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", textAlign: "center", gap: "4px" }}>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myPosts.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.text }}>publicaciones</div>
+                    <div className="vt-profile-stats">
+                      <div className="vt-profile-stat">
+                        <strong>{myPosts.length}</strong><span>publicaciones</span>
                       </div>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myFollowersList.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.text }}>seguidores</div>
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: "15px", lineHeight: 1.2 }}>{myFollowingList.length}</div>
-                        <div style={{ fontSize: "11px", color: theme.text }}>seguidos</div>
-                      </div>
+                      <button type="button" className="vt-profile-stat" onClick={() => { setProfileConnectionsTab("followers"); setProfileConnectionsOpen(true); }}>
+                        <strong>{myFollowersList.length}</strong><span>seguidores</span>
+                      </button>
+                      <button type="button" className="vt-profile-stat" onClick={() => { setProfileConnectionsTab("following"); setProfileConnectionsOpen(true); }}>
+                        <strong>{myFollowingList.length}</strong><span>seguidos</span>
+                      </button>
                     </div>
                   </div>
 
                   <div style={{ display: "grid", gap: "4px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontWeight: 700, fontSize: "14px" }}>{activeDisplayName}</span>
-                      <GoldStarRow count={warningStars} max={5} size={15} />
+                      <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "7px", fontWeight: 700, fontSize: "14px" }}>
+                        {activeDisplayName}
+                        {isOwner && <CreatorBadge />}
+                      </span>
+                      <GoldStarRow count={warningStars} size={15} />
                     </div>
                     {bioText && (
                       <div style={{ fontSize: "12.5px", lineHeight: 1.35, whiteSpace: "pre-line", color: theme.text }}>{bioText}</div>
@@ -5872,29 +7604,29 @@ export default function VicetagramPage() {
                       onSubmit={handleSaveProfileChanges}
                       style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: "12px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                     >
-                      <div style={{ fontWeight: 800, fontSize: "13px" }}>Editar perfil</div>
-                      <input
+                      <div className="vt-profile-edit-heading"><strong>Editar perfil</strong><span>Personaliza cómo te ve la comunidad</span></div>
+                      <input id="vicetagram-field-32"
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="Nombre visible"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
-                      <textarea
+                      <textarea id="vicetagram-field-33"
                         rows={2}
                         value={bioText}
                         onChange={(e) => setBioText(e.target.value)}
                         placeholder="Biografía (opcional)"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
-                      <input
+                      <input id="vicetagram-field-34"
                         type="text"
                         value={noteBubble}
                         onChange={(e) => setNoteBubble(e.target.value)}
                         placeholder="Nota / estado (opcional)"
                         style={{ padding: "8px", borderRadius: "8px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
                       />
-                      <input
+                      <input id="vicetagram-field-35"
                         type="text"
                         value={musicTrack}
                         onChange={(e) => setMusicTrack(e.target.value)}
@@ -5903,7 +7635,7 @@ export default function VicetagramPage() {
                       />
                       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", padding: "6px 8px", borderRadius: "8px", backgroundColor: theme.elevated }}>
                         <span>Estado de cuenta</span>
-                        <select
+                        <select id="vicetagram-field-36"
                           value={privateAccount ? "privada" : "publica"}
                           onChange={(e) => setPrivateAccount(e.target.value === "privada")}
                           style={{ padding: "4px 8px", borderRadius: "6px", border: `1px solid ${theme.border}`, backgroundColor: theme.inputBg, color: theme.text, fontSize: "12px" }}
@@ -5914,7 +7646,7 @@ export default function VicetagramPage() {
                       </label>
                       <label style={{ fontSize: "11px", color: theme.muted }}>
                         Foto de perfil:
-                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
+                        <input id="vicetagram-field-37" type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
                       </label>
                       <button
                         type="submit"
@@ -6006,7 +7738,7 @@ export default function VicetagramPage() {
                         type="button"
                         onClick={() => {
                           const foundStory = myMemoryStories.find((s) => s.id === hl.story_id);
-                          if (foundStory) setStoryViewer(foundStory);
+                          if (foundStory) void openStory(foundStory);
                         }}
                         style={{ display: "grid", justifyItems: "center", gap: "4px", border: "none", background: "transparent", color: theme.text, cursor: "pointer", padding: 0 }}
                       >
@@ -6027,6 +7759,9 @@ export default function VicetagramPage() {
                         key={t.id}
                         type="button"
                         onClick={() => setProfileGridTab(t.id)}
+                        aria-label={t.id === "posts" ? "Publicaciones" : t.id === "reels" ? "Reels" : t.id === "repost" ? "Republicaciones" : "Guardados"}
+                        aria-pressed={profileGridTab === t.id}
+                        className="vt-profile-grid-tab"
                         style={{
                           padding: "9px",
                           border: "none",
@@ -6073,7 +7808,11 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.media_type === "video" && p.video_url ? (
+                            <video src={p.video_url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : getPostMediaItems(p).length ? (
+                            <img src={getPostMediaItems(p)[0]} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
@@ -6101,8 +7840,9 @@ export default function VicetagramPage() {
                     <strong style={{ fontSize: "18px", fontWeight: 700 }}>Configuración y actividad</strong>
                   </div>
 
-                  <div style={{ padding: "0 14px 10px" }}>
-                    <input
+                  <div className="vt-settings-intro"><strong>Configuración y privacidad</strong><span>Controla tu cuenta, seguridad, contenido y experiencia en Vicetagram.</span></div>
+                  <div className="vt-settings-search">
+                    <input id="vicetagram-field-38"
                       type="text"
                       value={settingsSearch}
                       onChange={(e) => setSettingsSearch(e.target.value)}
@@ -6118,6 +7858,7 @@ export default function VicetagramPage() {
                         boxSizing: "border-box",
                       }}
                     />
+                    {settingsSearch && <button type="button" onClick={() => setSettingsSearch("")} aria-label="Limpiar búsqueda">×</button>}
                   </div>
 
                   {matchesSettingsFilter("Cuenta de Meta", "Contraseña, seguridad, datos personales") && (
@@ -6168,7 +7909,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="🕒"
                         title="Administración del tiempo"
-                        onClick={() => setInfoMsg("Recordatorio diario de sesión activo.")}
+                        onClick={() => setActiveSubModal("time_management")}
                       />
                     )}
                     {matchesSettingsFilter("Instagram para iPad") && (
@@ -6201,7 +7942,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="⊞"
                         title="Publicaciones cruzadas"
-                        onClick={() => setInfoMsg("Publicaciones cruzadas sincronizadas.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Bloqueados") && (
@@ -6223,7 +7964,7 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="👥"
                         title='Actividad en el feed "Amigos"'
-                        onClick={() => setInfoMsg("Actividad social visible para tus seguidos.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                   </SettingsSectionBlock>
@@ -6240,21 +7981,21 @@ export default function VicetagramPage() {
                       <SettingsRow
                         icon="@"
                         title="Etiquetas y menciones"
-                        onClick={() => setInfoMsg("Todos pueden mencionarte en publicaciones.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Comentarios") && (
                       <SettingsRow
                         icon="💬"
                         title="Comentarios"
-                        onClick={() => setInfoMsg("Comentarios habilitados en tus publicaciones.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Contenido compartido") && (
                       <SettingsRow
                         icon="⇄"
                         title="Contenido compartido"
-                        onClick={() => setInfoMsg("Reposts habilitados.")}
+                        onClick={() => setActiveSubModal("interaction_controls")}
                       />
                     )}
                     {matchesSettingsFilter("Restringidas") && (
@@ -6356,7 +8097,7 @@ export default function VicetagramPage() {
                         icon="🌐"
                         title="Idioma y traducciones"
                         valueText={appLanguage}
-                        onClick={() => setAppLanguage(appLanguage === "Español" ? "Español (CL)" : "Español")}
+                        onClick={() => setActiveSubModal("accessibility")}
                       />
                     )}
                     {matchesSettingsFilter("Calidad del contenido multimedia") && (
@@ -6364,7 +8105,7 @@ export default function VicetagramPage() {
                         icon="📶"
                         title="Calidad del contenido multimedia"
                         valueText={mediaQuality}
-                        onClick={() => setMediaQuality(mediaQuality === "Alta" ? "Ahorro" : "Alta")}
+                        onClick={() => setActiveSubModal("accessibility")}
                       />
                     )}
                     {matchesSettingsFilter("Permisos de apps y sitios web") && (
@@ -6451,8 +8192,15 @@ export default function VicetagramPage() {
                     <button
                       type="button"
                       onClick={async () => {
-                        await supabase.auth.signOut();
-                        window.location.assign("/login");
+                        try { await getSupabaseBrowserClient().auth.signOut(); } catch (error) { setErrorMsg(error?.message || "No se pudo cerrar la sesión."); }
+                        setCurrentUser(null);
+                        try {
+                          window.sessionStorage.removeItem("vicetagram_access_token");
+                          window.sessionStorage.removeItem("vicetagram_refresh_token");
+                        } catch {}
+                        setActiveChatHandle(null);
+                        setInspectedUser(null);
+                        setScreen("auth");
                       }}
                       style={{
                         padding: "12px 6px",
@@ -6495,7 +8243,7 @@ export default function VicetagramPage() {
                     backgroundColor: "rgba(38, 38, 42, 0.94)",
                     border: "1px solid rgba(255,255,255,0.1)",
                     display: "grid",
-                    gridTemplateColumns: "repeat(5, 1fr)",
+                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
                     alignItems: "center",
                     padding: "0 6px",
                     boxShadow: "0 10px 25px rgba(0,0,0,0.6)",
@@ -6503,9 +8251,11 @@ export default function VicetagramPage() {
                 >
                   {[
                     { id: "feed", kind: "feed", label: "Inicio" },
+                    { id: "search", kind: "search", label: "Buscar" },
+                    { id: "explore", kind: "explore", label: "Explorar" },
+                    { id: "create", kind: "create", label: "Crear publicación" },
                     { id: "reels", kind: "reels", label: "Reels" },
                     { id: "messages", kind: "messages", label: "Mensajes", badge: unreadDmCount },
-                    { id: "search", kind: "search", label: "Buscar" },
                     { id: "profile", kind: "profile", label: "Perfil" },
                   ].map((item) => {
                     const active = navTab === item.id;
@@ -6514,6 +8264,7 @@ export default function VicetagramPage() {
                         key={item.id}
                         type="button"
                         aria-label={item.label}
+                        aria-current={active ? "page" : undefined}
                         onClick={() => {
                           setInspectedUser(null);
                           setNavTab(item.id);
