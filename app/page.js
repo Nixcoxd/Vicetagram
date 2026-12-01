@@ -632,6 +632,7 @@ export default function VicetagramPage() {
   const [aiFilterApplied, setAiFilterApplied] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [exploreTab, setExploreTab] = useState("accounts");
   const [friendRequests, setFriendRequests] = useState([]);
 
   const [commandInput, setCommandInput] = useState("");
@@ -3517,6 +3518,24 @@ export default function VicetagramPage() {
           (p.display_name || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
       )
     : otherRegisteredUsers;
+
+  const normalizedExploreQuery = searchQuery.trim().toLocaleLowerCase();
+  const filteredExplorePosts = posts.filter((post) => {
+    if (blockedUsers.includes(post.player_id)) return false;
+    if (!normalizedExploreQuery) return true;
+    const author = directoryProfiles.find((profile) => profile.player_id === post.player_id);
+    const searchable = [
+      post.caption,
+      post.player_id,
+      author?.display_name,
+    ].filter(Boolean).join(" ").toLocaleLowerCase();
+    return searchable.includes(normalizedExploreQuery) ||
+      (normalizedExploreQuery.startsWith("#") && searchable.includes(normalizedExploreQuery.slice(1)));
+  });
+  const trendingExploreTags = Array.from(new Set(
+    posts.flatMap((post) => (String(post.caption || "").match(/#[\\p{L}\\p{N}_]+/gu) || [])
+      .map((tag) => tag.toLocaleLowerCase()))
+  )).slice(0, 8);
 
   const allConversationHandles = Array.from(
     new Set([...Object.keys(chatThreads), ...myFollowingList, ...myFollowersList])
@@ -7052,140 +7071,98 @@ export default function VicetagramPage() {
                   </button>
                 </div>
               ) : navTab === "search" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <input id="vicetagram-field-31"
-                      type="text"
+                <section className="vt-explore" aria-label="Buscar y explorar Vicetagram">
+                  <header className="vt-explore-heading">
+                    <div>
+                      <span className="vt-explore-eyebrow">DESCUBRE LA COMUNIDAD</span>
+                      <h1>Explorar</h1>
+                      <p>Encuentra jugadores, publicaciones y momentos de Vice City.</p>
+                    </div>
+                    <button type="button" className="vt-explore-refresh" onClick={refreshAllData} aria-label="Actualizar resultados" title="Actualizar">↻</button>
+                  </header>
+
+                  <label className="vt-explore-search">
+                    <span aria-hidden="true">⌕</span>
+                    <input
+                      id="vicetagram-field-31"
+                      type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Buscar persona registrada..."
-                      style={{
-                        flex: 1,
-                        padding: "10px 12px",
-                        borderRadius: "12px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: "13px",
-                        boxSizing: "border-box",
-                      }}
+                      placeholder="Buscar personas, publicaciones o #hashtags"
+                      aria-label="Buscar personas, publicaciones o hashtags"
                     />
-                    <button
-                      type="button"
-                      onClick={refreshAllData}
-                      style={{
-                        padding: "0 12px",
-                        borderRadius: "12px",
-                        border: `1px solid ${theme.border}`,
-                        backgroundColor: theme.elevated,
-                        color: theme.text,
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Actualizar
-                    </button>
+                    {searchQuery && <button type="button" onClick={() => setSearchQuery("")} aria-label="Limpiar búsqueda">×</button>}
+                  </label>
+
+                  <div className="vt-explore-tabs" role="tablist" aria-label="Tipo de resultados">
+                    <button type="button" role="tab" aria-selected={exploreTab === "accounts"} className={exploreTab === "accounts" ? "is-active" : ""} onClick={() => setExploreTab("accounts")}>Personas <span>{filteredDirectory.length}</span></button>
+                    <button type="button" role="tab" aria-selected={exploreTab === "posts"} className={exploreTab === "posts" ? "is-active" : ""} onClick={() => setExploreTab("posts")}>Publicaciones <span>{filteredExplorePosts.length}</span></button>
                   </div>
 
-                  <div style={{ fontSize: "12px", fontWeight: 700, color: theme.muted }}>
-                    Cuentas registradas ({filteredDirectory.length})
-                  </div>
-
-                  {filteredDirectory.length === 0 ? (
-                    <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      No se encontraron otras cuentas registradas aún.
-                    </div>
-                  ) : (
-                    <div style={{ display: "grid", gap: "8px" }}>
-                      {filteredDirectory.map((u) => {
-                        const isAdded = myFollowingList.includes(u.player_id);
-                        return (
-                          <div
-                            key={u.player_id}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "8px",
-                              padding: "10px",
-                              borderRadius: "12px",
-                              border: `1px solid ${theme.border}`,
-                              backgroundColor: theme.card,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setInspectedUser(u)}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "10px",
-                                border: "none",
-                                background: "transparent",
-                                color: theme.text,
-                                textAlign: "left",
-                                cursor: "pointer",
-                                padding: 0,
-                                flex: 1,
-                                minWidth: 0,
-                              }}
-                            >
-                              <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={40} />
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontWeight: 700, fontSize: "13px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {u.is_private ? "🔒 " : ""}
-                                  {u.display_name || u.player_id}
-                                </div>
-                                <div style={{ fontSize: "11px", color: theme.muted }}>@{u.player_id}</div>
-                              </div>
-                            </button>
-
-                            <div style={{ display: "flex", gap: "5px" }}>
-                              <button
-                                type="button"
-                                onClick={() => handleFollowOrAddUser(u.player_id)}
-                                style={{
-                                  padding: "6px 8px",
-                                  borderRadius: "8px",
-                                  border: "none",
-                                  backgroundColor: isAdded ? theme.elevated : "#4F46E5",
-                                  color: isAdded ? theme.text : "#FFFFFF",
-                                  fontWeight: 700,
-                                  fontSize: "11px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                {isAdded ? "Siguiendo ✓" : "Seguir"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  markPeerAsRead(u.player_id);
-                                  setActiveChatHandle(u.player_id);
-                                  setNavTab("messages");
-                                  await syncDirectMessages(activeHandle);
-                                }}
-                                style={{
-                                  padding: "6px 8px",
-                                  borderRadius: "8px",
-                                  border: `1px solid ${theme.border}`,
-                                  backgroundColor: theme.elevated,
-                                  color: theme.text,
-                                  fontWeight: 700,
-                                  fontSize: "11px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                Mensaje
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                  {!normalizedExploreQuery && trendingExploreTags.length > 0 && (
+                    <section className="vt-explore-trends" aria-label="Hashtags populares en publicaciones">
+                      <div className="vt-explore-section-title"><strong>Temas de la comunidad</strong><span>Desde publicaciones recientes</span></div>
+                      <div className="vt-explore-tag-list">
+                        {trendingExploreTags.map((tag) => (
+                          <button type="button" key={tag} onClick={() => { setSearchQuery(tag); setExploreTab("posts"); }}>{tag}</button>
+                        ))}
+                      </div>
+                    </section>
                   )}
-                </div>
+
+                  {exploreTab === "accounts" ? (
+                    <section className="vt-explore-account-results" aria-label="Cuentas registradas">
+                      <div className="vt-explore-section-title"><strong>{normalizedExploreQuery ? "Resultados de personas" : "Jugadores de Vicetagram"}</strong><span>{filteredDirectory.length} cuentas</span></div>
+                      {filteredDirectory.length === 0 ? (
+                        <div className="vt-explore-empty"><span>⌕</span><strong>No encontramos esa cuenta</strong><p>Prueba con otro nombre o identificador.</p></div>
+                      ) : (
+                        <div className="vt-explore-account-grid">
+                          {filteredDirectory.map((u) => {
+                            const isAdded = myFollowingList.includes(u.player_id);
+                            return (
+                              <article key={u.player_id} className="vt-explore-account">
+                                <button type="button" className="vt-explore-account-main" onClick={() => setInspectedUser(u)}>
+                                  <AvatarImage src={u.avatar_url} label={u.display_name || u.player_id} size={54} />
+                                  <span className="vt-explore-account-copy">
+                                    <strong>{u.display_name || u.player_id}</strong>
+                                    <small>@{u.player_id}{u.is_private ? " · Privada" : ""}</small>
+                                    {u.bio ? <small className="vt-explore-bio">{u.bio}</small> : null}
+                                  </span>
+                                </button>
+                                <div className="vt-explore-account-actions">
+                                  <button type="button" className={isAdded ? "is-following" : "is-follow"} onClick={() => handleFollowOrAddUser(u.player_id)}>{isAdded ? "Siguiendo ✓" : "Seguir"}</button>
+                                  <button type="button" className="is-message" onClick={async () => { markPeerAsRead(u.player_id); setActiveChatHandle(u.player_id); setNavTab("messages"); await syncDirectMessages(activeHandle); }}>Mensaje</button>
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  ) : (
+                    <section className="vt-explore-post-results" aria-label="Publicaciones para explorar">
+                      <div className="vt-explore-section-title"><strong>{normalizedExploreQuery ? "Publicaciones encontradas" : "Descubre publicaciones"}</strong><span>{filteredExplorePosts.length} resultados</span></div>
+                      {filteredExplorePosts.length === 0 ? (
+                        <div className="vt-explore-empty"><span>▧</span><strong>No hay publicaciones para mostrar</strong><p>Prueba otro término o vuelve más tarde.</p></div>
+                      ) : (
+                        <div className="vt-explore-post-grid">
+                          {filteredExplorePosts.map((post, index) => {
+                            const media = getPostMediaItems(post);
+                            const author = directoryProfiles.find((profile) => profile.player_id === post.player_id);
+                            return (
+                              <button type="button" key={post.id || index} className="vt-explore-post-tile" onClick={() => setViewedPost(post)} aria-label={`Abrir publicación de @${post.player_id}`}>
+                                {post.media_type === "video" && post.video_url
+                                  ? <video src={post.video_url} muted playsInline preload="metadata" />
+                                  : media[0] ? <img src={media[0]} alt={post.caption || `Publicación de ${post.player_id}`} loading="lazy" /> : <span className="vt-explore-text-post">{post.caption || "Publicación de la comunidad"}</span>}
+                                <span className="vt-explore-post-overlay"><strong>@{post.player_id}</strong><small>{author?.display_name || ""}</small></span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  )}
+                </section>
               ) : navTab === "profile" ? (
                 <div style={{ display: "grid", gap: "11px" }}>
                   <div
