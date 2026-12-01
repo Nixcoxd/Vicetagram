@@ -2686,16 +2686,14 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      await sbFetch("/auth/v1/recover", {
-        method: "POST",
-        body: JSON.stringify({
-          email: cleanEmail,
-          redirect_to: typeof window !== "undefined" ? window.location.origin : undefined,
-        }),
+      const authClient = getSupabaseBrowserClient();
+      const { error } = await authClient.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: window.location.origin + "/auth/callback?next=/",
       });
+      if (error) throw error;
       setRecoverCodeInput("");
       setRecoverStep("reset");
-      setInfoMsg("Te enviamos un código de recuperación a tu correo. Revisa también la carpeta de spam.");
+      setInfoMsg("Te enviamos un enlace o código de recuperación a tu correo. Sigue las instrucciones del mensaje y vuelve aquí para confirmar el código si te lo solicita.");
     } catch (err) {
       setErrorMsg(err?.message || "No se pudo enviar el correo de recuperación. Inténtalo nuevamente.");
     } finally {
@@ -2725,30 +2723,16 @@ export default function VicetagramPage() {
     setLoading(true);
     try {
       const cleanEmail = recoverEmail.trim().toLowerCase();
-      const verification = await sbFetch("/auth/v1/verify", {
-        method: "POST",
-        body: JSON.stringify({
-          email: cleanEmail,
-          token: recoveryCode,
-          type: "recovery",
-        }),
+      const authClient = getSupabaseBrowserClient();
+      const { error: verifyError } = await authClient.auth.verifyOtp({
+        email: cleanEmail,
+        token: recoveryCode,
+        type: "recovery",
       });
-
-      if (!verification?.access_token) {
-        throw new Error("El código no generó una sesión de recuperación válida. Solicita un código nuevo.");
-      }
-
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem("vicetagram_access_token", verification.access_token);
-        if (verification.refresh_token) {
-          window.sessionStorage.setItem("vicetagram_refresh_token", verification.refresh_token);
-        }
-      }
-
-      await sbFetch("/auth/v1/user", {
-        method: "PUT",
-        body: JSON.stringify({ password: newPassword }),
-      });
+      if (verifyError) throw verifyError;
+      const { error: updateError } = await authClient.auth.updateUser({ password: newPassword });
+      if (updateError) throw updateError;
+      await authClient.auth.signOut();
 
       if (typeof window !== "undefined") {
         window.sessionStorage.removeItem("vicetagram_access_token");
