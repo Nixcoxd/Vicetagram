@@ -2963,13 +2963,11 @@ export default function VicetagramPage() {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
-
     const cleanId = playerId.trim();
     const cleanEmail = email.trim().toLowerCase();
     const cleanDisplay = (displayName || cleanId).trim();
-
-    if (!cleanId) {
-      setErrorMsg("Ingresa tu usuario único para crear tu perfil.");
+    if (!/^[a-zA-Z0-9_.]{3,24}$/.test(cleanId)) {
+      setErrorMsg("El usuario debe tener entre 3 y 24 caracteres (letras, números, punto o guion bajo).");
       return;
     }
     if (!cleanEmail || !cleanEmail.includes("@")) {
@@ -2980,15 +2978,13 @@ export default function VicetagramPage() {
       setErrorMsg("La contraseña debe tener 8+ caracteres, 1 mayúscula y 1 número.");
       return;
     }
-
     setLoading(true);
     try {
-      // Supabase Auth y el índice único del servidor validan el correo sin exponer perfiles.
-      const authResult = await sbFetch("/auth/v1/signup", {
-        method: "POST",
-        body: JSON.stringify({
-          email: cleanEmail,
-          password,
+      const authClient = getSupabaseBrowserClient();
+      const { data, error } = await authClient.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
           data: {
             player_id: cleanId,
             display_name: cleanDisplay,
@@ -2996,14 +2992,21 @@ export default function VicetagramPage() {
             psn_online_id: psnOnlineId.trim() || null,
             psn_link_status: psnOnlineId.trim() ? "pending_verification" : "not_linked",
           },
-        }),
+          emailRedirectTo: window.location.origin + "/auth/callback",
+        },
       });
-
-      setInfoMsg(psnOnlineId.trim() ? "Cuenta creada. Revisa tu correo y confirma la dirección. Tu ID de PlayStation quedó guardado como pendiente de verificación; todavía no está vinculado ni verificado por Sony." : "Cuenta creada. Revisa tu correo y confirma la dirección. Después podrás iniciar sesión con tu contraseña.");
+      if (error) throw error;
+      if (data.session?.access_token) {
+        window.sessionStorage.setItem("vicetagram_access_token", data.session.access_token);
+        if (data.session.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", data.session.refresh_token);
+      }
+      setInfoMsg(psnOnlineId.trim()
+        ? "Cuenta creada. Revisa tu correo y confirma la dirección. Tu ID de PlayStation quedó guardado como pendiente de verificación; todavía no está vinculado ni verificado por Sony."
+        : "Cuenta creada. Revisa tu correo y confirma la dirección. Después podrás iniciar sesión con tu contraseña.");
       setAuthTab("login");
       setScreen("auth");
     } catch (err) {
-      setErrorMsg(`Error al registrar: ${err?.message || "TypeError: Failed to fetch"}`);
+      setErrorMsg("Error al registrar: " + (err?.message || "No se pudo crear la cuenta"));
     } finally {
       setLoading(false);
     }
@@ -3013,69 +3016,45 @@ export default function VicetagramPage() {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
-
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
       setErrorMsg("Completa tu correo y contraseña.");
       return;
     }
-
     setLoading(true);
     try {
-      let resolvedId = "";
-      let resolvedDisplay = "";
-      let resolvedType = accountType;
-      const sessionData = await sbFetch("/auth/v1/token?grant_type=password", {
-        method: "POST",
-        body: JSON.stringify({
-          email: cleanEmail,
-          password,
-        }),
-      });
-      if (typeof window !== "undefined" && sessionData?.access_token) {
-        window.sessionStorage.setItem("vicetagram_access_token", sessionData.access_token);
-        if (sessionData.refresh_token) {
-          window.sessionStorage.setItem("vicetagram_refresh_token", sessionData.refresh_token);
-        }
+      const authClient = getSupabaseBrowserClient();
+      const { data, error } = await authClient.auth.signInWithPassword({ email: cleanEmail, password });
+      if (error) throw error;
+      const sessionData = data.session;
+      const userMeta = data.user?.user_metadata || {};
+      const resolvedId = userMeta.player_id || "";
+      if (!sessionData?.access_token || !resolvedId) {
+        throw new Error("La cuenta autenticada no contiene una sesión o identificador de jugador válido. Contacta al administrador.");
       }
-      const userMeta = sessionData?.user?.user_metadata || {};
-      resolvedId = userMeta.player_id || "";
-      resolvedDisplay = userMeta.display_name || resolvedId; 
-      resolvedType = userMeta.account_type || resolvedType;
-
-      // El trigger seguro de Supabase crea y vincula el perfil durante el registro.
-      // En el inicio de sesión solo leemos el perfil propio; no invocamos RPC privilegiadas.
-      if (!resolvedId) {
-        throw new Error("La cuenta autenticada no contiene un identificador de jugador. Contacta al administrador.");
-      }
+      window.sessionStorage.setItem("vicetagram_access_token", sessionData.access_token);
+      if (sessionData.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", sessionData.refresh_token);
       const matchingProfiles = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(resolvedId)}&select=player_id,display_name,account_type,is_owner,role&limit=2`
+        "/rest/v1/profiles?player_id=eq." + encodeURIComponent(resolvedId) + "&select=player_id,display_name,account_type,is_owner,role&limit=2"
       );
       if (!Array.isArray(matchingProfiles) || matchingProfiles.length !== 1) {
-        throw new Error(
-          matchingProfiles?.length > 1
-            ? "Hay más de un perfil para este identificador. Contacta al administrador."
-            : "La autenticación fue correcta, pero no se encontró tu perfil vinculado. Contacta al administrador."
-        );
+        throw new Error(matchingProfiles?.length > 1
+          ? "Hay más de un perfil para este identificador. Contacta al administrador."
+          : "La autenticación fue correcta, pero no se encontró tu perfil vinculado. Contacta al administrador.");
       }
       const profile = matchingProfiles[0];
-      resolvedId = profile.player_id;
-      resolvedDisplay = profile.display_name || resolvedId;
-      resolvedType = profile.account_type || resolvedType;
-
       const loggedUser = {
-        id: sessionData.user?.id || null,
-        player_id: resolvedId,
-        display_name: resolvedDisplay,
+        id: data.user.id,
+        player_id: profile.player_id,
+        display_name: profile.display_name || profile.player_id,
         email: cleanEmail,
-        account_type: resolvedType,
+        account_type: profile.account_type || userMeta.account_type || "cuenta básica",
         is_owner: Boolean(profile.is_owner || profile.role === "owner"),
         role: profile.role || "user",
-        access_token: sessionData.access_token || null,
+        access_token: sessionData.access_token,
         refresh_token: sessionData.refresh_token || null,
       };
-
-      setPlayerId(resolvedId);
+      setPlayerId(loggedUser.player_id);
       setCurrentUser(loggedUser);
       const banned = await hydrateUserProfile(loggedUser);
       if (!banned) {
@@ -3083,7 +3062,7 @@ export default function VicetagramPage() {
         setNavTab("feed");
       }
     } catch (err) {
-      setErrorMsg(`Error al iniciar sesión: ${err?.message || "TypeError: Failed to fetch"}`);
+      setErrorMsg("Error al iniciar sesión: " + (err?.message || "No se pudo autenticar"));
     } finally {
       setLoading(false);
     }
