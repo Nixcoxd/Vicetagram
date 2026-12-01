@@ -568,6 +568,7 @@ export default function VicetagramPage() {
   const [storyReply, setStoryReply] = useState("");
 
   const [notifications, setNotifications] = useState([]);
+  const [notificationFilter, setNotificationFilter] = useState("all");
   const [notificationsSyncAvailable, setNotificationsSyncAvailable] = useState(false);
   const [closeFriends, setCloseFriends] = useState([]);
 
@@ -3472,6 +3473,27 @@ export default function VicetagramPage() {
 
   }
 
+  async function markNotificationRead(notificationId) {
+    if (!notificationId) return;
+    setNotifications((prev) => {
+      const updated = prev.map((notification) =>
+        String(notification.id) === String(notificationId) ? { ...notification, read: true } : notification
+      );
+      writeLocalJson("vicetagram_notifs_" + activeHandle, updated);
+      return updated;
+    });
+
+    if (notificationsSyncAvailable && activeHandle) {
+      try {
+        await sbFetch(
+          "/rest/v1/notifications?id=eq." + encodeURIComponent(notificationId) +
+            "&recipient_player=eq." + encodeURIComponent(activeHandle),
+          { method: "PATCH", body: JSON.stringify({ is_read: true }) }
+        );
+      } catch {}
+    }
+  }
+
   async function markAllNotificationsRead() {
     if (notificationsSyncAvailable && activeHandle) {
       try {
@@ -4980,8 +5002,12 @@ export default function VicetagramPage() {
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>Centro de notificaciones</strong>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <div className="vt-notifications-heading">
+                <div>
+                  <strong>Centro de notificaciones</strong>
+                  <span>{unreadNotifCount > 0 ? unreadNotifCount + " sin leer" : "Estás al día"}</span>
+                </div>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -5003,11 +5029,17 @@ export default function VicetagramPage() {
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(false)}
-                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer" }}
+                  aria-label="Cerrar notificaciones"
+                  style={{ border: "none", background: "transparent", color: theme.text, fontSize: "18px", cursor: "pointer", minWidth: "40px", minHeight: "40px" }}
                 >
                   ✕
                 </button>
+                </div>
               </div>
+            </div>
+            <div className="vt-notification-filters" role="group" aria-label="Filtrar notificaciones">
+              <button type="button" aria-pressed={notificationFilter === "all"} className={notificationFilter === "all" ? "is-active" : ""} onClick={() => setNotificationFilter("all")}>Todas</button>
+              <button type="button" aria-pressed={notificationFilter === "unread"} className={notificationFilter === "unread" ? "is-active" : ""} onClick={() => setNotificationFilter("unread")}>No leídas ({unreadNotifCount})</button>
             </div>
 
             {friendRequests.some((request) => request.to_player === activeHandle && request.status === "pending") && (
@@ -5027,17 +5059,21 @@ export default function VicetagramPage() {
               </section>
             )}
 
-            {notifications.length === 0 ? (
-              <div style={{ padding: "24px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                No tienes notificaciones todavía.
+            {notifications.filter((n) => notificationFilter === "all" || !n.read).length === 0 ? (
+              <div className="vt-notifications-empty">
+                <span aria-hidden="true">♡</span>
+                <strong>{notificationFilter === "unread" ? "No tienes notificaciones pendientes" : "No tienes notificaciones todavía"}</strong>
+                <p>Cuando haya actividad en tu cuenta, aparecerá aquí.</p>
               </div>
             ) : (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {notifications.map((n) => (
+              <div className="vt-notification-list">
+                {notifications.filter((n) => notificationFilter === "all" || !n.read).map((n) => (
                   <button
                     key={n.id}
                     type="button"
+                    className={"vt-notification-item" + (!n.read ? " is-unread" : "")}
                     onClick={() => {
+                      void markNotificationRead(n.id);
                       setNotificationsOpen(false);
                       if ((n.actionType === "chat" || n.actionType === "call") && n.target) {
                         markPeerAsRead(n.target);
@@ -5049,7 +5085,7 @@ export default function VicetagramPage() {
                       }
                     }}
                     style={{
-                      padding: "10px 12px",
+                      padding: "12px",
                       borderRadius: "14px",
                       border: `1px solid ${!n.read ? "#A855F7" : theme.border}`,
                       backgroundColor: !n.read ? theme.elevated : theme.card,
@@ -5057,14 +5093,16 @@ export default function VicetagramPage() {
                       textAlign: "left",
                       cursor: "pointer",
                       display: "grid",
-                      gap: "2px",
+                      gap: "5px",
+                      width: "100%",
+                      minHeight: "68px",
                     }}
                   >
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+                    <div className="vt-notification-item-top">
                       <strong>{n.title}</strong>
                       <span style={{ color: theme.muted }}>{n.time}</span>
                     </div>
-                    <div style={{ fontSize: "12px", color: theme.muted }}>{n.detail}</div>
+                    <div style={{ fontSize: "12px", color: theme.muted, lineHeight: 1.45 }}>{n.detail}</div>
                   </button>
                 ))}
               </div>
