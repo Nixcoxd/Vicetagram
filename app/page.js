@@ -6934,74 +6934,39 @@ export default function VicetagramPage() {
                   </div>
                 )
               ) : navTab === "reels" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "16px" }}>Reels</strong>
-                    <button
-                      type="button"
-                      onClick={() => setNavTab("create")}
-                      style={{ border: "none", background: "transparent", color: "#C084FC", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
-                    >
-                      + Nuevo
-                    </button>
-                  </div>
-
+                <section className="vt-reels" aria-label="Reels de Vicetagram">
+                  <header className="vt-reels-header">
+                    <div><span className="vt-explore-eyebrow">VIDEOS DE LA COMUNIDAD</span><h1>Reels</h1><p>Momentos de Vice City en formato vertical.</p></div>
+                    <button type="button" onClick={() => setNavTab("create")} className="vt-reels-create">＋ Crear</button>
+                  </header>
                   {reelPosts.length === 0 ? (
-                    <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      Aún no hay Reels publicados.
-                    </div>
+                    <div className="vt-explore-empty"><span>▷</span><strong>Aún no hay Reels publicados</strong><p>Cuando la comunidad comparta vídeos, aparecerán aquí.</p><button type="button" onClick={() => setNavTab("create")}>Publicar el primer Reel</button></div>
                   ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "6px" }}>
+                    <div className="vt-reels-grid">
                       {reelPosts.map((p, idx) => (
-                        <button
-                          key={p.id || idx}
-                          type="button"
-                          onClick={() => setViewedPost(p)}
-                          style={{
-                            position: "relative",
-                            aspectRatio: "9 / 14",
-                            borderRadius: "12px",
-                            overflow: "hidden",
-                            border: `1px solid ${theme.border}`,
-                            backgroundColor: theme.elevated,
-                            padding: 0,
-                            cursor: "pointer",
-                          }}
-                        >
+                        <article className="vt-reel-card" key={p.id || idx}>
                           <video
                             src={p.video_url}
                             muted
                             loop
+                            autoPlay
                             playsInline
+                            controls
                             preload="metadata"
-                            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                            aria-label={`Reel publicado por @${p.player_id}`}
+                            onClick={(event) => event.stopPropagation()}
                           />
-                          <div
-                            style={{
-                              position: "absolute",
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              padding: "8px",
-                              background: "linear-gradient(transparent, rgba(0,0,0,0.85))",
-                              color: "#FFFFFF",
-                              textAlign: "left",
-                              fontSize: "11px",
-                              fontWeight: 700,
-                            }}
-                          >
-                            @{p.player_id}
-                            {p.player_id === activeHandle && (
-                              <div style={{ marginTop: "3px", fontSize: "10px", opacity: 0.9 }}>
-                                {p.views_count || 0} visualizaciones
-                              </div>
-                            )}
+                          <div className="vt-reel-caption">
+                            <strong>@{p.player_id}</strong>
+                            {p.caption ? <span>{p.caption}</span> : null}
+                            <small>{Number(p.views_count) || 0} visualizaciones</small>
                           </div>
-                        </button>
+                          <button type="button" className="vt-reel-open" onClick={() => setViewedPost(p)} aria-label={`Abrir Reel de @${p.player_id}`}>↗</button>
+                        </article>
                       ))}
                     </div>
                   )}
-                </div>
+                </section>
               ) : navTab === "create" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <form
