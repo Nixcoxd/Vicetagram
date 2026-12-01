@@ -4809,7 +4809,7 @@ export default function VicetagramPage() {
                               backgroundColor: theme.card,
                             }}
                           >
-                            <div style={{ padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <div className="vt-post-header" style={{ padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -4855,8 +4855,8 @@ export default function VicetagramPage() {
                               </div>
                             )}
 
-                            <div style={{ padding: "12px 14px 14px", display: "grid", gap: "10px" }}>
-                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <div className="vt-post-content" style={{ padding: "12px 14px 14px", display: "grid", gap: "10px" }}>
+                              <div className="vt-post-actions" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                 <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
                                   <button
                                     type="button"
