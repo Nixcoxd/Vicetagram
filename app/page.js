@@ -358,6 +358,12 @@ function PillNavIcon({ kind, active = false, badge = 0, avatarSrc = "", avatarLa
           <path d="M5 9.5V20h5v-6h4v6h5V9.5" />
         </svg>
       )}
+      {kind === "create" && (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <path d="M12 8v8M8 12h8" />
+        </svg>
+      )}
       {kind === "reels" && (
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="5" />
@@ -8029,9 +8035,10 @@ export default function VicetagramPage() {
                 >
                   {[
                     { id: "feed", kind: "feed", label: "Inicio" },
+                    { id: "search", kind: "search", label: "Explorar" },
+                    { id: "create", kind: "create", label: "Crear publicación" },
                     { id: "reels", kind: "reels", label: "Reels" },
                     { id: "messages", kind: "messages", label: "Mensajes", badge: unreadDmCount },
-                    { id: "search", kind: "search", label: "Buscar" },
                     { id: "profile", kind: "profile", label: "Perfil" },
                   ].map((item) => {
                     const active = navTab === item.id;
