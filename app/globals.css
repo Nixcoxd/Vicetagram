@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 * {
   box-sizing: border-box;
 }
@@ -604,7 +605,6 @@ img, video {
 }
 
 /* Typography system — premium Vice City / gaming community */
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 :root {
   --vt-font-body: 'Outfit', 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
