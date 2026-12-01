@@ -1158,3 +1158,40 @@ html, body {
     transition: none;
   }
 }
+
+
+/* Notification panel — safe-area, stable header and contained scrolling */
+.vt-notifications-panel {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px)) !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.vt-notifications-panel > div:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 4px 0 9px;
+  background: var(--vt-surface, #100d1b);
+}
+.vt-notifications-panel button {
+  touch-action: manipulation;
+}
+.vt-notifications-panel button:focus-visible {
+  outline: 3px solid #f0abfc;
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .vt-notifications-panel {
+    gap: 10px !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  .vt-notifications-panel > div:first-child {
+    gap: 8px;
+    align-items: flex-start !important;
+  }
+}
