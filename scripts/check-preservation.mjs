@@ -75,11 +75,14 @@ assert.equal(
 );
 assert.match(page, /const LOGIN_BG_SRC = ["']\/login-bg\.jpg["']/);
 assert.match(page, /src=\{LOGIN_BG_SRC\}/);
-assert.match(page, /function GoldStarRow\([\s\S]*?const total = 6;/);
-assert.match(page, /Nivel de advertencia: \$\{active\} de 6 estrellas/);
-assert.match(page, /warningStars\}\/6/);
-assert.match(page, /stars >= 6/);
-assert.doesNotMatch(page, /warningStars\}\/5|max=\{5\}|count=\{5\}/);
+assert.match(page, /function GoldStarRow\([\s\S]*?const total = 5;/);
+assert.match(page, /Nivel de advertencia: \$\{active\} de 5 estrellas/);
+assert.match(page, /warningStars\}\/5/);
+assert.doesNotMatch(page, /stars >= 6|warningStars\}\/6|count=\{6\}/);
+assert.match(page, /admin_set_profile_moderation_v2/);
+assert.match(page, /isModerationRestricted/);
+assert.match(page, /moderation_appeals/);
+assert.match(page, /submitModerationAppeal/);
 
 assert.ok(page.includes('import { createClient } from "@supabase/supabase-js";'));
 assert.ok(page.includes('.channel(channelName)'));
@@ -235,4 +238,4 @@ assert.ok(page.includes('const bucket = isVideo ? "reels-private" : "captures-pr
 
 
 
-console.log("OK: fondo, seis estrellas, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
+console.log("OK: fondo, cinco estrellas con restricciones temporales, apelaciones, Auth, Realtime, WebRTC, RLS, Storage privado, Reels, historias en video, carruseles, visualizaciones, bloqueos, reportes y Mejores Amigos verificados.");
