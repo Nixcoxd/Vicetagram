@@ -380,3 +380,6 @@ assert.ok(globalCss.includes(".vt-profile-connections-list {"), "La lista de con
 assert.match(globalCss, /\.vt-profile-connections-list\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*touch-action:\s*pan-y;/s, "La lista de seguidores y seguidos debe desplazarse verticalmente con fluidez en móviles.");
 assert.match(globalCss, /\.vt-profile-connections-heading button,\s*\.vt-profile-connections-tabs button\s*\{[^}]*min-height:\s*44px;/s, "Los controles del panel de conexiones deben conservar objetivos táctiles de 44px.");
 assert.ok(globalCss.includes(".vt-profile-connection-row:focus-visible"), "Las filas de conexiones deben mostrar foco visible.");
+assert.ok(authCallback.includes("!requestedNext.startsWith(\"//\")"), "El callback de Auth debe rechazar destinos relativos que intenten iniciar una redirección externa.");
+assert.ok(authCallback.includes("!requestedNext.includes(\"\\\\\")"), "El callback de Auth debe rechazar separadores invertidos que puedan evadir la validación de URL.");
+assert.ok(authCallback.includes("candidate.origin === url.origin"), "El callback de Auth debe verificar el origen final antes de redirigir.");
