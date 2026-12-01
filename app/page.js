@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "../lib/supabase/client";
 
 const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/^[\'"]|[\'"]$/g, "");
 const SUPABASE_ANON_KEY = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim().replace(/^[\'"]|[\'"]$/g, "");
@@ -1607,6 +1608,60 @@ export default function VicetagramPage() {
     }
     return false;
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    const restoreSession = async () => {
+      try {
+        const authClient = getSupabaseBrowserClient();
+        const { data, error } = await authClient.auth.getSession();
+        if (error) throw error;
+        const session = data?.session;
+        const meta = session?.user?.user_metadata || {};
+        const handle = meta.player_id || "";
+        if (!session?.access_token || !handle || cancelled) return;
+        window.sessionStorage.setItem("vicetagram_access_token", session.access_token);
+        if (session.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", session.refresh_token);
+        const restoredUser = {
+          id: session.user.id,
+          player_id: handle,
+          display_name: meta.display_name || handle,
+          email: session.user.email || "",
+          account_type: meta.account_type || "cuenta básica",
+          is_owner: false,
+          role: "user",
+          access_token: session.access_token,
+          refresh_token: session.refresh_token || null,
+        };
+        setPlayerId(handle);
+        setCurrentUser(restoredUser);
+        const banned = await hydrateUserProfile(restoredUser);
+        if (!cancelled && !banned) {
+          setScreen("app");
+          setNavTab("feed");
+        }
+      } catch (error) {
+        console.error("No se pudo restaurar la sesión de Vicetagram:", error);
+      }
+    };
+    void restoreSession();
+    const authClient = getSupabaseBrowserClient();
+    const { data: listener } = authClient.auth.onAuthStateChange((_event, session) => {
+      try {
+        if (session?.access_token) {
+          window.sessionStorage.setItem("vicetagram_access_token", session.access_token);
+          if (session.refresh_token) window.sessionStorage.setItem("vicetagram_refresh_token", session.refresh_token);
+        } else {
+          window.sessionStorage.removeItem("vicetagram_access_token");
+          window.sessionStorage.removeItem("vicetagram_refresh_token");
+        }
+      } catch {}
+    });
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     writeLocalJson(`vicetagram_sound_cfg_${activeHandle}`, {
