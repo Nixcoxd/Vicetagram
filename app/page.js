@@ -572,6 +572,7 @@ export default function VicetagramPage() {
   const [closeFriends, setCloseFriends] = useState([]);
 
   const [inboxTab, setInboxTab] = useState("primary");
+  const [inboxSearch, setInboxSearch] = useState("");
   const [activeChatHandle, setActiveChatHandle] = useState(null);
   const [chatThreads, setChatThreads] = useState({});
   const [unreadPeers, setUnreadPeers] = useState([]);
@@ -3548,9 +3549,9 @@ export default function VicetagramPage() {
     const hasMessages = (chatThreads[handle] || []).length > 0;
 
     const matchesSearch =
-      !searchQuery.trim() ||
-      handle.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-      (prof?.display_name || "").toLowerCase().includes(searchQuery.trim().toLowerCase());
+      !inboxSearch.trim() ||
+      handle.toLowerCase().includes(inboxSearch.trim().toLowerCase()) ||
+      (prof?.display_name || "").toLowerCase().includes(inboxSearch.trim().toLowerCase());
 
     if (!matchesSearch) return false;
 
@@ -3561,6 +3562,12 @@ export default function VicetagramPage() {
       return isConnected && !closeFriends.includes(handle);
     }
     return isConnected || closeFriends.includes(handle) || hasMessages;
+  }).sort((a, b) => {
+    const aMessages = chatThreads[a] || [];
+    const bMessages = chatThreads[b] || [];
+    const aId = Number(aMessages[aMessages.length - 1]?.id) || 0;
+    const bId = Number(bMessages[bMessages.length - 1]?.id) || 0;
+    return bId - aId;
   });
 
   const inspectedPosts = inspectedUser
@@ -6555,6 +6562,7 @@ export default function VicetagramPage() {
                     </div>
 
                     <div
+                      className="vt-dm-thread"
                       style={{
                         display: "flex",
                         flexDirection: "column",
@@ -6637,7 +6645,7 @@ export default function VicetagramPage() {
                         @{activeChatHandle} está escribiendo…
                       </div>
                     )}
-                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <form className="vt-dm-composer" onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                       <input id="vicetagram-field-25" ref={chatPhotoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
                         onChange={(e) => {
                           const file = e.target.files?.[0];
@@ -6753,9 +6761,9 @@ export default function VicetagramPage() {
 
                     <input id="vicetagram-field-27"
                       type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Buscar en mensajes..."
+                      value={inboxSearch}
+                      onChange={(e) => setInboxSearch(e.target.value)}
+                      placeholder="Buscar conversaciones o jugadores..."
                       style={{
                         width: "100%",
                         padding: "9px 12px",
@@ -6817,7 +6825,7 @@ export default function VicetagramPage() {
                               cursor: "pointer",
                             }}
                           >
-                            {tab.label}
+                            {tab.label}{tab.id === "primary" && unreadDmCount > 0 ? " · " + unreadDmCount : ""}
                           </button>
                         );
                       })}
@@ -6849,9 +6857,10 @@ export default function VicetagramPage() {
                           };
                           const msgs = chatThreads[handle] || [];
                           const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
-                          const isUnread = unreadPeers.includes(handle);
+                          const unreadMessageCount = msgs.filter((message) => !message.fromMe && !message.read).length;
+                          const isUnread = unreadPeers.includes(handle) || unreadMessageCount > 0;
                           const previewText = lastMsg
-                            ? `${lastMsg.fromMe ? "Tú: " : ""}${lastMsg.text}`
+                            ? `${lastMsg.fromMe ? "Tú: " : ""}${lastMsg.mediaType === "image" ? "📷 Foto" : lastMsg.mediaType === "audio" ? "🎙 Nota de voz" : lastMsg.text}`
                             : "Toca para iniciar chat";
 
                           return (
@@ -6914,15 +6923,10 @@ export default function VicetagramPage() {
                                     {previewText}
                                   </span>
                                   {isUnread && (
-                                    <span
-                                      style={{
-                                        width: "8px",
-                                        height: "8px",
-                                        borderRadius: "999px",
-                                        backgroundColor: "#A855F7",
-                                        flexShrink: 0,
-                                      }}
-                                    />
+                                    <span aria-label={String(unreadMessageCount || 1) + " mensajes sin leer"}
+                                      style={{ minWidth: "20px", height: "20px", padding: "0 5px", borderRadius: "999px", backgroundColor: "#A855F7", color: "#FFFFFF", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "10px", fontWeight: 800, flexShrink: 0 }}>
+                                      {unreadMessageCount || "•"}
+                                    </span>
                                   )}
                                 </div>
                               </button>
