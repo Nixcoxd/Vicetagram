@@ -3919,13 +3919,13 @@ export default function VicetagramPage() {
         {screen === "banned" && (
           <div style={{ padding: "28px 18px", textAlign: "center", display: "grid", gap: "12px" }}>
             <div style={{ fontSize: "18px", fontWeight: 900, color: "#EF4444" }}>
-              6 ESTRELLAS — CUENTA BANEADA
+              CUENTA SUSPENDIDA POR REVISIÓN ADMINISTRATIVA
             </div>
             <div style={{ display: "flex", justifyContent: "center" }}>
               <GoldStarRow count={6} size={22} />
             </div>
             <p style={{ margin: 0, fontSize: "13px", color: theme.muted }}>
-              El perfil <strong>{activeHandle}</strong> alcanzó 6 estrellas y el acceso está bloqueado.
+              El acceso a esta cuenta está suspendido por una decisión administrativa.
             </p>
             <button
               type="button"
@@ -5619,7 +5619,10 @@ export default function VicetagramPage() {
 
             {activeSubModal === "info_panel" && (
               <div style={{ display: "grid", gap: "10px", fontSize: "12px", color: "#D4D4D8", backgroundColor: "#121212", padding: "14px", borderRadius: "12px", border: "1px solid #262626" }}>
-                <div><strong>Estado del perfil:</strong> {isBanned ? "Baneado (6 ★)" : `Activo (${warningStars}/6 estrellas)`}</div>
+                <div><strong>Estado del perfil:</strong> {isBanned ? "Suspendido por revisión administrativa" : isModerationRestricted ? "Restringido temporalmente" : `Activo (${warningStars}/5 estrellas)`}</div>
+                {isModerationRestricted && <div><strong>Funciones limitadas:</strong> comentar, publicar y enviar mensajes. Puedes seguir viendo contenido y dando Me gusta.</div>}
+                {isModerationRestricted && moderationRestrictedUntil && <div><strong>Fin de la restricción:</strong> {new Date(moderationRestrictedUntil).toLocaleString()}</div>}
+                {moderationReason && <div><strong>Motivo:</strong> {moderationReason}</div>}
                 <div><strong>Privacidad:</strong> {privateAccount ? "Privada" : "Pública"}</div>
                 <div><strong>Calidad multimedia:</strong> {mediaQuality}</div>
                 <div><strong>Idioma:</strong> {appLanguage}</div>
