@@ -182,7 +182,7 @@ async function resolveVicetagramImage(source) {
 }
 
 function VicetagramMediaImage({ src, alt = "", style = {}, onClick, className }) {
-  const isVideo = /\\.(mp4|webm|mov)(?:[?#]|$)/i.test(String(src || ""));
+  const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(String(src || ""));
   const [resolved, setResolved] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -1495,6 +1495,8 @@ export default function VicetagramPage() {
             avatar_url: avatarUrl,
             text: storyTextDraft.trim(),
             image_url: uploadedStoryUrl,
+            video_url: storyImageFile && storyImageFile.type.startsWith("video/") ? uploadedStoryUrl : null,
+            media_type: storyImageFile && storyImageFile.type.startsWith("video/") ? "video" : storyImageFile ? "image" : "text",
             close_friends: storyCloseFriendsOnly,
             expires_at: new Date(expiresAt).toISOString(),
           }),
@@ -2138,6 +2140,8 @@ export default function VicetagramPage() {
             player_id: activeHandle,
             caption: caption.trim() || "",
             image_url: publicImageUrl,
+            video_url: fileToUpload.type.startsWith("video/") ? publicImageUrl : null,
+            media_type: fileToUpload.type.startsWith("video/") ? "video" : "image",
             ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
           }),
         });
