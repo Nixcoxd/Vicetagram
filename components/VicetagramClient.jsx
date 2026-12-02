@@ -1242,7 +1242,7 @@ export default function VicetagramPage() {
 
     const soundCfg = readLocalJson(`vicetagram_sound_cfg_${handle}`, null);
     if (soundCfg) {
-      if (soundCfg.tone) setSoundTone(soundCfg.tone);
+      if (soundCfg.tone) setSoundTone(soundCfg.tone === "pop_ig" ? "gta_alert" : soundCfg.tone);
       if (typeof soundCfg.volume === "number") setSoundVolume(soundCfg.volume);
       if (typeof soundCfg.muted === "boolean") setMuteNotifications(soundCfg.muted);
       if (soundCfg.prefs) setNotifPrefs((prev) => ({ ...prev, ...soundCfg.prefs }));
