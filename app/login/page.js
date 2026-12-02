@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
+const AUTH_REDIRECT_BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://vicetagram-9wtu.vercel.app";
+
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState("login");
@@ -19,7 +21,7 @@ export default function LoginPage() {
   async function sendRecovery() {
     setBusy(true); setError(""); setMessage("");
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: `${window.location.origin}/auth/callback?next=/reset-password` });
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: `${AUTH_REDIRECT_BASE_URL}/auth/callback?next=/reset-password` });
       if (error) throw error;
       setMessage("Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.");
     } catch (err) { setError(err?.message || "No se pudo enviar el correo de recuperación."); }
@@ -59,7 +61,7 @@ export default function LoginPage() {
               display_name: displayName.trim() || cleanHandle,
               account_type: accountType,
             },
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
+            emailRedirectTo: `${AUTH_REDIRECT_BASE_URL}/auth/callback`,
           },
         });
         if (authError) throw authError;
