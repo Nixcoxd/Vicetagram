@@ -2163,14 +2163,27 @@ export default function VicetagramPage() {
       return;
     }
 
-    if (aiFilterEnabled && !isInGameScreenshot(file)) {
+    const isVideo = file.type === "video/mp4" || file.type === "video/webm";
+    const maxBytes = isVideo ? 100 * 1024 * 1024 : 20 * 1024 * 1024;
+    if (file.size > maxBytes) {
       setSelectedFile(null);
-      setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
+      setErrorMsg(isVideo ? "El video supera el límite de 100 MB." : "La imagen supera el límite de 20 MB.");
+      return;
+    }
+    if (isVideo && !["video/mp4", "video/webm"].includes(file.type)) {
+      setSelectedFile(null);
+      setErrorMsg("Para Reels utiliza video MP4 o WEBM.");
+      return;
+    }
+    if (!isVideo && aiFilterEnabled && !isInGameScreenshot(file)) {
+      setSelectedFile(null);
+      setErrorMsg("Filtro anti-IA: solo se admiten capturas del juego (PNG, JPG o WEBP).");
       return;
     }
 
     setSelectedFile(file);
-    setInfoMsg(`Captura validada: ${file.name}`);
+    setAiFilterApplied(false);
+    setInfoMsg(isVideo ? `Video listo para publicar como Reel: ${file.name}` : `Captura validada: ${file.name}`);
   }
 
   async function handlePublishCapture(e) {
@@ -2186,41 +2199,45 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      const fileToUpload =
-        aiFilterEnabled && aiFilterApplied
-          ? await applyVisualAiFilterToFile(selectedFile)
-          : selectedFile;
-
-      const safeName = `${activeHandle}/posts/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const isVideo = selectedFile.type === "video/mp4" || selectedFile.type === "video/webm";
+      const fileToUpload = !isVideo && aiFilterEnabled && aiFilterApplied
+        ? await applyVisualAiFilterToFile(selectedFile)
+        : selectedFile;
+      const bucket = isVideo ? PRIVATE_REEL_BUCKET : PRIVATE_CAPTURE_BUCKET;
+      const folder = isVideo ? "reels" : "posts";
+      const safeName = `${activeHandle}/${folder}/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const { error: uploadError } = await supabase.storage
-        .from(PRIVATE_CAPTURE_BUCKET)
+        .from(bucket)
         .upload(safeName, fileToUpload, { contentType: fileToUpload.type, upsert: false });
       if (uploadError) throw uploadError;
 
-      const storageRef = `${PRIVATE_CAPTURE_BUCKET}/${safeName}`;
-      const publicImageUrl = await resolvePrivateStorageUrl(storageRef, PRIVATE_CAPTURE_BUCKET);
-      if (!publicImageUrl) throw new Error("No se pudo generar el enlace privado de la captura.");
+      const storageRef = `${bucket}/${safeName}`;
+      const signedUrl = await resolvePrivateStorageUrl(storageRef, bucket);
+      if (!signedUrl) throw new Error("No se pudo generar el enlace privado del contenido.");
+
+      const postPayload = {
+        player_id: activeHandle,
+        caption: caption.trim() || "",
+        media_type: isVideo ? "video" : "image",
+        image_url: isVideo ? null : storageRef,
+        video_url: isVideo ? storageRef : null,
+        ai_filter_applied: Boolean(!isVideo && aiFilterEnabled && aiFilterApplied),
+      };
 
       try {
         await sbFetch("/rest/v1/posts", {
           method: "POST",
           headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: storageRef,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
-          }),
+          body: JSON.stringify(postPayload),
         });
         await refreshAllData();
       } catch {
         setPosts((prev) => [
           {
             id: Date.now(),
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
+            ...postPayload,
+            image_url: isVideo ? null : signedUrl,
+            video_url: isVideo ? signedUrl : null,
           },
           ...prev,
         ]);
@@ -3561,21 +3578,21 @@ export default function VicetagramPage() {
                 )}
               </div>
 
-              {viewedPost.image_url && (
+              {(viewedPost.image_url || viewedPost.video_url) && (
                 <div
                   onDoubleClick={() => {
                     if (!likedPostIds.includes(viewedPost.id)) {
                       toggleLikePost(viewedPost.id, viewedPost.player_id);
-                      setInfoMsg("Te gustó esta foto ♥");
+                      setInfoMsg("Te gustó esta publicación ♥");
                     }
                   }}
                   style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}
                 >
-                  <img
-                    src={viewedPost.image_url}
-                    alt="Captura completa"
-                    style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
-                  />
+                  {viewedPost.video_url ? (
+                    <video src={viewedPost.video_url} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }} />
+                  ) : (
+                    <img src={viewedPost.image_url} alt="Captura completa" style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }} />
+                  )}
                 </div>
               )}
 
@@ -4853,7 +4870,11 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.video_url ? (
+                            <video src={p.video_url} muted loop playsInline autoPlay preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : p.image_url ? (
+                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
@@ -5069,18 +5090,13 @@ export default function VicetagramPage() {
                               </button>
                             </div>
 
-                            {p.image_url && (
-                              <div
-                                onDoubleClick={() => {
-                                  if (!liked) toggleLikePost(pid, p.player_id);
-                                }}
-                              >
-                                <img
-                                  src={p.image_url}
-                                  className="vt-post-image"
-                                  alt="Captura de la comunidad"
-                                  style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block", cursor: "pointer" }}
-                                />
+                            {(p.image_url || p.video_url) && (
+                              <div onDoubleClick={() => { if (!liked) toggleLikePost(pid, p.player_id); }}>
+                                {p.video_url ? (
+                                  <video src={p.video_url} controls playsInline preload="metadata" className="vt-post-image" style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block" }} />
+                                ) : (
+                                  <img src={p.image_url} className="vt-post-image" alt="Captura de la comunidad" style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block", cursor: "pointer" }} />
+                                )}
                               </div>
                             )}
 
@@ -5725,7 +5741,7 @@ export default function VicetagramPage() {
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
                     <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
                     <input
                       type="text"
                       value={caption}
@@ -5745,7 +5761,7 @@ export default function VicetagramPage() {
                         <input
                           type="checkbox"
                           checked={aiFilterApplied}
-                          disabled={!selectedFile}
+                          disabled={!selectedFile || selectedFile.type.startsWith("video/")}
                           onChange={(e) => setAiFilterApplied(e.target.checked)}
                         />
                         Aplicar filtro visual IA (solo en capturas del juego)
@@ -6374,7 +6390,11 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.video_url ? (
+                            <video src={p.video_url} muted loop playsInline autoPlay preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : p.image_url ? (
+                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
