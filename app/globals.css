@@ -183,3 +183,8 @@ textarea {
     padding: 22px 21px !important;
   }
 }
+
+
+/* GTA-style wanted-level stars */
+.vt-gta-star{display:block;flex-shrink:0;transition:filter .18s ease,transform .18s ease}.vt-gta-star[data-active="true"]{filter:drop-shadow(0 0 2px rgba(248,250,252,.52));animation:vt-star-lit .22s ease-out}.vt-gta-star[data-active="false"]{opacity:.92}@keyframes vt-star-lit{0%{transform:scale(.78)}65%{transform:scale(1.13)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.vt-gta-star{animation:none!important;transition:none!important}}

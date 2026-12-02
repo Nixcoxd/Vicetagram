@@ -7,6 +7,41 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const LOGIN_BG_SRC = "/login-bg.jpg";
+const PRIVATE_CAPTURE_BUCKET = "captures-private";
+const PRIVATE_REEL_BUCKET = "reels-private";
+
+function storageObjectPath(reference, bucket) {
+  if (typeof reference !== "string" || !reference) return null;
+  const prefix = `${bucket}/`;
+  if (reference.startsWith(prefix)) return reference.slice(prefix.length);
+  const publicMarker = `/storage/v1/object/public/${bucket}/`;
+  const privateMarker = `/storage/v1/object/${bucket}/`;
+  const marker = reference.includes(publicMarker) ? publicMarker : reference.includes(privateMarker) ? privateMarker : null;
+  return marker ? reference.slice(reference.indexOf(marker) + marker.length) : null;
+}
+
+async function resolvePrivateStorageUrl(reference, bucket) {
+  const path = storageObjectPath(reference, bucket);
+  if (!path) return reference || "";
+  try {
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60);
+    if (error) throw error;
+    return data?.signedUrl || "";
+  } catch {
+    return "";
+  }
+}
+
+async function resolveVicetagramMedia(reference) {
+  if (typeof reference !== "string" || !reference) return "";
+  if (reference.startsWith(`${PRIVATE_CAPTURE_BUCKET}/`) || reference.includes(`/storage/v1/object/${PRIVATE_CAPTURE_BUCKET}/`)) {
+    return resolvePrivateStorageUrl(reference, PRIVATE_CAPTURE_BUCKET);
+  }
+  if (reference.startsWith(`${PRIVATE_REEL_BUCKET}/`) || reference.includes(`/storage/v1/object/${PRIVATE_REEL_BUCKET}/`)) {
+    return resolvePrivateStorageUrl(reference, PRIVATE_REEL_BUCKET);
+  }
+  return reference;
+}
 
 async function sbFetch(path, options = {}) {
   const url = `${SUPABASE_URL}${path}`;
@@ -217,12 +252,12 @@ function AvatarImage({ src, label, size = 48, ring = false, greenRing = false })
 
 function StarRatingIcon({ filled = false, size = 18 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="vt-gta-star" data-active={filled ? "true" : "false"} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <polygon
-        points="12,2.4 14.9,8.4 21.5,9.3 16.7,14 17.9,20.6 12,17.4 6.1,20.6 7.3,14 2.5,9.3 9.1,8.4"
-        fill={filled ? "#F59E0B" : "#FFFFFF"}
-        stroke="#111827"
-        strokeWidth="2.1"
+        points="12,1.6 14.8,8.5 22.2,8.9 16.5,13.8 18.2,21.3 12,17.2 5.8,21.3 7.5,13.8 1.8,8.9 9.2,8.5"
+        fill={filled ? "#F8FAFC" : "#30343B"}
+        stroke="#08090D"
+        strokeWidth="2.2"
         strokeLinejoin="round"
       />
     </svg>
@@ -414,6 +449,8 @@ export default function VicetagramPage() {
   const [inspectedTab, setInspectedTab] = useState("posts");
 
   const [viewedPost, setViewedPost] = useState(null);
+  const [reelViewer, setReelViewer] = useState(null);
+  const [reelMuted, setReelMuted] = useState(true);
   const [enlargedAvatar, setEnlargedAvatar] = useState(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -422,7 +459,7 @@ export default function VicetagramPage() {
   const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
 
   const [toastBanner, setToastBanner] = useState(null);
-  const [soundTone, setSoundTone] = useState("pop_ig");
+  const [soundTone, setSoundTone] = useState("gta_alert");
   const [soundVolume, setSoundVolume] = useState(0.75);
   const [muteNotifications, setMuteNotifications] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState({
@@ -452,25 +489,28 @@ export default function VicetagramPage() {
   ]);
 
   const [callState, setCallState] = useState({
-    status: "idle",
-    type: "audio",
-    peer: "",
-    signalId: null,
-    seconds: 0,
-    muted: false,
-    cameraOff: false,
-    facingMode: "user",
-    mediaMode: "simulated",
+    status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0,
+    muted:false, speakerOn:true, cameraOff:false, facingMode:"user",
+    mediaMode:"real", connection:"new", audioNeedsTap:false,
   });
-  const localVideoRef = useRef(null);
-  const remoteVideoRef = useRef(null);
-  const localStreamRef = useRef(null);
-  const peerConnRef = useRef(null);
+  const localVideoRef=useRef(null);
+  const remoteVideoRef=useRef(null);
+  const remoteAudioRef=useRef(null);
+  const localStreamRef=useRef(null);
+  const peerConnRef=useRef(null);
   const audioCtxRef = useRef(null);
+  const seenNotificationIdsRef = useRef(new Set());
+  const notificationsPrimedRef = useRef(false);
   const seenCallSignalIdsRef = useRef(new Set());
   const appliedRemoteOfferRef = useRef(false);
   const appliedRemoteAnswerRef = useRef(false);
   const addedRemoteIceCountRef = useRef(0);
+  const iceWriteQueueRef = useRef(Promise.resolve());
+  const callSyncInFlightRef = useRef(false);
+  const callNegotiationInFlightRef = useRef("");
+  const callNegotiationErrorRef = useRef("");
+  const acceptingCallRef = useRef("");
+  const startingCallRef = useRef(false);
 
   const [allStories, setAllStories] = useState([]);
   const [highlights, setHighlights] = useState([]);
@@ -490,7 +530,13 @@ export default function VicetagramPage() {
   const [chatInput, setChatInput] = useState("");
   const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const messagesEndRef = useRef(null);
+  const chatMediaInputRef = useRef(null);
+  const voiceRecorderRef = useRef(null);
+  const voiceStreamRef = useRef(null);
+  const voiceChunksRef = useRef([]);
+  const voiceStartedAtRef = useRef(0);
 
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -498,12 +544,13 @@ export default function VicetagramPage() {
   const [musicTrack, setMusicTrack] = useState("");
   const [noteBubble, setNoteBubble] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [avatarStorageRef, setAvatarStorageRef] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileGridTab, setProfileGridTab] = useState("posts");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [accountType, setAccountType] = useState("cuenta básica");
+  const [accountType, setAccountType] = useState("comunidad");
   const [generatedCode, setGeneratedCode] = useState("");
   const [codeInput, setCodeInput] = useState("");
   const [pendingUser, setPendingUser] = useState(null);
@@ -680,9 +727,30 @@ export default function VicetagramPage() {
     if (actorHandle && (blockedUsers.includes(actorHandle) || mutedUsers.includes(actorHandle))) {
       return;
     }
-    if (category && notifPrefs[category] === false) {
-      return;
-    }
+
+    const isPostInteraction = actionType === "post" && actorHandle && actorHandle !== activeHandle;
+    if (!isPostInteraction && category && notifPrefs[category] === false) return;
+
+    const recipientPlayer = isPostInteraction ? actorHandle : activeHandle;
+    const actorPlayer = isPostInteraction ? activeHandle : (actorHandle || activeHandle);
+    const notificationPayload = {
+      recipient_player: recipientPlayer,
+      actor_player: actorPlayer,
+      category: category || "messagesAndCalls",
+      action_type: actionType,
+      target_id: target ? String(target) : null,
+      title,
+      detail: detail || null,
+      is_read: false,
+    };
+
+    sbFetch("/rest/v1/notifications", {
+      method: "POST",
+      body: JSON.stringify(notificationPayload),
+    }).catch(() => {});
+
+    // Likes and comments notify the post owner, not the player who performed the action.
+    if (recipientPlayer !== activeHandle) return;
 
     const newNotif = {
       id: Date.now() + Math.random(),
@@ -690,6 +758,8 @@ export default function VicetagramPage() {
       detail,
       actionType,
       target,
+      category,
+      actorHandle: actorPlayer,
       read: false,
       createdAt: Date.now(),
       time: formatMessageTime(new Date()),
@@ -715,6 +785,67 @@ export default function VicetagramPage() {
         } catch {}
       }
     }
+  }
+
+  async function syncNotifications(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        `/rest/v1/notifications?recipient_player=eq.${encodeURIComponent(forHandle)}&order=created_at.desc&limit=60`
+      );
+      if (!Array.isArray(rows)) return;
+
+      const remote = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        detail: row.detail || "",
+        actionType: row.action_type || "info",
+        target: row.target_id || "",
+        category: row.category || "messagesAndCalls",
+        actorHandle: row.actor_player || "",
+        read: Boolean(row.is_read),
+        createdAt: Date.parse(row.created_at) || Date.now(),
+        time: formatMessageTime(new Date(row.created_at)),
+      }));
+      const local = readLocalJson(`vicetagram_notifs_${forHandle}`, []);
+      const legacy = local.filter((item) =>
+        !remote.some((row) =>
+          row.actionType === item.actionType &&
+          String(row.target || "") === String(item.target || "") &&
+          row.title === item.title &&
+          Math.abs(row.createdAt - (Number(item.createdAt) || 0)) < 60000
+        )
+      );
+      // Prime the ID set on first load so old notifications never sound.
+      if (!notificationsPrimedRef.current) {
+        remote.forEach((row) => seenNotificationIdsRef.current.add(String(row.id)));
+        notificationsPrimedRef.current = true;
+      } else {
+        const fresh = remote.filter((row) => {
+          const id = String(row.id);
+          if (seenNotificationIdsRef.current.has(id)) return false;
+          seenNotificationIdsRef.current.add(id);
+          const localEcho = legacy.some((item) =>
+            item.actionType === row.actionType &&
+            String(item.target || "") === String(row.target || "") &&
+            item.title === row.title &&
+            Math.abs(row.createdAt - (Number(item.createdAt) || 0)) < 60000
+          );
+          return !localEcho && row.actorHandle !== forHandle;
+        });
+        if (fresh.length && !muteNotifications) {
+          const latest = fresh[0];
+          playNotificationTone("gta_alert", soundVolume, false);
+          setToastBanner(latest);
+          if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted" && document.hidden) {
+            try { new Notification(latest.title, { body: latest.detail }); } catch {}
+          }
+        }
+      }
+      const merged = [...remote, ...legacy].slice(0, 60);
+      setNotifications(merged);
+      writeLocalJson(`vicetagram_notifs_${forHandle}`, merged);
+    } catch {}
   }
 
   useEffect(() => {
@@ -749,7 +880,7 @@ export default function VicetagramPage() {
         const textBody = row.body || "";
         const fromMe = sender === forHandle;
         const peer = fromMe ? recipient : sender;
-        if (!peer || !textBody) continue;
+        if (!peer || (!textBody && !row.media_path)) continue;
         if (!fromMe && blockedUsers.includes(sender)) continue;
 
         if (!grouped[peer]) grouped[peer] = [];
@@ -758,7 +889,12 @@ export default function VicetagramPage() {
           fromMe,
           text: textBody,
           liked: Boolean(row.liked),
-          delivered: true,
+          delivered: Boolean(row.delivered_at),
+          read: Boolean(row.read_at),
+          mediaType: row.media_type || "text",
+          mediaUrl: row.media_path ? await resolvePrivateStorageUrl(row.media_path, "dm-media") : "",
+          mediaMimeType: row.media_mime_type || "",
+          durationSeconds: Number(row.duration_seconds) || 0,
           time: formatMessageTime(row.created_at),
         });
 
@@ -774,6 +910,18 @@ export default function VicetagramPage() {
             sender
           );
         }
+      }
+
+      const undeliveredIds = rows
+        .filter((row) => row.recipient_id === forHandle && !row.delivered_at && row.id)
+        .map((row) => row.id);
+      if (undeliveredIds.length) {
+        try {
+          await sbFetch(
+            `/rest/v1/direct_messages?id=in.(${undeliveredIds.map(encodeURIComponent).join(",")})&recipient_id=eq.${encodeURIComponent(forHandle)}`,
+            { method: "PATCH", body: JSON.stringify({ delivered_at: new Date().toISOString() }) }
+          );
+        } catch {}
       }
 
       writeLocalJson(`vicetagram_seen_dm_ids_${forHandle}`, nextSeen.slice(-200));
@@ -797,17 +945,26 @@ export default function VicetagramPage() {
     } catch {}
   }
 
-  async function syncStoriesAndComments() {
+  async function syncStoriesAndComments(profileRows = directoryProfiles) {
     try {
       const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
       if (Array.isArray(storyRows) && storyRows.length > 0) {
-        const normalized = storyRows.map((s) => ({
-          ...s,
-          created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
-          expires_at:
-            typeof s.expires_at === "number"
-              ? s.expires_at
-              : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
+        const normalized = await Promise.all(storyRows.map(async (s) => {
+          const owner = profileRows.find((profile) => profile.player_id === s.player_id);
+          return {
+            ...s,
+            text: s.story_text || s.text || "",
+            display_name: s.display_name || s.username || owner?.display_name || s.player_id,
+            avatar_url: await resolvePrivateStorageUrl(s.avatar_url || owner?.avatar_url || "", PRIVATE_CAPTURE_BUCKET),
+            close_friends: Boolean(s.close_friends_only ?? s.close_friends),
+            image_url: await resolveVicetagramMedia(s.image_url),
+            video_url: await resolveVicetagramMedia(s.video_url),
+            created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
+            expires_at:
+              typeof s.expires_at === "number"
+                ? s.expires_at
+                : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
+          };
         }));
         setAllStories(normalized);
         writeLocalJson("vicetagram_stories_global", normalized);
@@ -840,88 +997,144 @@ export default function VicetagramPage() {
 
   async function appendIceCandidateToSignal(signalId, role, candidateObj) {
     if (!signalId || !candidateObj) return;
-    try {
-      const rows = await sbFetch(
-        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,caller_candidates,callee_candidates`
-      );
+    iceWriteQueueRef.current = iceWriteQueueRef.current.then(async () => {
+      const rows = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,caller_candidates,callee_candidates`);
       const current = Array.isArray(rows) ? rows[0] : null;
       if (!current) return;
       const field = role === "caller" ? "caller_candidates" : "callee_candidates";
-      const existingList = Array.isArray(current[field]) ? current[field] : [];
-      const nextList = [...existingList, candidateObj];
+      const existing = Array.isArray(current[field]) ? current[field] : [];
+      if (existing.some((item) => item?.candidate === candidateObj.candidate)) return;
       await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
         method: "PATCH",
-        body: JSON.stringify({ [field]: nextList, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ [field]: [...existing, candidateObj], updated_at: new Date().toISOString() }),
       });
-    } catch {}
+    }).catch((error) => console.error("Vicetagram ICE candidate:", error));
+    return iceWriteQueueRef.current;
   }
 
   async function pollActiveCallNegotiation(signalId, role) {
     const pc = peerConnRef.current;
     if (!pc || !signalId) return;
+    const lockKey = `${signalId}:${role}`;
+    if (callNegotiationInFlightRef.current === lockKey) return;
+    callNegotiationInFlightRef.current = lockKey;
     try {
-      const rows = await sbFetch(
-        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=*`
-      );
+      const rows = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=*`);
       const sig = Array.isArray(rows) ? rows[0] : null;
-      if (!sig) return;
+      if (!sig || callState.signalId !== signalId) return;
 
-      if (sig.status === "ended" || sig.status === "declined") {
-        endOrDeclineCall();
+      if (["ended", "declined", "missed", "cancelled", "failed"].includes(sig.status)) {
+        stopLocalMediaTracks();
+        setCallState((prev) => prev.signalId === signalId
+          ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"closed", audioNeedsTap:false, startedAt:null }
+          : prev);
+        setToastBanner({ title:"Llamada finalizada", detail:sig.status === "missed" ? "Llamada perdida." : sig.status === "declined" ? "La llamada fue rechazada." : "La otra persona finalizó la llamada." });
         return;
       }
 
-      if (role === "caller" && sig.answer_sdp && !appliedRemoteAnswerRef.current && pc.signalingState !== "stable") {
-        appliedRemoteAnswerRef.current = true;
-        await pc.setRemoteDescription(new RTCSessionDescription(sig.answer_sdp));
+      if (role === "caller" && sig.answer_sdp && !appliedRemoteAnswerRef.current) {
+        if (pc.signalingState === "have-local-offer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.answer_sdp));
+          appliedRemoteAnswerRef.current = true;
+        }
       }
 
-      if (role === "callee" && sig.offer_sdp && !appliedRemoteOfferRef.current && pc.signalingState === "stable") {
-        appliedRemoteOfferRef.current = true;
-        await pc.setRemoteDescription(new RTCSessionDescription(sig.offer_sdp));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ answer_sdp: answer, updated_at: new Date().toISOString() }),
-        });
+      if (role === "callee" && sig.offer_sdp && !appliedRemoteOfferRef.current) {
+        if (!pc.remoteDescription && pc.signalingState === "stable") {
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.offer_sdp));
+        }
+        if (pc.remoteDescription?.type === "offer") {
+          if (pc.localDescription?.type !== "answer") {
+            if (pc.signalingState !== "have-remote-offer") return;
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+          }
+          const localAnswer = pc.localDescription?.toJSON?.() || { type:pc.localDescription?.type, sdp:pc.localDescription?.sdp };
+          if (!localAnswer?.sdp) throw new Error("WebRTC no generó una respuesta SDP válida.");
+          const savedAnswer = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.accepted`, {
+            method:"PATCH",
+            headers:{ Prefer:"return=representation" },
+            body:JSON.stringify({ answer_sdp:localAnswer, updated_at:new Date().toISOString() }),
+          });
+          if (!Array.isArray(savedAnswer) || savedAnswer.length !== 1) {
+            throw new Error("La respuesta de llamada no se pudo guardar en Supabase.");
+          }
+          appliedRemoteOfferRef.current = true;
+        }
       }
 
-      const remoteCandidates =
-        role === "caller"
-          ? Array.isArray(sig.callee_candidates)
-            ? sig.callee_candidates
-            : []
-          : Array.isArray(sig.caller_candidates)
-          ? sig.caller_candidates
-          : [];
+      const remoteCandidates = role === "caller"
+        ? (Array.isArray(sig.callee_candidates) ? sig.callee_candidates : [])
+        : (Array.isArray(sig.caller_candidates) ? sig.caller_candidates : []);
 
       if (pc.remoteDescription && remoteCandidates.length > addedRemoteIceCountRef.current) {
         const sliceToAdd = remoteCandidates.slice(addedRemoteIceCountRef.current);
-        for (const cand of sliceToAdd) {
+        for (const candidate of sliceToAdd) {
           try {
-            await pc.addIceCandidate(new RTCIceCandidate(cand));
-          } catch {}
+            await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          } catch (error) {
+            console.warn("Vicetagram: candidato ICE remoto pendiente/rechazado", error);
+          }
         }
         addedRemoteIceCountRef.current = remoteCandidates.length;
       }
-    } catch {}
+      callNegotiationErrorRef.current = "";
+    } catch (error) {
+      console.error("Vicetagram: error negociando llamada", error);
+      if (callNegotiationErrorRef.current !== `${signalId}:${error?.message}`) {
+        callNegotiationErrorRef.current = `${signalId}:${error?.message}`;
+        setToastBanner({ title:"No se pudo establecer la llamada", detail:error?.message || "Error durante la negociación WebRTC." });
+      }
+    } finally {
+      if (callNegotiationInFlightRef.current === lockKey) callNegotiationInFlightRef.current = "";
+    }
   }
 
   async function syncCallSignals(forHandle = activeHandle) {
-    if (!forHandle) return;
-
-    if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connected")) {
-      const role = callState.status === "ringing_out" ? "caller" : "callee";
-      await pollActiveCallNegotiation(callState.signalId, role);
-    }
-
-    if (callState.status !== "idle") return;
+    if (!forHandle || callSyncInFlightRef.current) return;
+    callSyncInFlightRef.current = true;
     try {
+      const current = callState;
+      if (current.signalId && current.status === "ringing_in") {
+        const rows = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(current.signalId)}&select=id,status`);
+        const remote = Array.isArray(rows) ? rows[0] : null;
+        if (remote && ["declined", "missed", "cancelled", "ended", "failed"].includes(remote.status)) {
+          stopLocalMediaTracks();
+          setCallState((prev) => prev.signalId === current.signalId && prev.status === "ringing_in"
+            ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"closed", audioNeedsTap:false, startedAt:null }
+            : prev);
+          if (remote.status === "missed" || remote.status === "cancelled") {
+            setToastBanner({ title:"Llamada no disponible", detail:remote.status === "missed" ? "La llamada expiró sin respuesta." : "La persona que llamaba canceló la llamada." });
+          }
+          return;
+        }
+        if (remote?.status === "accepted") {
+          setCallState((prev) => prev.signalId === current.signalId && prev.status === "ringing_in"
+            ? { ...prev, status:"connecting", role:"callee", connection:"checking" }
+            : prev);
+          await pollActiveCallNegotiation(current.signalId, "callee");
+          return;
+        }
+        return;
+      }
+
+      if (current.signalId && ["ringing_out", "connecting", "connected"].includes(current.status)) {
+        const role = current.role || (current.status === "ringing_out" ? "caller" : "callee");
+        if (role === "caller" && current.status === "ringing_out" && current.startedAt && Date.now() - current.startedAt > 45000) {
+          try {
+            await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(current.signalId)}&status=eq.ringing`, {
+              method:"PATCH", body:JSON.stringify({ status:"missed", updated_at:new Date().toISOString() })
+            });
+          } catch (error) { console.error("Vicetagram: no se pudo registrar llamada perdida", error); }
+          return;
+        }
+        await pollActiveCallNegotiation(current.signalId, role);
+        return;
+      }
+
+      if (current.status !== "idle") return;
       const encoded = encodeURIComponent(forHandle);
-      const rows = await sbFetch(
-        `/rest/v1/call_signals?callee_id=eq.${encoded}&status=eq.ringing&order=created_at.desc&limit=5`
-      );
+      const rows = await sbFetch(`/rest/v1/call_signals?callee_id=eq.${encoded}&status=eq.ringing&order=created_at.desc&limit=5`);
       if (!Array.isArray(rows) || rows.length === 0) return;
       const incoming = rows[0];
       if (!incoming?.id || seenCallSignalIdsRef.current.has(incoming.id)) return;
@@ -931,28 +1144,34 @@ export default function VicetagramPage() {
       appliedRemoteOfferRef.current = false;
       appliedRemoteAnswerRef.current = false;
       addedRemoteIceCountRef.current = 0;
+      callNegotiationErrorRef.current = "";
 
       const isVideo = incoming.call_type === "video";
       setCallState({
-        status: "ringing_in",
-        type: isVideo ? "video" : "audio",
-        peer: incoming.caller_id,
-        signalId: incoming.id,
-        seconds: 0,
-        muted: false,
-        cameraOff: !isVideo,
-        facingMode: "user",
-        mediaMode: "simulated",
+        status:"ringing_in", type:isVideo ? "video" : "audio", peer:incoming.caller_id,
+        signalId:incoming.id, role:"callee", startedAt:Date.now(), seconds:0,
+        muted:false, cameraOff:!isVideo, facingMode:"user", mediaMode:"real",
+        speakerOn:true, connection:"new", audioNeedsTap:false,
       });
       pushNotification(
         isVideo ? `Videollamada entrante de @${incoming.caller_id}` : `Llamada entrante de @${incoming.caller_id}`,
-        "Toca para responder o rechazar",
-        "call",
-        incoming.caller_id,
-        "messagesAndCalls",
-        incoming.caller_id
+        "Toca para responder o rechazar", "call", incoming.caller_id, "messagesAndCalls", incoming.caller_id
       );
-    } catch {}
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        try {
+          const notice = new Notification(isVideo ? "Videollamada entrante" : "Llamada entrante", {
+            body:`@ ${incoming.caller_id} te está llamando. Abre Vicetagram para responder.`.replace("@ ", "@"),
+            tag:`vicetagram-call-${incoming.id}`,
+            renotify:false,
+          });
+          notice.onclick = () => { window.focus(); notice.close(); };
+        } catch (error) { console.warn("Vicetagram: notificación del navegador no disponible", error); }
+      }
+    } catch (error) {
+      console.error("Vicetagram: error sincronizando llamadas", error);
+    } finally {
+      callSyncInFlightRef.current = false;
+    }
   }
 
   async function refreshAllData() {
@@ -960,8 +1179,14 @@ export default function VicetagramPage() {
     let remoteProfiles = [];
 
     try {
-      const rows = await sbFetch("/rest/v1/profiles?select=*&order=created_at.desc");
-      if (Array.isArray(rows)) remoteProfiles = rows;
+      const profileFields = "player_id,display_name,bio,note_bubble,music_track,avatar_url,is_private,warning_stars,is_banned,account_type,created_at,followers_count,following_count,account_tier,stars,website";
+      const rows = await sbFetch(`/rest/v1/profiles?select=${profileFields}&order=created_at.desc`);
+      if (Array.isArray(rows)) {
+        remoteProfiles = await Promise.all(rows.map(async (profile) => ({
+          ...profile,
+          avatar_url: await resolvePrivateStorageUrl(profile.avatar_url, PRIVATE_CAPTURE_BUCKET),
+        })));
+      }
     } catch {}
 
     const combinedByHandle = new Map();
@@ -988,7 +1213,22 @@ export default function VicetagramPage() {
 
     try {
       const postRows = await sbFetch("/rest/v1/posts?select=*&order=created_at.desc");
-      if (Array.isArray(postRows)) setPosts(postRows);
+      if (Array.isArray(postRows)) {
+        setPosts(await Promise.all(postRows.map(async (post) => ({
+          ...post,
+          image_url: await resolveVicetagramMedia(post.image_url),
+          video_url: await resolveVicetagramMedia(post.video_url),
+        }))));
+      }
+    } catch {}
+
+    try {
+      const likeRows = await sbFetch(`/rest/v1/post_likes?player_id=eq.${encodeURIComponent(activeHandle)}&select=post_id`);
+      if (Array.isArray(likeRows)) {
+        const likedIds = likeRows.map((row) => String(row.post_id));
+        setLikedPostIds(likedIds);
+        writeLocalJson(`vicetagram_likes_${activeHandle}`, likedIds);
+      }
     } catch {}
 
     try {
@@ -996,7 +1236,8 @@ export default function VicetagramPage() {
       if (Array.isArray(reqRows)) setFriendRequests(reqRows);
     } catch {}
 
-    await syncStoriesAndComments();
+    await syncStoriesAndComments(remoteProfiles);
+    await syncNotifications(activeHandle);
     await syncDirectMessages(activeHandle);
     await syncCallSignals(activeHandle);
   }
@@ -1013,13 +1254,14 @@ export default function VicetagramPage() {
     let nextBio = cached.bio ?? "";
     let nextNote = cached.note_bubble ?? "";
     let nextMusic = cached.music_track ?? "";
-    let nextAvatar = cached.avatar_url ?? "";
+    let nextAvatarRef = cached.avatar_url ?? "";
+    let nextAvatar = await resolvePrivateStorageUrl(nextAvatarRef, PRIVATE_CAPTURE_BUCKET);
     let nextType = cached.account_type || userObj.account_type || "cuenta básica";
     let nextPrivate = Boolean(cached.is_private ?? false);
 
     try {
       const rows = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=*`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=player_id,display_name,bio,note_bubble,music_track,avatar_url,is_private,warning_stars,is_banned,account_type,created_at,followers_count,following_count,account_tier,stars,website`
       );
       if (Array.isArray(rows) && rows.length > 0) {
         const prof = rows[0];
@@ -1029,7 +1271,8 @@ export default function VicetagramPage() {
         nextBio = prof.bio ?? nextBio;
         nextNote = prof.note_bubble ?? nextNote;
         nextMusic = prof.music_track ?? nextMusic;
-        nextAvatar = prof.avatar_url ?? nextAvatar;
+        nextAvatarRef = prof.avatar_url ?? nextAvatarRef;
+        nextAvatar = await resolvePrivateStorageUrl(nextAvatarRef, PRIVATE_CAPTURE_BUCKET);
         nextType = prof.account_type || nextType;
         if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
       }
@@ -1042,6 +1285,7 @@ export default function VicetagramPage() {
     setNoteBubble(nextNote);
     setMusicTrack(nextMusic);
     setAvatarUrl(nextAvatar);
+    setAvatarStorageRef(nextAvatarRef);
     setAccountType(nextType);
     setPrivateAccount(nextPrivate);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
@@ -1061,7 +1305,7 @@ export default function VicetagramPage() {
 
     const soundCfg = readLocalJson(`vicetagram_sound_cfg_${handle}`, null);
     if (soundCfg) {
-      if (soundCfg.tone) setSoundTone(soundCfg.tone);
+      if (soundCfg.tone) setSoundTone(soundCfg.tone === "pop_ig" ? "gta_alert" : soundCfg.tone);
       if (typeof soundCfg.volume === "number") setSoundVolume(soundCfg.volume);
       if (typeof soundCfg.muted === "boolean") setMuteNotifications(soundCfg.muted);
       if (soundCfg.prefs) setNotifPrefs((prev) => ({ ...prev, ...soundCfg.prefs }));
@@ -1086,11 +1330,37 @@ export default function VicetagramPage() {
   useEffect(() => {
     if (screen !== "app" || !activeHandle) return;
     refreshAllData();
-    const timer = setInterval(() => {
+
+    const refreshMessages = () => syncDirectMessages(activeHandle);
+    const refreshSocial = () => refreshAllData();
+    const refreshNotifications = () => syncNotifications(activeHandle);
+    const channel = supabase
+      .channel(`vicetagram-live-${activeHandle}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `sender_id=eq.${activeHandle}` }, refreshMessages)
+      .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `recipient_id=eq.${activeHandle}` }, refreshMessages)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` }, refreshNotifications)
+      .on("postgres_changes", { event: "*", schema: "public", table: "call_signals", filter: `caller_id=eq.${activeHandle}` }, () => syncCallSignals(activeHandle))
+      .on("postgres_changes", { event: "*", schema: "public", table: "call_signals", filter: `callee_id=eq.${activeHandle}` }, () => syncCallSignals(activeHandle))
+      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "post_likes" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stories" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "post_comments" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, refreshSocial)
+      .subscribe();
+
+    // Realtime is primary; slower polling remains as a recovery path for missed events.
+    const fallbackTimer = setInterval(() => {
       syncDirectMessages(activeHandle);
-      syncCallSignals(activeHandle);
-    }, 2500);
-    return () => clearInterval(timer);
+      syncStoriesAndComments();
+      syncNotifications(activeHandle);
+    }, 15000);
+    const callTimer = setInterval(() => syncCallSignals(activeHandle), 2500);
+
+    return () => {
+      clearInterval(fallbackTimer);
+      clearInterval(callTimer);
+      supabase.removeChannel(channel);
+    };
   }, [screen, activeHandle, callState.status, callState.signalId, blockedUsers]);
 
   useEffect(() => {
@@ -1127,13 +1397,33 @@ export default function VicetagramPage() {
       } catch {}
       peerConnRef.current = null;
     }
+    if (remoteAudioRef.current) { remoteAudioRef.current.pause(); remoteAudioRef.current.srcObject = null; }
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
+    if (localVideoRef.current) localVideoRef.current.srcObject = null;
     appliedRemoteOfferRef.current = false;
     appliedRemoteAnswerRef.current = false;
     addedRemoteIceCountRef.current = 0;
   }
 
+  async function getCallIceServers() {
+    const fallback = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+    try {
+      const response = await fetch("/api/calls/turn-credentials", { method: "POST", cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data.iceServers) && data.iceServers.length) return [...fallback, ...data.iceServers];
+      }
+    } catch {}
+    return fallback;
+  }
+
   async function startCallWithPeer(targetHandle, type = "audio") {
     if (!targetHandle || targetHandle === activeHandle || isBanned) return;
+    if (callState.status !== "idle" || startingCallRef.current) {
+      setToastBanner({ title:"Llamada en curso", detail:"Finaliza la llamada actual antes de iniciar otra." });
+      return;
+    }
+    startingCallRef.current = true;
     stopLocalMediaTracks();
     unlockAudioContext();
 
@@ -1153,21 +1443,37 @@ export default function VicetagramPage() {
         if (localVideoRef.current && type === "video") {
           localVideoRef.current.srcObject = stream;
         }
+        if (typeof RTCPeerConnection === "undefined") throw new Error("Este navegador no admite llamadas WebRTC.");
         if (typeof RTCPeerConnection !== "undefined") {
           pc = new RTCPeerConnection({
-            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+            iceServers: await getCallIceServers(),
           });
           stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-          pc.ontrack = (ev) => {
-            if (remoteVideoRef.current && ev.streams?.[0]) {
-              remoteVideoRef.current.srcObject = ev.streams[0];
+          pc.ontrack = async (ev) => {
+            const remote = ev.streams?.[0] || new MediaStream([ev.track]);
+            if (remoteAudioRef.current && (ev.track.kind === "audio" || remote.getAudioTracks().length)) {
+              remoteAudioRef.current.srcObject = remote;
+              try { await remoteAudioRef.current.play(); setCallState((p) => p.signalId === createdSignalId ? { ...p, audioNeedsTap:false } : p); }
+              catch { setCallState((p) => p.signalId === createdSignalId ? { ...p, audioNeedsTap:true } : p); }
             }
+            if (remoteVideoRef.current && (ev.track.kind === "video" || remote.getVideoTracks().length)) remoteVideoRef.current.srcObject = remote;
+          };
+          pc.onconnectionstatechange = () => {
+            const state = pc.connectionState;
+            setCallState((p) => p.signalId === createdSignalId ? { ...p, connection:state, ...(state === "connected" ? { status:"connected" } : {}) } : p);
           };
           peerConnRef.current = pc;
         }
-      } catch {
-        mediaMode = "simulated";
+        if (!pc) throw new Error("No se pudo crear la conexión WebRTC.");
+      } catch (error) {
+        setToastBanner({ title: "No se pudo activar el micrófono", detail: error?.name === "NotAllowedError" ? "Permite el acceso al micrófono para llamar." : "Comprueba que el micrófono esté conectado y disponible." });
+        startingCallRef.current = false;
+        return;
       }
+    } else {
+      setToastBanner({ title: "Llamadas no disponibles", detail: "Este navegador no permite acceder al micrófono." });
+      startingCallRef.current = false;
+      return;
     }
 
     let createdSignalId = null;
@@ -1186,6 +1492,7 @@ export default function VicetagramPage() {
       });
       const row = Array.isArray(created) ? created[0] : created;
       createdSignalId = row?.id || null;
+      if (!createdSignalId) throw new Error("Supabase no devolvió el identificador de la llamada.");
       if (createdSignalId) {
         seenCallSignalIdsRef.current.add(createdSignalId);
         if (pc) {
@@ -1202,89 +1509,129 @@ export default function VicetagramPage() {
           });
         }
       }
-    } catch {}
+    } catch (error) {
+      stopLocalMediaTracks();
+      if (createdSignalId) {
+        try {
+          await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(createdSignalId)}&status=eq.ringing`, {
+            method:"PATCH",
+            body:JSON.stringify({ status:"failed", updated_at:new Date().toISOString() }),
+          });
+        } catch (signalError) { console.error("Vicetagram: no se pudo cerrar la señal fallida", signalError); }
+      }
+      setToastBanner({ title: "No se pudo iniciar la llamada", detail: error?.message || "No se pudo crear la señal de llamada." });
+      startingCallRef.current = false;
+      return;
+    }
 
     setCallState({
       status: "ringing_out",
       type,
       peer: targetHandle,
       signalId: createdSignalId,
+      role: "caller",
+      startedAt: Date.now(),
       seconds: 0,
       muted: false,
       cameraOff: videoOff,
       facingMode: "user",
       mediaMode,
+      speakerOn: true,
+      connection: "checking",
+      audioNeedsTap: false,
     });
+    startingCallRef.current = false;
 
-    setTimeout(() => {
-      setCallState((prev) =>
-        prev.status === "ringing_out" && prev.peer === targetHandle
-          ? { ...prev, status: "connected" }
-          : prev
-      );
-    }, 2000);
   }
 
   async function acceptIncomingCall() {
-    const peer = callState.peer;
-    const type = callState.type;
-    const sigId = callState.signalId;
-    let mediaMode = "simulated";
+    const snapshot = callState;
+    const peer = snapshot.peer;
+    const type = snapshot.type;
+    const sigId = snapshot.signalId;
+    if (!sigId || snapshot.status !== "ringing_in" || acceptingCallRef.current === sigId) return;
+    acceptingCallRef.current = sigId;
+    let acceptedByThisDevice = false;
+    unlockAudioContext();
 
-    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: type === "video",
-        });
-        localStreamRef.current = stream;
-        mediaMode = "real";
-        if (localVideoRef.current && type === "video") {
-          localVideoRef.current.srcObject = stream;
-        }
-        if (typeof RTCPeerConnection !== "undefined") {
-          const pc = new RTCPeerConnection({
-            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-          });
-          stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-          pc.ontrack = (ev) => {
-            if (remoteVideoRef.current && ev.streams?.[0]) {
-              remoteVideoRef.current.srcObject = ev.streams[0];
-            }
-          };
-          if (sigId) {
-            pc.onicecandidate = (ev) => {
-              if (ev.candidate) {
-                appendIceCandidateToSignal(sigId, "callee", ev.candidate.toJSON());
-              }
-            };
-          }
-          peerConnRef.current = pc;
-        }
-      } catch {
-        mediaMode = "simulated";
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+        throw new Error("Este navegador no permite llamadas WebRTC o acceso al micrófono.");
       }
-    }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true },
+        video: type === "video" ? { facingMode:{ ideal:"user" } } : false,
+      });
+      localStreamRef.current = stream;
+      const pc = new RTCPeerConnection({ iceServers: await getCallIceServers() });
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      pc.ontrack = async (event) => {
+        const remote = event.streams?.[0] || new MediaStream([event.track]);
+        if (remoteAudioRef.current && (event.track.kind === "audio" || remote.getAudioTracks().length)) {
+          remoteAudioRef.current.srcObject = remote;
+          try {
+            await remoteAudioRef.current.play();
+            setCallState((prev) => prev.signalId === sigId ? { ...prev, audioNeedsTap:false } : prev);
+          } catch {
+            setCallState((prev) => prev.signalId === sigId ? { ...prev, audioNeedsTap:true } : prev);
+          }
+        }
+        if (remoteVideoRef.current && (event.track.kind === "video" || remote.getVideoTracks().length)) remoteVideoRef.current.srcObject = remote;
+      };
+      pc.onconnectionstatechange = () => {
+        const state = pc.connectionState;
+        setCallState((prev) => prev.signalId === sigId
+          ? { ...prev, connection:state, ...(state === "connected" ? { status:"connected" } : {}) }
+          : prev);
+      };
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === "failed") {
+          setCallState((prev) => prev.signalId === sigId ? { ...prev, connection:"failed" } : prev);
+        }
+      };
+      pc.onicecandidate = (event) => {
+        if (event.candidate) appendIceCandidateToSignal(sigId, "callee", event.candidate.toJSON());
+      };
+      peerConnRef.current = pc;
+      if (localVideoRef.current && type === "video") localVideoRef.current.srcObject = stream;
 
-    if (sigId) {
-      try {
-        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "accepted", updated_at: new Date().toISOString() }),
-        });
-        await pollActiveCallNegotiation(sigId, "callee");
-      } catch {}
-    }
+      const accepted = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.ringing`, {
+        method:"PATCH",
+        headers:{ Prefer:"return=representation" },
+        body:JSON.stringify({ status:"accepted", updated_at:new Date().toISOString() }),
+      });
+      if (!Array.isArray(accepted) || accepted.length !== 1) {
+        throw new Error("La llamada ya fue cancelada, rechazada o contestada desde otro dispositivo.");
+      }
+      acceptedByThisDevice = true;
+      setCallState((prev) => prev.signalId === sigId
+        ? { ...prev, status:"connecting", mediaMode:"real", role:"callee", connection:"checking", seconds:0 }
+        : prev);
 
-    setCallState((prev) => ({
-      ...prev,
-      status: "connected",
-      mediaMode,
-      seconds: 0,
-    }));
-    if (peer) {
-      setActiveChatHandle(peer);
-      setNavTab("messages");
+      await pollActiveCallNegotiation(sigId, "callee");
+      if (peer) {
+        setActiveChatHandle(peer);
+        setNavTab("messages");
+      }
+    } catch (error) {
+      console.error("Vicetagram: no se pudo aceptar la llamada", error);
+      stopLocalMediaTracks();
+      if (acceptedByThisDevice) {
+        try {
+          await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.accepted`, {
+            method:"PATCH",
+            body:JSON.stringify({ status:"failed", updated_at:new Date().toISOString() }),
+          });
+        } catch {}
+      }
+      setCallState((prev) => prev.signalId === sigId
+        ? acceptedByThisDevice
+          ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"failed", audioNeedsTap:false, startedAt:null }
+          : { ...prev, status:"ringing_in", connection:"new", mediaMode:"real" }
+        : prev);
+      setToastBanner({ title:"No se pudo contestar la llamada", detail:error?.message || "Comprueba los permisos y vuelve a intentarlo." });
+    } finally {
+      if (acceptingCallRef.current === sigId) acceptingCallRef.current = "";
     }
   }
 
@@ -1297,7 +1644,7 @@ export default function VicetagramPage() {
         await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(prev.signalId)}`, {
           method: "PATCH",
           body: JSON.stringify({
-            status: prev.status === "connected" ? "ended" : "declined",
+            status: prev.status === "connected" || prev.status === "connecting" ? "ended" : prev.status === "ringing_out" ? "cancelled" : "declined",
             duration_seconds: prev.seconds,
             updated_at: new Date().toISOString(),
           }),
@@ -1348,6 +1695,36 @@ export default function VicetagramPage() {
     });
   }
 
+  async function toggleCallSpeaker() {
+    const speakerOn = !callState.speakerOn;
+    try {
+      if (typeof navigator !== "undefined" && navigator.audioSession && "type" in navigator.audioSession) {
+        navigator.audioSession.type = speakerOn ? "play-and-record" : "playback";
+      }
+      if (remoteAudioRef.current) {
+        if (typeof remoteAudioRef.current.setSinkId === "function") {
+          await remoteAudioRef.current.setSinkId("default");
+        }
+        await remoteAudioRef.current.play().catch(() => {});
+      }
+      if (!navigator.audioSession && typeof remoteAudioRef.current?.setSinkId !== "function") {
+        setToastBanner({ title: "Salida administrada por el teléfono", detail: "Este navegador no permite cambiar físicamente entre auricular y altavoz. El audio continúa por la salida predeterminada del dispositivo." });
+      }
+      setCallState((prev) => ({ ...prev, speakerOn }));
+    } catch {
+      setToastBanner({ title: "Salida de audio", detail: "El navegador administra el altavoz automáticamente. Utiliza los controles físicos del teléfono." });
+    }
+  }
+
+  async function activateRemoteCallAudio() {
+    try {
+      await remoteAudioRef.current?.play();
+      setCallState((prev) => ({ ...prev, audioNeedsTap: false }));
+    } catch {
+      setToastBanner({ title: "Audio bloqueado", detail: "Toca de nuevo para permitir la reproducción de audio." });
+    }
+  }
+
   function toggleCallMute() {
     const nextMuted = !callState.muted;
     if (localStreamRef.current) {
@@ -1359,40 +1736,35 @@ export default function VicetagramPage() {
   }
 
   async function toggleCallCamera() {
-    const nextOff = !callState.cameraOff;
-    if (localStreamRef.current) {
-      localStreamRef.current.getVideoTracks().forEach((tr) => {
-        tr.enabled = !nextOff;
-      });
-    } else if (!nextOff && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: !callState.muted,
-          video: { facingMode: callState.facingMode || "user" },
-        });
-        localStreamRef.current = stream;
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-      } catch {}
+    const track = localStreamRef.current?.getVideoTracks()?.[0];
+    if (track) {
+      track.enabled = callState.cameraOff;
+      setCallState((prev) => ({ ...prev, cameraOff: !prev.cameraOff }));
+      return;
     }
-    setCallState((prev) => ({ ...prev, cameraOff: nextOff, type: !nextOff ? "video" : prev.type }));
+    setToastBanner({ title: "Videollamada", detail: "Para activar video, inicia una videollamada. No se puede añadir cámara a una llamada de voz sin renegociar la conexión." });
   }
 
   async function switchCallCameraFacing() {
     const nextFacing = callState.facingMode === "user" ? "environment" : "user";
-    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((tr) => tr.stop());
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: !callState.muted,
-          video: { facingMode: nextFacing },
-        });
-        localStreamRef.current = stream;
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-      } catch {}
+    try {
+      const cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: nextFacing } } });
+      const nextTrack = cameraStream.getVideoTracks()[0];
+      const sender = peerConnRef.current?.getSenders().find((item) => item.track?.kind === "video");
+      if (!sender) {
+        nextTrack.stop();
+        setToastBanner({ title: "Cámara no disponible", detail: "Esta llamada no tiene un canal de video. Inicia una videollamada para cambiar la cámara." });
+        return;
+      }
+      await sender.replaceTrack(nextTrack);
+      const oldTrack = localStreamRef.current?.getVideoTracks()?.[0];
+      if (oldTrack) { localStreamRef.current.removeTrack(oldTrack); oldTrack.stop(); }
+      localStreamRef.current?.addTrack(nextTrack);
+      if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+      setCallState((prev) => ({ ...prev, facingMode: nextFacing, cameraOff: false }));
+    } catch {
+      setToastBanner({ title: "No se pudo cambiar la cámara", detail: "El dispositivo no tiene disponible esa cámara." });
     }
-    setCallState((prev) => ({ ...prev, facingMode: nextFacing }));
   }
 
   const nowTs = Date.now();
@@ -1411,36 +1783,50 @@ export default function VicetagramPage() {
     }
 
     setLoading(true);
+    let uploadedStoryRef = "";
+    let storyBucket = PRIVATE_CAPTURE_BUCKET;
+    let storyObjectPath = "";
+    const isVideoStory = Boolean(storyImageFile?.type?.startsWith("video/"));
     try {
-      let uploadedStoryUrl = "";
       if (storyImageFile) {
-        const safeName = `stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-          method: "POST",
-          isUpload: true,
-          body: storyImageFile,
-        });
-        uploadedStoryUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+        const allowed = isVideoStory
+          ? ["video/mp4", "video/webm"]
+          : ["image/jpeg", "image/png", "image/webp"];
+        const maxBytes = isVideoStory ? 100 * 1024 * 1024 : 20 * 1024 * 1024;
+        if (!allowed.includes(storyImageFile.type) || storyImageFile.size > maxBytes) {
+          throw new Error(isVideoStory ? "Usa un video MP4/WEBM de hasta 100 MB." : "Usa una imagen JPG/PNG/WEBP de hasta 20 MB.");
+        }
+        storyBucket = isVideoStory ? PRIVATE_REEL_BUCKET : PRIVATE_CAPTURE_BUCKET;
+        storyObjectPath = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const { error: uploadError } = await supabase.storage
+          .from(storyBucket)
+          .upload(storyObjectPath, storyImageFile, { contentType: storyImageFile.type, upsert: false });
+        if (uploadError) throw uploadError;
+        uploadedStoryRef = `${storyBucket}/${storyObjectPath}`;
       }
+      const uploadedStoryUrl = uploadedStoryRef
+        ? await resolvePrivateStorageUrl(uploadedStoryRef, storyBucket)
+        : "";
+      if (uploadedStoryRef && !uploadedStoryUrl) throw new Error("No se pudo generar el enlace privado de la historia.");
 
       const createdAt = Date.now();
-      const expiresAt = createdAt + TWENTY_FOUR_HOURS_MS;
+      // Leave a small margin for the database's <= 24 hour RLS check.
+      const expiresAt = Date.now() + TWENTY_FOUR_HOURS_MS - 5000;
       const newStory = {
         id: createdAt,
         player_id: activeHandle,
         display_name: activeDisplayName,
         avatar_url: avatarUrl,
         text: storyTextDraft.trim(),
-        image_url: uploadedStoryUrl,
+        image_url: storyBucket === PRIVATE_CAPTURE_BUCKET ? uploadedStoryUrl : "",
+        video_url: storyBucket === PRIVATE_REEL_BUCKET ? uploadedStoryUrl : "",
+        media_type: storyImageFile ? (isVideoStory ? "video" : "image") : "text",
         close_friends: storyCloseFriendsOnly,
+        close_friends_only: storyCloseFriendsOnly,
         created_at: createdAt,
         expires_at: expiresAt,
         viewers: [],
       };
-
-      const nextStories = [newStory, ...allStories];
-      setAllStories(nextStories);
-      writeLocalJson("vicetagram_stories_global", nextStories);
 
       try {
         await sbFetch("/rest/v1/stories", {
@@ -1448,15 +1834,24 @@ export default function VicetagramPage() {
           headers: { Prefer: "return=representation" },
           body: JSON.stringify({
             player_id: activeHandle,
-            display_name: activeDisplayName,
-            avatar_url: avatarUrl,
-            text: storyTextDraft.trim(),
-            image_url: uploadedStoryUrl,
-            close_friends: storyCloseFriendsOnly,
+            story_text: storyTextDraft.trim(),
+            image_url: storyBucket === PRIVATE_CAPTURE_BUCKET ? uploadedStoryRef || null : null,
+            video_url: storyBucket === PRIVATE_REEL_BUCKET ? uploadedStoryRef || null : null,
+            close_friends_only: storyCloseFriendsOnly,
+            media_type: newStory.media_type,
             expires_at: new Date(expiresAt).toISOString(),
           }),
         });
-      } catch {}
+      } catch (insertError) {
+        if (storyObjectPath) {
+          try { await supabase.storage.from(storyBucket).remove([storyObjectPath]); } catch {}
+        }
+        throw insertError;
+      }
+
+      const nextStories = [newStory, ...allStories];
+      setAllStories(nextStories);
+      writeLocalJson("vicetagram_stories_global", nextStories);
 
       setStoryTextDraft("");
       setStoryImageFile(null);
@@ -1464,6 +1859,9 @@ export default function VicetagramPage() {
       setStoryComposerOpen(false);
       setInfoMsg("Historia publicada por 24 horas. Luego quedará en tus Recuerdos.");
     } catch (err) {
+      if (storyObjectPath) {
+        try { await supabase.storage.from(storyBucket).remove([storyObjectPath]); } catch {}
+      }
       setErrorMsg(`No se pudo subir la historia: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
@@ -1564,12 +1962,27 @@ export default function VicetagramPage() {
     }
   }
 
-  function markPeerAsRead(peerHandle) {
+  async function markPeerAsRead(peerHandle) {
     setUnreadPeers((prev) => {
       const next = prev.filter((h) => h !== peerHandle);
       writeLocalJson(`vicetagram_unread_peers_${activeHandle}`, next);
       return next;
     });
+    if (!peerHandle || !activeHandle) return;
+    try {
+      await sbFetch(
+        `/rest/v1/direct_messages?sender_id=eq.${encodeURIComponent(peerHandle)}&recipient_id=eq.${encodeURIComponent(activeHandle)}&read_at=is.null`,
+        { method: "PATCH", body: JSON.stringify({ read_at: new Date().toISOString() }) }
+      );
+      setChatThreads((prev) => {
+        const next = {
+          ...prev,
+          [peerHandle]: (prev[peerHandle] || []).map((message) => ({ ...message, read: true })),
+        };
+        writeLocalJson(`vicetagram_chats_${activeHandle}`, next);
+        return next;
+      });
+    } catch {}
   }
 
   async function toggleMessageLike(targetHandle, msgId) {
@@ -1582,7 +1995,7 @@ export default function VicetagramPage() {
     setChatThreads(nextThreads);
     writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
 
-    if (typeof msgId === "number") {
+    if (msgId) {
       try {
         await sbFetch(`/rest/v1/direct_messages?id=eq.${encodeURIComponent(msgId)}`, {
           method: "PATCH",
@@ -1850,19 +2263,17 @@ export default function VicetagramPage() {
         email: cleanEmail,
         password,
         options: {
-          data: { player_id: cleanId, display_name: cleanDisplay, account_type: accountType },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          data: { player_id: cleanId, display_name: cleanDisplay },
         },
       });
       if (error) throw error;
       if (data.session && data.user) {
-        const loggedUser = { id: data.user.id, player_id: cleanId, display_name: cleanDisplay, email: cleanEmail, account_type: accountType };
+        const loggedUser = { id: data.user.id, player_id: cleanId, display_name: cleanDisplay, email: cleanEmail, account_type: "comunidad" };
         setCurrentUser(loggedUser);
         setScreen("app");
         window.location.assign("/");
       } else {
-        setInfoMsg("Cuenta creada. Revisa tu correo para confirmar la dirección y luego inicia sesión.");
-        setAuthTab("login");
+        throw new Error("Supabase todavía exige confirmación de correo. Desactiva Confirm email en Authentication → Providers → Email para permitir el acceso inmediato.");
       }
     } catch (err) {
       setErrorMsg(`No se pudo crear la cuenta: ${err?.message || "Error de autenticación"}`);
@@ -1982,8 +2393,8 @@ export default function VicetagramPage() {
       bio: bioText,
       note_bubble: noteBubble,
       music_track: musicTrack,
-      avatar_url: avatarUrl,
-      account_type: accountType,
+      avatar_url: avatarStorageRef || avatarUrl,
+      account_type: accountType || "comunidad",
       is_private: privateAccount,
     };
 
@@ -2010,19 +2421,21 @@ export default function VicetagramPage() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const safeName = `avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-        method: "POST",
-        isUpload: true,
-        body: file,
-      });
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-      setAvatarUrl(publicUrl);
-      mergeProfileCache(activeHandle, { avatar_url: publicUrl });
+      const safeName = `${activeHandle}/avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const { error: uploadError } = await supabase.storage
+        .from(PRIVATE_CAPTURE_BUCKET)
+        .upload(safeName, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const storageRef = `${PRIVATE_CAPTURE_BUCKET}/${safeName}`;
+      const signedUrl = await resolvePrivateStorageUrl(storageRef, PRIVATE_CAPTURE_BUCKET);
+      if (!signedUrl) throw new Error("No se pudo generar el enlace privado de la imagen.");
+      setAvatarUrl(signedUrl);
+      setAvatarStorageRef(storageRef);
+      mergeProfileCache(activeHandle, { avatar_url: storageRef });
       try {
         await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
           method: "PATCH",
-          body: JSON.stringify({ avatar_url: publicUrl }),
+          body: JSON.stringify({ avatar_url: storageRef }),
         });
       } catch {}
       setInfoMsg("Foto de perfil subida y guardada.");
@@ -2044,14 +2457,27 @@ export default function VicetagramPage() {
       return;
     }
 
-    if (aiFilterEnabled && !isInGameScreenshot(file)) {
+    const isVideo = file.type === "video/mp4" || file.type === "video/webm";
+    const maxBytes = isVideo ? 100 * 1024 * 1024 : 20 * 1024 * 1024;
+    if (file.size > maxBytes) {
       setSelectedFile(null);
-      setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
+      setErrorMsg(isVideo ? "El video supera el límite de 100 MB." : "La imagen supera el límite de 20 MB.");
+      return;
+    }
+    if (!isVideo && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setSelectedFile(null);
+      setErrorMsg("Formato de imagen no compatible. Usa PNG, JPG o WEBP.");
+      return;
+    }
+    if (!isVideo && aiFilterEnabled && !isInGameScreenshot(file)) {
+      setSelectedFile(null);
+      setErrorMsg("Filtro anti-IA: solo se admiten capturas del juego (PNG, JPG o WEBP).");
       return;
     }
 
     setSelectedFile(file);
-    setInfoMsg(`Captura validada: ${file.name}`);
+    setAiFilterApplied(false);
+    setInfoMsg(isVideo ? `Video listo para publicar como Reel: ${file.name}` : `Captura validada: ${file.name}`);
   }
 
   async function handlePublishCapture(e) {
@@ -2067,40 +2493,45 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      const fileToUpload =
-        aiFilterEnabled && aiFilterApplied
-          ? await applyVisualAiFilterToFile(selectedFile)
-          : selectedFile;
+      const isVideo = selectedFile.type === "video/mp4" || selectedFile.type === "video/webm";
+      const fileToUpload = !isVideo && aiFilterEnabled && aiFilterApplied
+        ? await applyVisualAiFilterToFile(selectedFile)
+        : selectedFile;
+      const bucket = isVideo ? PRIVATE_REEL_BUCKET : PRIVATE_CAPTURE_BUCKET;
+      const folder = isVideo ? "reels" : "posts";
+      const safeName = `${activeHandle}/${folder}/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const { error: uploadError } = await supabase.storage
+        .from(bucket)
+        .upload(safeName, fileToUpload, { contentType: fileToUpload.type, upsert: false });
+      if (uploadError) throw uploadError;
 
-      const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-        method: "POST",
-        isUpload: true,
-        body: fileToUpload,
-      });
+      const storageRef = `${bucket}/${safeName}`;
+      const signedUrl = await resolvePrivateStorageUrl(storageRef, bucket);
+      if (!signedUrl) throw new Error("No se pudo generar el enlace privado del contenido.");
 
-      const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+      const postPayload = {
+        player_id: activeHandle,
+        caption: caption.trim() || "",
+        media_type: isVideo ? "video" : "image",
+        image_url: isVideo ? null : storageRef,
+        video_url: isVideo ? storageRef : null,
+        ai_filter_applied: Boolean(!isVideo && aiFilterEnabled && aiFilterApplied),
+      };
 
       try {
         await sbFetch("/rest/v1/posts", {
           method: "POST",
           headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
-          }),
+          body: JSON.stringify(postPayload),
         });
         await refreshAllData();
       } catch {
         setPosts((prev) => [
           {
             id: Date.now(),
-            player_id: activeHandle,
-            caption: caption.trim() || "",
-            image_url: publicImageUrl,
-            ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
+            ...postPayload,
+            image_url: isVideo ? null : signedUrl,
+            video_url: isVideo ? signedUrl : null,
           },
           ...prev,
         ]);
@@ -2130,6 +2561,108 @@ export default function VicetagramPage() {
     } catch {}
   }
 
+  async function sendRemoteMediaMessage(targetHandle, file, durationSeconds = 0) {
+    if (isBanned || sendingMsg || !targetHandle || !file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      setErrorMsg("El archivo supera el límite de 20 MB para mensajes.");
+      return;
+    }
+    const mimeType = file.type || "application/octet-stream";
+    const allowedMediaTypes = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
+    if (!allowedMediaTypes.includes(mimeType)) {
+      setErrorMsg("Formato no compatible. Usa JPG, PNG, WEBP, MP4, WEBM o audio WEBM/OGG/MP4/MP3/WAV.");
+      return;
+    }
+    const mediaType = mimeType.startsWith("image/")
+      ? "image"
+      : mimeType.startsWith("video/")
+        ? "video"
+        : mimeType.startsWith("audio/")
+          ? "audio"
+          : "file";
+    const extension = (file.name?.split(".").pop() || (mediaType === "audio" ? "webm" : "bin"))
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "") || "bin";
+    const objectPath = `${activeHandle}/${targetHandle}/messages/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+
+    setSendingMsg(true);
+    setErrorMsg("");
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from("dm-media")
+        .upload(objectPath, file, { contentType: mimeType, upsert: false });
+      if (uploadError) throw uploadError;
+
+      const mediaPath = `dm-media/${objectPath}`;
+      const bodyText = mediaType === "audio" ? "Nota de voz" : mediaType === "video" ? "Video" : mediaType === "image" ? "Imagen" : "Archivo";
+      await sbFetch("/rest/v1/direct_messages", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: targetHandle,
+          body: bodyText,
+          media_type: mediaType,
+          media_path: mediaPath,
+          media_mime_type: mimeType,
+          media_size_bytes: file.size,
+          duration_seconds: durationSeconds || null,
+          liked: false,
+        }),
+      });
+      await syncDirectMessages(activeHandle);
+    } catch (err) {
+      setErrorMsg(`No se pudo enviar el archivo: ${err?.message || "Error de almacenamiento"}`);
+    } finally {
+      setSendingMsg(false);
+    }
+  }
+
+  async function toggleVoiceRecording() {
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") {
+      voiceRecorderRef.current.stop();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setErrorMsg("Este navegador no admite grabación de notas de voz.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      const supportedType = candidates.find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, supportedType ? { mimeType: supportedType } : undefined);
+      voiceStreamRef.current = stream;
+      voiceRecorderRef.current = recorder;
+      voiceChunksRef.current = [];
+      voiceStartedAtRef.current = Date.now();
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) voiceChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => setErrorMsg("La grabación de voz se interrumpió.");
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        voiceStreamRef.current = null;
+        voiceRecorderRef.current = null;
+        setIsRecordingVoice(false);
+        const duration = Math.max(1, Math.round((Date.now() - voiceStartedAtRef.current) / 1000));
+        const recordedType = recorder.mimeType || "audio/webm";
+        const type = recordedType.split(";")[0].trim();
+        const extension = type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : "webm";
+        const voiceBlob = new Blob(voiceChunksRef.current, { type: recordedType });
+        if (voiceBlob.size) {
+          const voiceFile = new File([voiceBlob], `nota-de-voz-${Date.now()}.${extension}`, { type });
+          await sendRemoteMediaMessage(activeChatHandle, voiceFile, duration);
+        }
+      };
+      recorder.start(250);
+      setIsRecordingVoice(true);
+    } catch (err) {
+      setErrorMsg(`No se pudo iniciar el micrófono: ${err?.message || "permiso denegado"}`);
+    }
+  }
+
   async function handleSendChatMessage(e) {
     e.preventDefault();
     if (isBanned || sendingMsg || !activeChatHandle || !chatInput.trim()) return;
@@ -2139,13 +2672,39 @@ export default function VicetagramPage() {
     await sendRemoteDirectMessage(activeChatHandle, text);
   }
 
-  function toggleLikePost(pid, postAuthor = "") {
-    const isAlreadyLiked = likedPostIds.includes(pid);
-    setLikedPostIds((prev) => {
-      const next = isAlreadyLiked ? prev.filter((x) => x !== pid) : [...prev, pid];
-      writeLocalJson(`vicetagram_likes_${activeHandle}`, next);
-      return next;
-    });
+  function isPostLiked(pid) {
+    return likedPostIds.some((id) => String(id) === String(pid));
+  }
+
+  async function toggleLikePost(pid, postAuthor = "") {
+    if (isBanned || !activeHandle || !pid) return;
+    const isAlreadyLiked = isPostLiked(pid);
+    const previous = likedPostIds;
+    const next = isAlreadyLiked
+      ? previous.filter((id) => String(id) !== String(pid))
+      : [...previous, String(pid)];
+    setLikedPostIds(next);
+    writeLocalJson(`vicetagram_likes_${activeHandle}`, next);
+
+    try {
+      if (isAlreadyLiked) {
+        await sbFetch(
+          `/rest/v1/post_likes?post_id=eq.${encodeURIComponent(pid)}&player_id=eq.${encodeURIComponent(activeHandle)}`,
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/post_likes", {
+          method: "POST",
+          body: JSON.stringify({ post_id: String(pid), player_id: activeHandle }),
+        });
+      }
+    } catch (err) {
+      setLikedPostIds(previous);
+      writeLocalJson(`vicetagram_likes_${activeHandle}`, previous);
+      setErrorMsg(`No se pudo actualizar el Me gusta: ${err?.message || "Error"}`);
+      return;
+    }
+
     if (!isAlreadyLiked && postAuthor && postAuthor !== activeHandle) {
       pushNotification(
         `A @${activeHandle} le gustó tu publicación`,
@@ -2175,29 +2734,46 @@ export default function VicetagramPage() {
   }
 
   async function addCommentToPost(pid, text, postAuthor = "") {
-    if (!text.trim()) return;
+    if (!text.trim() || isBanned || !activeHandle) return;
     const cleanComment = text.trim();
-    const commentObj = { id: Date.now(), author: activeHandle, text: cleanComment };
+    const commentObj = { id: `local-${Date.now()}`, author: activeHandle, text: cleanComment };
 
     setPostComments((prev) => {
-      const next = {
-        ...prev,
-        [pid]: [...(prev[pid] || []), commentObj],
-      };
+      const next = { ...prev, [pid]: [...(prev[pid] || []), commentObj] };
       writeLocalJson("vicetagram_comments_global", next);
       return next;
     });
 
     try {
-      await sbFetch("/rest/v1/post_comments", {
+      const inserted = await sbFetch("/rest/v1/post_comments", {
         method: "POST",
+        headers: { Prefer: "return=representation" },
         body: JSON.stringify({
-          post_id: pid,
+          post_id: String(pid),
           author_id: activeHandle,
           body: cleanComment,
         }),
       });
-    } catch {}
+      const saved = Array.isArray(inserted) ? inserted[0] : inserted;
+      if (saved?.id) {
+        setPostComments((prev) => {
+          const next = {
+            ...prev,
+            [pid]: (prev[pid] || []).map((item) => item.id === commentObj.id ? { ...item, id: saved.id } : item),
+          };
+          writeLocalJson("vicetagram_comments_global", next);
+          return next;
+        });
+      }
+    } catch (err) {
+      setPostComments((prev) => {
+        const next = { ...prev, [pid]: (prev[pid] || []).filter((item) => item.id !== commentObj.id) };
+        writeLocalJson("vicetagram_comments_global", next);
+        return next;
+      });
+      setErrorMsg(`No se pudo guardar el comentario: ${err?.message || "Error"}`);
+      return;
+    }
 
     if (postAuthor && postAuthor !== activeHandle) {
       pushNotification(
@@ -2215,6 +2791,12 @@ export default function VicetagramPage() {
   const unreadDmCount = unreadPeers.length;
 
   const myPosts = posts.filter((p) => p.player_id === activeHandle);
+  const videoReels = posts.filter((p) => Boolean(p.video_url));
+  const reelFeed = (() => {
+    if (!reelViewer) return [];
+    const startIndex = videoReels.findIndex((p) => String(p.id) === String(reelViewer.id));
+    return startIndex < 0 ? videoReels : [...videoReels.slice(startIndex), ...videoReels.slice(0, startIndex)];
+  })();
   const myFollowersList = friendRequests
     .filter((r) => r.to_player === activeHandle)
     .map((r) => r.from_player);
@@ -2425,8 +3007,11 @@ export default function VicetagramPage() {
 
         {screen === "app" && callState.status !== "idle" && (
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={callState.status === "ringing_in" ? "Llamada entrante" : "Llamada Vicetagram"}
             style={{
-              position: "absolute",
+              position: "fixed",
               inset: 0,
               zIndex: 60,
               background: "linear-gradient(180deg, #1E1B4B 0%, #09090B 65%, #000000 100%)",
@@ -2434,16 +3019,19 @@ export default function VicetagramPage() {
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
-              padding: "24px 18px",
+              padding: "max(28px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom))",
+              overflowY: "auto",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", color: "#D4D4D8" }}>
-              <span>{callState.type === "video" ? "📹 Videollamada Vicetagram" : "📞 Llamada de voz Vicetagram"}</span>
+              <span>{callState.status === "ringing_in" ? "📲 LLAMADA ENTRANTE" : callState.type === "video" ? "📹 Videollamada Vicetagram" : "📞 Llamada de voz Vicetagram"}</span>
               <span>
                 {callState.status === "connected"
                   ? formatDuration(callState.seconds)
                   : callState.status === "ringing_in"
                   ? "Llamada entrante..."
+                  : callState.status === "connecting"
+                  ? "Conectando..."
                   : "Llamando..."}
               </span>
             </div>
@@ -2465,7 +3053,8 @@ export default function VicetagramPage() {
                   }}
                 />
               )}
-              <video ref={remoteVideoRef} autoPlay playsInline style={{ width: callState.mediaMode === "real" ? "100%" : "0px", maxHeight: "160px", borderRadius: "14px", display: callState.mediaMode === "real" ? "block" : "none" }} />
+              <video ref={remoteVideoRef} autoPlay playsInline style={{ width: callState.type === "video" ? "100%" : "0px", maxHeight: "min(48vh, 360px)", borderRadius: "14px", objectFit: "cover", display: callState.type === "video" ? "block" : "none" }} />
+              <audio ref={remoteAudioRef} autoPlay playsInline style={{ display: "none" }} />
 
               {(callState.type !== "video" || callState.cameraOff || callState.mediaMode !== "real") && (
                 <AvatarImage
@@ -2477,12 +3066,15 @@ export default function VicetagramPage() {
               )}
 
               <div>
-                <div style={{ fontSize: "20px", fontWeight: 900 }}>@{callState.peer}</div>
+                <div style={{ fontSize: "20px", fontWeight: 900 }}>{directoryProfiles.find((p) => p.player_id === callState.peer)?.display_name || callState.peer}</div>
+                <div style={{ fontSize: "13px", color: "#D4D4D8", marginTop: "3px" }}>@{callState.peer}</div>
                 <div style={{ fontSize: "12px", color: "#A1A1AA", marginTop: "4px" }}>
                   {callState.status === "connected"
                     ? `En línea · ${callState.mediaMode === "real" ? "Audio/Video WebRTC" : "Sala activa"}`
                     : callState.status === "ringing_in"
-                    ? "Responde para iniciar la conversación"
+                    ? "Te está llamando. Acepta para responder."
+                    : callState.status === "connecting"
+                    ? "Estableciendo conexión segura..."
                     : "Esperando respuesta..."}
                 </div>
               </div>
@@ -2525,23 +3117,13 @@ export default function VicetagramPage() {
               </div>
             ) : (
               <div style={{ display: "grid", gap: "12px" }}>
+                {callState.audioNeedsTap && <button type="button" onClick={activateRemoteCallAudio} style={{padding:"12px",borderRadius:"12px",border:"1px solid #F59E0B",background:"rgba(245,158,11,.14)",color:"#FDE68A",fontWeight:800}}>🔊 Activar audio de la llamada</button>}
+                <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"10px"}}>
+                  <button type="button" onClick={toggleCallSpeaker} style={{padding:"12px 8px",borderRadius:"14px",border:"1px solid rgba(255,255,255,.18)",background:callState.speakerOn?"rgba(34,197,94,.22)":"rgba(255,255,255,.12)",color:"#FFF",fontWeight:800}}>{callState.speakerOn?"🔊 Altavoz ON":"🔈 Altavoz OFF"}</button>
+                  <button type="button" onClick={toggleCallMute} style={{padding:"12px 8px",borderRadius:"14px",border:"1px solid rgba(255,255,255,.18)",background:callState.muted?"#FFF":"rgba(255,255,255,.12)",color:callState.muted?"#09090B":"#FFF",fontWeight:800}}>{callState.muted?"🔇 Micrófono OFF":"🎤 Micrófono ON"}</button>
+                </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px" }}>
-                  <button
-                    type="button"
-                    onClick={toggleCallMute}
-                    style={{
-                      padding: "11px 8px",
-                      borderRadius: "14px",
-                      border: "1px solid rgba(255,255,255,0.18)",
-                      backgroundColor: callState.muted ? "#FFFFFF" : "rgba(255,255,255,0.12)",
-                      color: callState.muted ? "#09090B" : "#FFFFFF",
-                      fontWeight: 700,
-                      fontSize: "12px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {callState.muted ? "🔇 Mic OFF" : "🎤 Mic ON"}
-                  </button>
+
                   <button
                     type="button"
                     onClick={toggleCallCamera}
@@ -3074,22 +3656,6 @@ export default function VicetagramPage() {
                     <span>{pwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}</span>
                     <span>{pwdChecks.hasNumber ? "✓ 1 número" : "1 número"}</span>
                   </div>
-                  <select
-                    value={accountType}
-                    onChange={(e) => setAccountType(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "10px 12px",
-                      borderRadius: "10px",
-                      border: "1px solid rgba(255,255,255,0.18)",
-                      backgroundColor: "rgba(28, 28, 30, 0.88)",
-                      color: "#FFFFFF",
-                      fontSize: "13px",
-                    }}
-                  >
-                    <option value="cuenta básica">cuenta básica</option>
-                    <option value="creador de capturas">creador de capturas</option>
-                  </select>
                   <button
                     type="submit"
                     disabled={loading}
@@ -3340,21 +3906,21 @@ export default function VicetagramPage() {
                 )}
               </div>
 
-              {viewedPost.image_url && (
+              {(viewedPost.image_url || viewedPost.video_url) && (
                 <div
                   onDoubleClick={() => {
-                    if (!likedPostIds.includes(viewedPost.id)) {
+                    if (!isPostLiked(viewedPost.id)) {
                       toggleLikePost(viewedPost.id, viewedPost.player_id);
-                      setInfoMsg("Te gustó esta foto ♥");
+                      setInfoMsg("Te gustó esta publicación ♥");
                     }
                   }}
                   style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}
                 >
-                  <img
-                    src={viewedPost.image_url}
-                    alt="Captura completa"
-                    style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
-                  />
+                  {viewedPost.video_url ? (
+                    <video src={viewedPost.video_url} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }} />
+                  ) : (
+                    <img src={viewedPost.image_url} alt="Captura completa" style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }} />
+                  )}
                 </div>
               )}
 
@@ -3367,13 +3933,13 @@ export default function VicetagramPage() {
                       style={{
                         border: "none",
                         background: "transparent",
-                        color: likedPostIds.includes(viewedPost.id) ? "#EF4444" : theme.text,
+                        color: isPostLiked(viewedPost.id) ? "#EF4444" : theme.text,
                         fontSize: "20px",
                         cursor: "pointer",
                         padding: 0,
                       }}
                     >
-                      {likedPostIds.includes(viewedPost.id) ? "♥" : "♡"}
+                      {isPostLiked(viewedPost.id) ? "♥" : "♡"}
                     </button>
                     <button
                       type="button"
@@ -3533,7 +4099,7 @@ export default function VicetagramPage() {
             <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"
                 onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
                 style={{ fontSize: "12px", color: theme.text }}
               />
@@ -3679,6 +4245,62 @@ export default function VicetagramPage() {
           </div>
         )}
 
+        {screen === "app" && reelViewer && (
+          <div
+            role="dialog"
+            aria-label="Reels"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 120,
+              background: "#000000",
+              color: "#FFFFFF",
+              height: "100dvh",
+              overflowY: "auto",
+              overscrollBehavior: "contain",
+              scrollSnapType: "y mandatory",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setReelViewer(null)}
+              aria-label="Cerrar Reels"
+              style={{ position: "fixed", top: "max(14px, env(safe-area-inset-top))", left: "14px", zIndex: 5, width: "40px", height: "40px", border: "1px solid rgba(255,255,255,0.25)", borderRadius: "999px", background: "rgba(0,0,0,0.55)", color: "#FFFFFF", fontSize: "22px" }}
+            >
+              ×
+            </button>
+            {reelFeed.map((reel, index) => (
+              <section
+                key={reel.id}
+                onDoubleClick={() => toggleLikePost(reel.id, reel.player_id)}
+                style={{ position: "relative", width: "100%", maxWidth: "560px", height: "100dvh", minHeight: "100dvh", margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "center", background: "#000000", scrollSnapAlign: "start", overflow: "hidden" }}
+              >
+                <video
+                  src={reel.video_url}
+                  controls
+                  autoPlay={index === 0}
+                  muted={reelMuted}
+                  loop
+                  playsInline
+                  preload={index === 0 ? "auto" : "metadata"}
+                  style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000000" }}
+                />
+                <div style={{ position: "absolute", left: "16px", right: "84px", bottom: "max(28px, env(safe-area-inset-bottom))", display: "grid", gap: "8px", pointerEvents: "none", textShadow: "0 1px 5px rgba(0,0,0,0.9)" }}>
+                  <strong>@{reel.player_id}</strong>
+                  {reel.caption && <span style={{ fontSize: "13px", lineHeight: 1.4 }}>{reel.caption}</span>}
+                </div>
+                <div style={{ position: "absolute", right: "12px", bottom: "max(34px, env(safe-area-inset-bottom))", display: "grid", gap: "18px", justifyItems: "center" }}>
+                  <button type="button" onClick={() => toggleLikePost(reel.id, reel.player_id)} aria-label="Me gusta" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: isPostLiked(reel.id) ? "#F43F5E" : "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "23px" }}>{isPostLiked(reel.id) ? "♥" : "♡"}</button>
+                  <button type="button" onClick={() => { setReelViewer(null); setViewedPost(reel); }} aria-label="Ver comentarios" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "21px" }}>▢</button>
+                  <button type="button" onClick={() => { setViewedPost(reel); setShareModalOpen(true); }} aria-label="Compartir Reel" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "21px" }}>↗</button>
+                  <button type="button" onClick={() => setReelMuted((value) => !value)} aria-label={reelMuted ? "Activar sonido" : "Silenciar"} style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "19px" }}>{reelMuted ? "🔇" : "🔊"}</button>
+                  <button type="button" onClick={() => { const creator = directoryProfiles.find((p) => p.player_id === reel.player_id) || { player_id: reel.player_id, display_name: reel.player_id }; setReelViewer(null); setInspectedUser(creator); setNavTab("profile"); }} aria-label="Ver perfil del creador" style={{ border: "2px solid #FFFFFF", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "13px", fontWeight: 800 }}>@</button>
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+
         {screen === "app" && notificationsOpen && (
           <div
             style={{
@@ -3703,6 +4325,10 @@ export default function VicetagramPage() {
                     const marked = notifications.map((n) => ({ ...n, read: true }));
                     setNotifications(marked);
                     writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
+                    sbFetch(
+                      `/rest/v1/notifications?recipient_player=eq.${encodeURIComponent(activeHandle)}&is_read=eq.false`,
+                      { method: "PATCH", body: JSON.stringify({ is_read: true }) }
+                    ).catch(() => {});
                   }}
                   style={{
                     border: `1px solid ${theme.border}`,
@@ -3739,12 +4365,25 @@ export default function VicetagramPage() {
                     type="button"
                     onClick={() => {
                       setNotificationsOpen(false);
+                      if (!n.read) {
+                        setNotifications((prev) => {
+                          const updated = prev.map((item) => item.id === n.id ? { ...item, read: true } : item);
+                          writeLocalJson(`vicetagram_notifs_${activeHandle}`, updated);
+                          return updated;
+                        });
+                        if (typeof n.id === "string") {
+                          sbFetch(
+                            `/rest/v1/notifications?id=eq.${encodeURIComponent(n.id)}&recipient_player=eq.${encodeURIComponent(activeHandle)}`,
+                            { method: "PATCH", body: JSON.stringify({ is_read: true }) }
+                          ).catch(() => {});
+                        }
+                      }
                       if ((n.actionType === "chat" || n.actionType === "call") && n.target) {
                         markPeerAsRead(n.target);
                         setActiveChatHandle(n.target);
                         setNavTab("messages");
                       } else if (n.actionType === "post" && n.target) {
-                        const foundP = posts.find((p) => p.id === n.target);
+                        const foundP = posts.find((p) => String(p.id) === String(n.target));
                         if (foundP) setViewedPost(foundP);
                       }
                     }}
@@ -3954,7 +4593,15 @@ export default function VicetagramPage() {
             </div>
 
             <div style={{ textAlign: "center", display: "grid", gap: "12px", justifyItems: "center" }}>
-              {storyViewer.image_url ? (
+              {storyViewer.video_url ? (
+                <video
+                  src={storyViewer.video_url}
+                  controls
+                  autoPlay
+                  playsInline
+                  style={{ width: "100%", maxHeight: "420px", objectFit: "contain", borderRadius: "14px" }}
+                />
+              ) : storyViewer.image_url ? (
                 <img
                   src={storyViewer.image_url}
                   alt="Historia"
@@ -3977,14 +4624,7 @@ export default function VicetagramPage() {
                   `Respondió a tu historia: ${storyReply.trim()}`
                 );
                 if (storyViewer.player_id !== activeHandle) {
-                  pushNotification(
-                    `@${activeHandle} respondió a tu historia`,
-                    storyReply.trim(),
-                    "chat",
-                    activeHandle,
-                    "stories",
-                    activeHandle
-                  );
+                  // The story owner receives the direct-message notification when their inbox syncs.
                 }
                 setInfoMsg(`Respuesta enviada a @${storyViewer.player_id}.`);
                 setStoryReply("");
@@ -4093,7 +4733,8 @@ export default function VicetagramPage() {
                       }}
                       style={{ padding: "9px", borderRadius: "8px", backgroundColor: "#1C1C1E", color: "#FFFFFF", border: "1px solid #3F3F46" }}
                     >
-                      <option value="pop_ig">Pop suave estilo IG</option>
+                      <option value="gta_alert">Alerta GTA · Vicetagram</option>
+                      <option value="pop_ig">Pop suave</option>
                       <option value="campanilla">Campanilla</option>
                       <option value="pulso_vice">Pulso Vice</option>
                       <option value="chime_corto">Chime corto</option>
@@ -4129,9 +4770,12 @@ export default function VicetagramPage() {
                         }}
                         style={{ flex: 1, padding: "9px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#1C1C1E", color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
                       >
-                        Permiso Push
+                        Permiso navegador
                       </button>
                     )}
+                  </div>
+                  <div style={{ fontSize:"11px", color:"#A1A1AA", lineHeight:1.5 }}>
+                    Las alertas del navegador funcionan cuando Vicetagram sigue abierto en el navegador. Para recibir llamadas con la aplicación cerrada se necesita Web Push configurado en el servidor.
                   </div>
                 </div>
 
@@ -4624,7 +5268,11 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.video_url ? (
+                            <video src={p.video_url} muted loop playsInline autoPlay preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : p.image_url ? (
+                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
@@ -4792,7 +5440,7 @@ export default function VicetagramPage() {
                       .filter((p) => !blockedUsers.includes(p.player_id))
                       .map((p, idx) => {
                         const pid = p.id || idx;
-                        const liked = likedPostIds.includes(pid);
+                        const liked = isPostLiked(pid);
                         const saved = savedPostIds.includes(pid);
                         const reposted = repostedPostIds.includes(pid);
                         const commentsForPost = postComments[pid] || [];
@@ -4840,18 +5488,13 @@ export default function VicetagramPage() {
                               </button>
                             </div>
 
-                            {p.image_url && (
-                              <div
-                                onDoubleClick={() => {
-                                  if (!liked) toggleLikePost(pid, p.player_id);
-                                }}
-                              >
-                                <img
-                                  src={p.image_url}
-                                  className="vt-post-image"
-                                  alt="Captura de la comunidad"
-                                  style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block", cursor: "pointer" }}
-                                />
+                            {(p.image_url || p.video_url) && (
+                              <div onDoubleClick={() => { if (!liked) toggleLikePost(pid, p.player_id); }}>
+                                {p.video_url ? (
+                                  <video src={p.video_url} controls playsInline preload="metadata" className="vt-post-image" style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block" }} />
+                                ) : (
+                                  <img src={p.image_url} className="vt-post-image" alt="Captura de la comunidad" style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block", cursor: "pointer" }} />
+                                )}
                               </div>
                             )}
 
@@ -5112,7 +5755,16 @@ export default function VicetagramPage() {
                                   wordBreak: "break-word",
                                 }}
                               >
-                                {m.text}
+                                {m.mediaUrl && m.mediaType === "image" && (
+                                  <img src={m.mediaUrl} alt="Imagen adjunta" style={{ display: "block", maxWidth: "100%", maxHeight: "260px", borderRadius: "10px", objectFit: "contain" }} />
+                                )}
+                                {m.mediaUrl && m.mediaType === "video" && (
+                                  <video src={m.mediaUrl} controls playsInline preload="metadata" style={{ display: "block", maxWidth: "100%", maxHeight: "260px", borderRadius: "10px" }} />
+                                )}
+                                {m.mediaUrl && m.mediaType === "audio" && (
+                                  <audio src={m.mediaUrl} controls preload="metadata" style={{ display: "block", maxWidth: "100%", minWidth: "210px" }} />
+                                )}
+                                {m.text && <div>{m.text}</div>}
                               </div>
                               <div
                                 style={{
@@ -5128,7 +5780,7 @@ export default function VicetagramPage() {
                                 <span>{m.time || ""}</span>
                                 {isLastSent && (
                                   <span>
-                                    · {m.liked ? "Visto ♥" : m.delivered !== false ? "Enviado" : "Pendiente"}
+                                    · {m.read ? "Visto" : m.delivered ? "Entregado" : "Enviado"}
                                   </span>
                                 )}
                               </div>
@@ -5139,7 +5791,20 @@ export default function VicetagramPage() {
                       <div ref={messagesEndRef} />
                     </div>
 
-                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                      <input
+                        ref={chatMediaInputRef}
+                        type="file"
+                        accept="image/*,video/mp4,video/webm,audio/*"
+                        style={{ display: "none" }}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) sendRemoteMediaMessage(activeChatHandle, file);
+                          event.target.value = "";
+                        }}
+                      />
+                      <button type="button" disabled={sendingMsg} onClick={() => chatMediaInputRef.current?.click()} aria-label="Adjuntar foto, video o audio" title="Adjuntar multimedia" style={{ border: `1px solid ${theme.border}`, background: theme.elevated, color: theme.text, borderRadius: "999px", width: "38px", height: "38px", fontSize: "20px", cursor: "pointer" }}>＋</button>
+                      <button type="button" disabled={sendingMsg} onClick={toggleVoiceRecording} aria-label={isRecordingVoice ? "Detener nota de voz" : "Grabar nota de voz"} title={isRecordingVoice ? "Detener grabación" : "Nota de voz"} style={{ border: "none", background: isRecordingVoice ? "#DC2626" : theme.elevated, color: theme.text, borderRadius: "999px", width: "38px", height: "38px", fontSize: "15px", cursor: "pointer" }}>{isRecordingVoice ? "■" : "🎙"}</button>
                       <input
                         type="text"
                         value={chatInput}
@@ -5409,7 +6074,7 @@ export default function VicetagramPage() {
               ) : navTab === "reels" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "16px" }}>Reels y Capturas</strong>
+                    <strong style={{ fontSize: "16px" }}>Reels</strong>
                     <button
                       type="button"
                       onClick={() => setNavTab("create")}
@@ -5419,17 +6084,17 @@ export default function VicetagramPage() {
                     </button>
                   </div>
 
-                  {posts.length === 0 ? (
+                  {videoReels.length === 0 ? (
                     <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      Aún no hay capturas publicadas.
+                      Aún no hay Reels publicados. Comparte un video MP4 o WEBM para comenzar.
                     </div>
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "6px" }}>
-                      {posts.map((p, idx) => (
+                      {videoReels.map((p, idx) => (
                         <button
                           key={p.id || idx}
                           type="button"
-                          onClick={() => setViewedPost(p)}
+                          onClick={() => { setReelMuted(true); setReelViewer(p); }}
                           style={{
                             position: "relative",
                             aspectRatio: "9 / 14",
@@ -5441,9 +6106,7 @@ export default function VicetagramPage() {
                             cursor: "pointer",
                           }}
                         >
-                          {p.image_url && (
-                            <img src={p.image_url} alt={p.caption || "Reel"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          )}
+                          <video src={p.video_url} muted loop playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                           <div
                             style={{
                               position: "absolute",
@@ -5472,7 +6135,7 @@ export default function VicetagramPage() {
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
                     <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
                     <input
                       type="text"
                       value={caption}
@@ -5492,7 +6155,7 @@ export default function VicetagramPage() {
                         <input
                           type="checkbox"
                           checked={aiFilterApplied}
-                          disabled={!selectedFile}
+                          disabled={!selectedFile || selectedFile.type.startsWith("video/")}
                           onChange={(e) => setAiFilterApplied(e.target.checked)}
                         />
                         Aplicar filtro visual IA (solo en capturas del juego)
@@ -6121,7 +6784,11 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.video_url ? (
+                            <video src={p.video_url} muted loop playsInline autoPlay preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : p.image_url ? (
+                            <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : null}
                         </button>
                       ))}
                     </div>
