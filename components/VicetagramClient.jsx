@@ -1587,6 +1587,9 @@ export default function VicetagramPage() {
       setStoryComposerOpen(false);
       setInfoMsg("Historia publicada por 24 horas. Luego quedará en tus Recuerdos.");
     } catch (err) {
+      if (storyObjectPath) {
+        try { await supabase.storage.from(storyBucket).remove([storyObjectPath]); } catch {}
+      }
       setErrorMsg(`No se pudo subir la historia: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
