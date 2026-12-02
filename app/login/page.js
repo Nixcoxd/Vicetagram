@@ -42,7 +42,14 @@ export default function LoginPage() {
         });
         if (authError) throw authError;
         const next = new URLSearchParams(window.location.search).get("next");
-        router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+        let safeNext = "/";
+        if (next) {
+          try {
+            const target = new URL(next, window.location.origin);
+            if (target.origin === window.location.origin) safeNext = `${target.pathname}${target.search}${target.hash}`;
+          } catch {}
+        }
+        router.replace(safeNext);
         router.refresh();
       } else {
         const cleanHandle = playerId.trim();
