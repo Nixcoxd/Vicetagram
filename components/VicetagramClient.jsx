@@ -539,6 +539,7 @@ export default function VicetagramPage() {
   const [musicTrack, setMusicTrack] = useState("");
   const [noteBubble, setNoteBubble] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [avatarStorageRef, setAvatarStorageRef] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileGridTab, setProfileGridTab] = useState("posts");
 
@@ -1085,7 +1086,8 @@ export default function VicetagramPage() {
     let nextBio = cached.bio ?? "";
     let nextNote = cached.note_bubble ?? "";
     let nextMusic = cached.music_track ?? "";
-    let nextAvatar = cached.avatar_url ?? "";
+    let nextAvatarRef = cached.avatar_url ?? "";
+    let nextAvatar = await resolvePrivateStorageUrl(nextAvatarRef, PRIVATE_CAPTURE_BUCKET);
     let nextType = cached.account_type || userObj.account_type || "cuenta básica";
     let nextPrivate = Boolean(cached.is_private ?? false);
 
@@ -1101,7 +1103,8 @@ export default function VicetagramPage() {
         nextBio = prof.bio ?? nextBio;
         nextNote = prof.note_bubble ?? nextNote;
         nextMusic = prof.music_track ?? nextMusic;
-        nextAvatar = await resolvePrivateStorageUrl(prof.avatar_url ?? nextAvatar, PRIVATE_CAPTURE_BUCKET);
+        nextAvatarRef = prof.avatar_url ?? nextAvatarRef;
+        nextAvatar = await resolvePrivateStorageUrl(nextAvatarRef, PRIVATE_CAPTURE_BUCKET);
         nextType = prof.account_type || nextType;
         if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
       }
@@ -1114,6 +1117,7 @@ export default function VicetagramPage() {
     setNoteBubble(nextNote);
     setMusicTrack(nextMusic);
     setAvatarUrl(nextAvatar);
+    setAvatarStorageRef(nextAvatarRef);
     setAccountType(nextType);
     setPrivateAccount(nextPrivate);
     setChatThreads(readLocalJson(`vicetagram_chats_${handle}`, {}));
@@ -2095,7 +2099,7 @@ export default function VicetagramPage() {
       bio: bioText,
       note_bubble: noteBubble,
       music_track: musicTrack,
-      avatar_url: avatarUrl,
+      avatar_url: avatarStorageRef || avatarUrl,
       account_type: accountType,
       is_private: privateAccount,
     };
@@ -2132,6 +2136,7 @@ export default function VicetagramPage() {
       const signedUrl = await resolvePrivateStorageUrl(storageRef, PRIVATE_CAPTURE_BUCKET);
       if (!signedUrl) throw new Error("No se pudo generar el enlace privado de la imagen.");
       setAvatarUrl(signedUrl);
+      setAvatarStorageRef(storageRef);
       mergeProfileCache(activeHandle, { avatar_url: storageRef });
       try {
         await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
@@ -2252,6 +2257,11 @@ export default function VicetagramPage() {
       return;
     }
     const mimeType = file.type || "application/octet-stream";
+    const allowedMediaTypes = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
+    if (!allowedMediaTypes.includes(mimeType)) {
+      setErrorMsg("Formato no compatible. Usa JPG, PNG, WEBP, MP4, WEBM o audio WEBM/OGG/MP4/MP3/WAV.");
+      return;
+    }
     const mediaType = mimeType.startsWith("image/")
       ? "image"
       : mimeType.startsWith("video/")
@@ -4165,7 +4175,15 @@ export default function VicetagramPage() {
             </div>
 
             <div style={{ textAlign: "center", display: "grid", gap: "12px", justifyItems: "center" }}>
-              {storyViewer.image_url ? (
+              {storyViewer.video_url ? (
+                <video
+                  src={storyViewer.video_url}
+                  controls
+                  autoPlay
+                  playsInline
+                  style={{ width: "100%", maxHeight: "420px", objectFit: "contain", borderRadius: "14px" }}
+                />
+              ) : storyViewer.image_url ? (
                 <img
                   src={storyViewer.image_url}
                   alt="Historia"
@@ -5674,9 +5692,11 @@ export default function VicetagramPage() {
                             cursor: "pointer",
                           }}
                         >
-                          {p.image_url && (
+                          {p.video_url ? (
+                            <video src={p.video_url} muted loop playsInline autoPlay preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                          ) : p.image_url ? (
                             <img src={p.image_url} alt={p.caption || "Reel"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          )}
+                          ) : null}
                           <div
                             style={{
                               position: "absolute",
