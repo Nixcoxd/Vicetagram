@@ -3020,6 +3020,8 @@ export default function VicetagramPage() {
                   ? formatDuration(callState.seconds)
                   : callState.status === "ringing_in"
                   ? "Llamada entrante..."
+                  : callState.status === "connecting"
+                  ? "Conectando..."
                   : "Llamando..."}
               </span>
             </div>
@@ -3060,7 +3062,9 @@ export default function VicetagramPage() {
                   {callState.status === "connected"
                     ? `En línea · ${callState.mediaMode === "real" ? "Audio/Video WebRTC" : "Sala activa"}`
                     : callState.status === "ringing_in"
-                    ? "Responde para iniciar la conversación"
+                    ? "Te está llamando. Acepta para responder."
+                    : callState.status === "connecting"
+                    ? "Estableciendo conexión segura..."
                     : "Esperando respuesta..."}
                 </div>
               </div>
