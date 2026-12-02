@@ -1224,11 +1224,12 @@ export default function VicetagramPage() {
 
     const refreshMessages = () => syncDirectMessages(activeHandle);
     const refreshSocial = () => refreshAllData();
+    const refreshNotifications = () => syncNotifications(activeHandle);
     const channel = supabase
       .channel(`vicetagram-live-${activeHandle}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `sender_id=eq.${activeHandle}` }, refreshMessages)
       .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `recipient_id=eq.${activeHandle}` }, refreshMessages)
-      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` }, refreshNotifications)
       .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, refreshSocial)
       .on("postgres_changes", { event: "*", schema: "public", table: "stories" }, refreshSocial)
       .on("postgres_changes", { event: "*", schema: "public", table: "post_comments" }, refreshSocial)
