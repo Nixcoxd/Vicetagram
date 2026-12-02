@@ -489,20 +489,15 @@ export default function VicetagramPage() {
   ]);
 
   const [callState, setCallState] = useState({
-    status: "idle",
-    type: "audio",
-    peer: "",
-    signalId: null,
-    seconds: 0,
-    muted: false,
-    cameraOff: false,
-    facingMode: "user",
-    mediaMode: "simulated",
+    status:"idle", type:"audio", peer:"", signalId:null, seconds:0,
+    muted:false, speakerOn:true, cameraOff:false, facingMode:"user",
+    mediaMode:"real", connection:"new", audioNeedsTap:false,
   });
-  const localVideoRef = useRef(null);
-  const remoteVideoRef = useRef(null);
-  const localStreamRef = useRef(null);
-  const peerConnRef = useRef(null);
+  const localVideoRef=useRef(null);
+  const remoteVideoRef=useRef(null);
+  const remoteAudioRef=useRef(null);
+  const localStreamRef=useRef(null);
+  const peerConnRef=useRef(null);
   const audioCtxRef = useRef(null);
   const seenNotificationIdsRef = useRef(new Set());
   const notificationsPrimedRef = useRef(false);
@@ -1360,19 +1355,33 @@ export default function VicetagramPage() {
         }
         if (typeof RTCPeerConnection !== "undefined") {
           pc = new RTCPeerConnection({
-            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+            iceServers: [
+              { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+            ],
           });
           stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-          pc.ontrack = (ev) => {
-            if (remoteVideoRef.current && ev.streams?.[0]) {
-              remoteVideoRef.current.srcObject = ev.streams[0];
+          pc.ontrack = async (ev) => {
+            const remote = ev.streams?.[0];
+            if (remoteAudioRef.current && remote) {
+              remoteAudioRef.current.srcObject = remote;
+              try { await remoteAudioRef.current.play(); setCallState((p) => ({ ...p, audioNeedsTap: false })); }
+              catch { setCallState((p) => ({ ...p, audioNeedsTap: true })); }
             }
+            if (remoteVideoRef.current && remote) remoteVideoRef.current.srcObject = remote;
+          };
+          pc.onconnectionstatechange = () => {
+            const state = pc.connectionState;
+            setCallState((p) => ({ ...p, connection: state, ...(state === "connected" ? { status: "connected" } : {}) }));
           };
           peerConnRef.current = pc;
         }
-      } catch {
-        mediaMode = "simulated";
+      } catch (error) {
+        setToastBanner({ title: "No se pudo activar el micrófono", detail: error?.name === "NotAllowedError" ? "Permite el acceso al micrófono para llamar." : "Comprueba que el micrófono esté conectado y disponible." });
+        return;
       }
+    } else {
+      setToastBanner({ title: "Llamadas no disponibles", detail: "Este navegador no permite acceder al micrófono." });
+      return;
     }
 
     let createdSignalId = null;
@@ -1421,13 +1430,6 @@ export default function VicetagramPage() {
       mediaMode,
     });
 
-    setTimeout(() => {
-      setCallState((prev) =>
-        prev.status === "ringing_out" && prev.peer === targetHandle
-          ? { ...prev, status: "connected" }
-          : prev
-      );
-    }, 2000);
   }
 
   async function acceptIncomingCall() {
@@ -1449,13 +1451,21 @@ export default function VicetagramPage() {
         }
         if (typeof RTCPeerConnection !== "undefined") {
           const pc = new RTCPeerConnection({
-            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+            iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
           });
           stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-          pc.ontrack = (ev) => {
-            if (remoteVideoRef.current && ev.streams?.[0]) {
-              remoteVideoRef.current.srcObject = ev.streams[0];
+          pc.ontrack = async (ev) => {
+            const remote = ev.streams?.[0];
+            if (remoteAudioRef.current && remote) {
+              remoteAudioRef.current.srcObject = remote;
+              try { await remoteAudioRef.current.play(); setCallState((p) => ({ ...p, audioNeedsTap: false })); }
+              catch { setCallState((p) => ({ ...p, audioNeedsTap: true })); }
             }
+            if (remoteVideoRef.current && remote) remoteVideoRef.current.srcObject = remote;
+          };
+          pc.onconnectionstatechange = () => {
+            const state = pc.connectionState;
+            setCallState((p) => ({ ...p, connection: state, ...(state === "connected" ? { status: "connected" } : {}) }));
           };
           if (sigId) {
             pc.onicecandidate = (ev) => {
@@ -1466,9 +1476,13 @@ export default function VicetagramPage() {
           }
           peerConnRef.current = pc;
         }
-      } catch {
-        mediaMode = "simulated";
+      } catch (error) {
+        setToastBanner({ title: "No se pudo activar el micrófono", detail: error?.name === "NotAllowedError" ? "Permite el micrófono para contestar." : "Comprueba el micrófono y la cámara." });
+        return;
       }
+    } else {
+      setToastBanner({ title: "Llamadas no disponibles", detail: "Este navegador no permite acceder al micrófono." });
+      return;
     }
 
     if (sigId) {
@@ -1551,6 +1565,28 @@ export default function VicetagramPage() {
       facingMode: "user",
       mediaMode: "simulated",
     });
+  }
+
+  async function toggleCallSpeaker() {
+    const speakerOn = !callState.speakerOn;
+    try {
+      if (typeof navigator !== "undefined" && navigator.audioSession && "type" in navigator.audioSession) {
+        navigator.audioSession.type = speakerOn ? "play-and-record" : "playback";
+      }
+      if (remoteAudioRef.current) await remoteAudioRef.current.play().catch(() => {});
+      setCallState((prev) => ({ ...prev, speakerOn }));
+    } catch {
+      setToastBanner({ title: "Salida de audio", detail: "El navegador administra el altavoz automáticamente. Utiliza los controles físicos del teléfono." });
+    }
+  }
+
+  async function activateRemoteCallAudio() {
+    try {
+      await remoteAudioRef.current?.play();
+      setCallState((prev) => ({ ...prev, audioNeedsTap: false }));
+    } catch {
+      setToastBanner({ title: "Audio bloqueado", detail: "Toca de nuevo para permitir la reproducción de audio." });
+    }
   }
 
   function toggleCallMute() {
@@ -2880,7 +2916,8 @@ export default function VicetagramPage() {
                   }}
                 />
               )}
-              <video ref={remoteVideoRef} autoPlay playsInline style={{ width: callState.mediaMode === "real" ? "100%" : "0px", maxHeight: "160px", borderRadius: "14px", display: callState.mediaMode === "real" ? "block" : "none" }} />
+              <video ref={remoteVideoRef} autoPlay playsInline style={{ width: callState.type === "video" ? "100%" : "0px", maxHeight: "min(48vh, 360px)", borderRadius: "14px", objectFit: "cover", display: callState.type === "video" ? "block" : "none" }} />
+              <audio ref={remoteAudioRef} autoPlay playsInline style={{ display: "none" }} />
 
               {(callState.type !== "video" || callState.cameraOff || callState.mediaMode !== "real") && (
                 <AvatarImage
@@ -2940,23 +2977,13 @@ export default function VicetagramPage() {
               </div>
             ) : (
               <div style={{ display: "grid", gap: "12px" }}>
+                {callState.audioNeedsTap && <button type="button" onClick={activateRemoteCallAudio} style={{padding:"12px",borderRadius:"12px",border:"1px solid #F59E0B",background:"rgba(245,158,11,.14)",color:"#FDE68A",fontWeight:800}}>🔊 Activar audio de la llamada</button>}
+                <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"10px"}}>
+                  <button type="button" onClick={toggleCallSpeaker} style={{padding:"12px 8px",borderRadius:"14px",border:"1px solid rgba(255,255,255,.18)",background:callState.speakerOn?"rgba(34,197,94,.22)":"rgba(255,255,255,.12)",color:"#FFF",fontWeight:800}}>{callState.speakerOn?"🔊 Altavoz ON":"🔈 Altavoz OFF"}</button>
+                  <button type="button" onClick={toggleCallMute} style={{padding:"12px 8px",borderRadius:"14px",border:"1px solid rgba(255,255,255,.18)",background:callState.muted?"#FFF":"rgba(255,255,255,.12)",color:callState.muted?"#09090B":"#FFF",fontWeight:800}}>{callState.muted?"🔇 Micrófono OFF":"🎤 Micrófono ON"}</button>
+                </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px" }}>
-                  <button
-                    type="button"
-                    onClick={toggleCallMute}
-                    style={{
-                      padding: "11px 8px",
-                      borderRadius: "14px",
-                      border: "1px solid rgba(255,255,255,0.18)",
-                      backgroundColor: callState.muted ? "#FFFFFF" : "rgba(255,255,255,0.12)",
-                      color: callState.muted ? "#09090B" : "#FFFFFF",
-                      fontWeight: 700,
-                      fontSize: "12px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {callState.muted ? "🔇 Mic OFF" : "🎤 Mic ON"}
-                  </button>
+
                   <button
                     type="button"
                     onClick={toggleCallCamera}
