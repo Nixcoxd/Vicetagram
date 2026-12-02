@@ -506,6 +506,9 @@ export default function VicetagramPage() {
   const appliedRemoteAnswerRef = useRef(false);
   const addedRemoteIceCountRef = useRef(0);
   const iceWriteQueueRef = useRef(Promise.resolve());
+  const callSyncInFlightRef = useRef(false);
+  const callNegotiationInFlightRef = useRef("");
+  const callNegotiationErrorRef = useRef("");
 
   const [allStories, setAllStories] = useState([]);
   const [highlights, setHighlights] = useState([]);
@@ -1010,23 +1013,28 @@ export default function VicetagramPage() {
   async function pollActiveCallNegotiation(signalId, role) {
     const pc = peerConnRef.current;
     if (!pc || !signalId) return;
+    const lockKey = `${signalId}:${role}`;
+    if (callNegotiationInFlightRef.current === lockKey) return;
+    callNegotiationInFlightRef.current = lockKey;
     try {
-      const rows = await sbFetch(
-        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=*`
-      );
+      const rows = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=*`);
       const sig = Array.isArray(rows) ? rows[0] : null;
-      if (!sig) return;
+      if (!sig || callState.signalId !== signalId) return;
 
       if (["ended", "declined", "missed", "cancelled", "failed"].includes(sig.status)) {
         stopLocalMediaTracks();
-        setCallState({ status:"idle", type:"audio", peer:"", signalId:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"closed", audioNeedsTap:false });
+        setCallState((prev) => prev.signalId === signalId
+          ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"closed", audioNeedsTap:false, startedAt:null }
+          : prev);
         setToastBanner({ title:"Llamada finalizada", detail:sig.status === "missed" ? "Llamada perdida." : sig.status === "declined" ? "La llamada fue rechazada." : "La otra persona finalizó la llamada." });
         return;
       }
 
-      if (role === "caller" && sig.answer_sdp && !appliedRemoteAnswerRef.current && pc.signalingState !== "stable") {
-        await pc.setRemoteDescription(new RTCSessionDescription(sig.answer_sdp));
-        appliedRemoteAnswerRef.current = true;
+      if (role === "caller" && sig.answer_sdp && !appliedRemoteAnswerRef.current) {
+        if (pc.signalingState === "have-local-offer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.answer_sdp));
+          appliedRemoteAnswerRef.current = true;
+        }
       }
 
       if (role === "callee" && sig.offer_sdp && !appliedRemoteOfferRef.current && pc.signalingState === "stable") {
@@ -1034,58 +1042,86 @@ export default function VicetagramPage() {
         appliedRemoteOfferRef.current = true;
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
+        const localAnswer = pc.localDescription?.toJSON?.() || { type: pc.localDescription?.type, sdp: pc.localDescription?.sdp };
+        if (!localAnswer?.sdp) throw new Error("WebRTC no generó una respuesta SDP válida.");
+        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&status=eq.accepted`, {
           method: "PATCH",
-          body: JSON.stringify({ answer_sdp: answer, updated_at: new Date().toISOString() }),
+          body: JSON.stringify({ answer_sdp: localAnswer, updated_at: new Date().toISOString() }),
         });
       }
 
-      const remoteCandidates =
-        role === "caller"
-          ? Array.isArray(sig.callee_candidates)
-            ? sig.callee_candidates
-            : []
-          : Array.isArray(sig.caller_candidates)
-          ? sig.caller_candidates
-          : [];
+      const remoteCandidates = role === "caller"
+        ? (Array.isArray(sig.callee_candidates) ? sig.callee_candidates : [])
+        : (Array.isArray(sig.caller_candidates) ? sig.caller_candidates : []);
 
       if (pc.remoteDescription && remoteCandidates.length > addedRemoteIceCountRef.current) {
         const sliceToAdd = remoteCandidates.slice(addedRemoteIceCountRef.current);
-        for (const cand of sliceToAdd) {
+        for (const candidate of sliceToAdd) {
           try {
-            await pc.addIceCandidate(new RTCIceCandidate(cand));
-          } catch {}
+            await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          } catch (error) {
+            console.warn("Vicetagram: candidato ICE remoto pendiente/rechazado", error);
+          }
         }
         addedRemoteIceCountRef.current = remoteCandidates.length;
       }
-    } catch {}
+      callNegotiationErrorRef.current = "";
+    } catch (error) {
+      console.error("Vicetagram: error negociando llamada", error);
+      if (callNegotiationErrorRef.current !== `${signalId}:${error?.message}`) {
+        callNegotiationErrorRef.current = `${signalId}:${error?.message}`;
+        setToastBanner({ title:"No se pudo establecer la llamada", detail:error?.message || "Error durante la negociación WebRTC." });
+      }
+    } finally {
+      if (callNegotiationInFlightRef.current === lockKey) callNegotiationInFlightRef.current = "";
+    }
   }
 
   async function syncCallSignals(forHandle = activeHandle) {
-    if (!forHandle) return;
-
-    if (callState.signalId && callState.status === "ringing_in") {
-      try {
-        const pending = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(callState.signalId)}&select=status`);
-        const remoteStatus = Array.isArray(pending) ? pending[0]?.status : null;
-        if (remoteStatus && remoteStatus !== "ringing") {
-          setCallState({status:"idle",type:"audio",peer:"",signalId:null,role:null,seconds:0,muted:false,speakerOn:true,cameraOff:false,facingMode:"user",mediaMode:"real",connection:"closed",audioNeedsTap:false,startedAt:null});
-          if (remoteStatus === "cancelled" || remoteStatus === "missed") setToastBanner({title:"Llamada perdida",detail:"La llamada entrante ya no está disponible."});
-        }
-      } catch {}
-    } else if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connecting" || callState.status === "connected")) {
-      const role = callState.role || (callState.status === "ringing_out" ? "caller" : "callee");
-      if (role === "caller" && callState.status === "ringing_out" && callState.startedAt && Date.now() - callState.startedAt > 45000) {
-        try { await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(callState.signalId)}`, {method:"PATCH",body:JSON.stringify({status:"missed",updated_at:new Date().toISOString()})}); } catch {}
-      } else await pollActiveCallNegotiation(callState.signalId, role);
-    }
-
-    if (callState.status !== "idle") return;
+    if (!forHandle || callSyncInFlightRef.current) return;
+    callSyncInFlightRef.current = true;
     try {
+      const current = callState;
+      if (current.signalId && current.status === "ringing_in") {
+        const rows = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(current.signalId)}&select=id,status`);
+        const remote = Array.isArray(rows) ? rows[0] : null;
+        if (remote && ["declined", "missed", "cancelled", "ended", "failed"].includes(remote.status)) {
+          stopLocalMediaTracks();
+          setCallState((prev) => prev.signalId === current.signalId && prev.status === "ringing_in"
+            ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"closed", audioNeedsTap:false, startedAt:null }
+            : prev);
+          if (remote.status === "missed" || remote.status === "cancelled") {
+            setToastBanner({ title:"Llamada no disponible", detail:remote.status === "missed" ? "La llamada expiró sin respuesta." : "La persona que llamaba canceló la llamada." });
+          }
+          return;
+        }
+        if (remote?.status === "accepted") {
+          setCallState((prev) => prev.signalId === current.signalId && prev.status === "ringing_in"
+            ? { ...prev, status:"connecting", role:"callee", connection:"checking" }
+            : prev);
+          await pollActiveCallNegotiation(current.signalId, "callee");
+          return;
+        }
+        return;
+      }
+
+      if (current.signalId && ["ringing_out", "connecting", "connected"].includes(current.status)) {
+        const role = current.role || (current.status === "ringing_out" ? "caller" : "callee");
+        if (role === "caller" && current.status === "ringing_out" && current.startedAt && Date.now() - current.startedAt > 45000) {
+          try {
+            await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(current.signalId)}&status=eq.ringing`, {
+              method:"PATCH", body:JSON.stringify({ status:"missed", updated_at:new Date().toISOString() })
+            });
+          } catch (error) { console.error("Vicetagram: no se pudo registrar llamada perdida", error); }
+          return;
+        }
+        await pollActiveCallNegotiation(current.signalId, role);
+        return;
+      }
+
+      if (current.status !== "idle") return;
       const encoded = encodeURIComponent(forHandle);
-      const rows = await sbFetch(
-        `/rest/v1/call_signals?callee_id=eq.${encoded}&status=eq.ringing&order=created_at.desc&limit=5`
-      );
+      const rows = await sbFetch(`/rest/v1/call_signals?callee_id=eq.${encoded}&status=eq.ringing&order=created_at.desc&limit=5`);
       if (!Array.isArray(rows) || rows.length === 0) return;
       const incoming = rows[0];
       if (!incoming?.id || seenCallSignalIdsRef.current.has(incoming.id)) return;
@@ -1095,34 +1131,34 @@ export default function VicetagramPage() {
       appliedRemoteOfferRef.current = false;
       appliedRemoteAnswerRef.current = false;
       addedRemoteIceCountRef.current = 0;
+      callNegotiationErrorRef.current = "";
 
       const isVideo = incoming.call_type === "video";
       setCallState({
-        status: "ringing_in",
-        type: isVideo ? "video" : "audio",
-        peer: incoming.caller_id,
-        signalId: incoming.id,
-        role: "callee",
-        startedAt: Date.now(),
-        seconds: 0,
-        muted: false,
-        cameraOff: !isVideo,
-        facingMode: "user",
-        mediaMode: "real",
-        role: "callee",
-        speakerOn: true,
-        connection: "new",
-        audioNeedsTap: false,
+        status:"ringing_in", type:isVideo ? "video" : "audio", peer:incoming.caller_id,
+        signalId:incoming.id, role:"callee", startedAt:Date.now(), seconds:0,
+        muted:false, cameraOff:!isVideo, facingMode:"user", mediaMode:"real",
+        speakerOn:true, connection:"new", audioNeedsTap:false,
       });
       pushNotification(
         isVideo ? `Videollamada entrante de @${incoming.caller_id}` : `Llamada entrante de @${incoming.caller_id}`,
-        "Toca para responder o rechazar",
-        "call",
-        incoming.caller_id,
-        "messagesAndCalls",
-        incoming.caller_id
+        "Toca para responder o rechazar", "call", incoming.caller_id, "messagesAndCalls", incoming.caller_id
       );
-    } catch {}
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        try {
+          const notice = new Notification(isVideo ? "Videollamada entrante" : "Llamada entrante", {
+            body:`@ ${incoming.caller_id} te está llamando. Abre Vicetagram para responder.`.replace("@ ", "@"),
+            tag:`vicetagram-call-${incoming.id}`,
+            renotify:false,
+          });
+          notice.onclick = () => { window.focus(); notice.close(); };
+        } catch (error) { console.warn("Vicetagram: notificación del navegador no disponible", error); }
+      }
+    } catch (error) {
+      console.error("Vicetagram: error sincronizando llamadas", error);
+    } finally {
+      callSyncInFlightRef.current = false;
+    }
   }
 
   async function refreshAllData() {
