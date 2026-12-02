@@ -11,7 +11,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [accountType, setAccountType] = useState("cuenta básica");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -57,9 +56,7 @@ export default function LoginPage() {
             data: {
               player_id: cleanHandle,
               display_name: displayName.trim() || cleanHandle,
-              account_type: accountType,
             },
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         });
         if (authError) throw authError;
@@ -67,8 +64,7 @@ export default function LoginPage() {
           router.replace("/");
           router.refresh();
         } else {
-          setMessage("Cuenta creada. Revisa tu correo y confirma la dirección antes de iniciar sesión.");
-          setMode("login");
+          throw new Error("Supabase todavía exige confirmación de correo. Desactiva Confirm email en Authentication → Providers → Email para permitir el acceso inmediato.");
         }
       }
     } catch (err) {
@@ -93,10 +89,6 @@ export default function LoginPage() {
           {mode === "signup" && <>
             <input required minLength={3} maxLength={24} value={playerId} onChange={e => setPlayerId(e.target.value)} placeholder="Usuario único (ej. NixcoxD)" autoComplete="username" style={fieldStyle} />
             <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Nombre visible" style={fieldStyle} />
-            <select value={accountType} onChange={e => setAccountType(e.target.value)} style={fieldStyle}>
-              <option value="cuenta básica">Cuenta básica</option>
-              <option value="creador de capturas">Creador de capturas</option>
-            </select>
           </>}
           <input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Correo electrónico" style={fieldStyle} />
           <input required type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Contraseña" style={fieldStyle} />
