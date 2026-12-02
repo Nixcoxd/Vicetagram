@@ -100,3 +100,49 @@ with check (
     )
   )
 );
+
+
+-- Only permit cross-account notifications when the corresponding social action exists.
+drop policy if exists notifications_insert_actor on public.notifications;
+create policy notifications_insert_actor
+on public.notifications
+for insert
+to authenticated
+with check (
+  actor_player = public.current_vicetagram_player_id()
+  and recipient_player <> public.current_vicetagram_player_id()
+  and action_type = 'post'
+  and category in ('likes', 'comments')
+  and not private.current_vicetagram_is_restricted()
+  and exists (
+    select 1 from public.profiles actor
+    where actor.player_id = public.current_vicetagram_player_id()
+      and coalesce(actor.is_banned, false) = false
+  )
+  and exists (
+    select 1
+    from public.posts p
+    where p.id::text = notifications.target_id
+      and p.player_id = notifications.recipient_player
+      and (
+        (
+          notifications.category = 'likes'
+          and exists (
+            select 1 from public.post_likes pl
+            where pl.post_id = notifications.target_id
+              and pl.player_id = notifications.actor_player
+          )
+        )
+        or
+        (
+          notifications.category = 'comments'
+          and exists (
+            select 1 from public.post_comments pc
+            where pc.post_id::text = notifications.target_id
+              and pc.author_id = notifications.actor_player
+          )
+        )
+      )
+  )
+  and not private.is_vicetagram_blocked(notifications.recipient_player)
+);
