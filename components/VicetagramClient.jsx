@@ -489,7 +489,7 @@ export default function VicetagramPage() {
   ]);
 
   const [callState, setCallState] = useState({
-    status:"idle", type:"audio", peer:"", signalId:null, seconds:0,
+    status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0,
     muted:false, speakerOn:true, cameraOff:false, facingMode:"user",
     mediaMode:"real", connection:"new", audioNeedsTap:false,
   });
@@ -1277,6 +1277,8 @@ export default function VicetagramPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `sender_id=eq.${activeHandle}` }, refreshMessages)
       .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `recipient_id=eq.${activeHandle}` }, refreshMessages)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` }, refreshNotifications)
+      .on("postgres_changes", { event: "*", schema: "public", table: "call_signals", filter: `caller_id=eq.${activeHandle}` }, () => syncCallSignals(activeHandle))
+      .on("postgres_changes", { event: "*", schema: "public", table: "call_signals", filter: `callee_id=eq.${activeHandle}` }, () => syncCallSignals(activeHandle))
       .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, refreshSocial)
       .on("postgres_changes", { event: "*", schema: "public", table: "post_likes" }, refreshSocial)
       .on("postgres_changes", { event: "*", schema: "public", table: "stories" }, refreshSocial)
@@ -1595,7 +1597,15 @@ export default function VicetagramPage() {
       if (typeof navigator !== "undefined" && navigator.audioSession && "type" in navigator.audioSession) {
         navigator.audioSession.type = speakerOn ? "play-and-record" : "playback";
       }
-      if (remoteAudioRef.current) await remoteAudioRef.current.play().catch(() => {});
+      if (remoteAudioRef.current) {
+        if (typeof remoteAudioRef.current.setSinkId === "function") {
+          await remoteAudioRef.current.setSinkId("default");
+        }
+        await remoteAudioRef.current.play().catch(() => {});
+      }
+      if (!navigator.audioSession && typeof remoteAudioRef.current?.setSinkId !== "function") {
+        setToastBanner({ title: "Salida administrada por el teléfono", detail: "Este navegador no permite cambiar físicamente entre auricular y altavoz. El audio continúa por la salida predeterminada del dispositivo." });
+      }
       setCallState((prev) => ({ ...prev, speakerOn }));
     } catch {
       setToastBanner({ title: "Salida de audio", detail: "El navegador administra el altavoz automáticamente. Utiliza los controles físicos del teléfono." });
