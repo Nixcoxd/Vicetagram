@@ -505,6 +505,7 @@ export default function VicetagramPage() {
   const appliedRemoteOfferRef = useRef(false);
   const appliedRemoteAnswerRef = useRef(false);
   const addedRemoteIceCountRef = useRef(0);
+  const iceWriteQueueRef = useRef(Promise.resolve());
 
   const [allStories, setAllStories] = useState([]);
   const [highlights, setHighlights] = useState([]);
@@ -991,20 +992,19 @@ export default function VicetagramPage() {
 
   async function appendIceCandidateToSignal(signalId, role, candidateObj) {
     if (!signalId || !candidateObj) return;
-    try {
-      const rows = await sbFetch(
-        `/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,caller_candidates,callee_candidates`
-      );
+    iceWriteQueueRef.current = iceWriteQueueRef.current.then(async () => {
+      const rows = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&select=id,caller_candidates,callee_candidates`);
       const current = Array.isArray(rows) ? rows[0] : null;
       if (!current) return;
       const field = role === "caller" ? "caller_candidates" : "callee_candidates";
-      const existingList = Array.isArray(current[field]) ? current[field] : [];
-      const nextList = [...existingList, candidateObj];
+      const existing = Array.isArray(current[field]) ? current[field] : [];
+      if (existing.some((item) => item?.candidate === candidateObj.candidate)) return;
       await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
         method: "PATCH",
-        body: JSON.stringify({ [field]: nextList, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ [field]: [...existing, candidateObj], updated_at: new Date().toISOString() }),
       });
-    } catch {}
+    }).catch((error) => console.error("Vicetagram ICE candidate:", error));
+    return iceWriteQueueRef.current;
   }
 
   async function pollActiveCallNegotiation(signalId, role) {
@@ -1025,13 +1025,13 @@ export default function VicetagramPage() {
       }
 
       if (role === "caller" && sig.answer_sdp && !appliedRemoteAnswerRef.current && pc.signalingState !== "stable") {
-        appliedRemoteAnswerRef.current = true;
         await pc.setRemoteDescription(new RTCSessionDescription(sig.answer_sdp));
+        appliedRemoteAnswerRef.current = true;
       }
 
       if (role === "callee" && sig.offer_sdp && !appliedRemoteOfferRef.current && pc.signalingState === "stable") {
-        appliedRemoteOfferRef.current = true;
         await pc.setRemoteDescription(new RTCSessionDescription(sig.offer_sdp));
+        appliedRemoteOfferRef.current = true;
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}`, {
@@ -1389,6 +1389,7 @@ export default function VicetagramPage() {
         if (localVideoRef.current && type === "video") {
           localVideoRef.current.srcObject = stream;
         }
+        if (typeof RTCPeerConnection === "undefined") throw new Error("Este navegador no admite llamadas WebRTC.");
         if (typeof RTCPeerConnection !== "undefined") {
           pc = new RTCPeerConnection({
             iceServers: await getCallIceServers(),
@@ -1409,6 +1410,7 @@ export default function VicetagramPage() {
           };
           peerConnRef.current = pc;
         }
+        if (!pc) throw new Error("No se pudo crear la conexión WebRTC.");
       } catch (error) {
         setToastBanner({ title: "No se pudo activar el micrófono", detail: error?.name === "NotAllowedError" ? "Permite el acceso al micrófono para llamar." : "Comprueba que el micrófono esté conectado y disponible." });
         return;
@@ -1450,7 +1452,11 @@ export default function VicetagramPage() {
           });
         }
       }
-    } catch {}
+    } catch (error) {
+      stopLocalMediaTracks();
+      setToastBanner({ title: "No se pudo iniciar la llamada", detail: error?.message || "No se pudo crear la señal de llamada." });
+      return;
+    }
 
     setCallState({
       status: "ringing_out",
@@ -1489,6 +1495,7 @@ export default function VicetagramPage() {
         if (localVideoRef.current && type === "video") {
           localVideoRef.current.srcObject = stream;
         }
+        if (typeof RTCPeerConnection === "undefined") throw new Error("Este navegador no admite llamadas WebRTC.");
         if (typeof RTCPeerConnection !== "undefined") {
           const pc = new RTCPeerConnection({
             iceServers: await getCallIceServers(),
@@ -1516,6 +1523,7 @@ export default function VicetagramPage() {
           }
           peerConnRef.current = pc;
         }
+        if (!peerConnRef.current) throw new Error("No se pudo crear la conexión WebRTC.");
       } catch (error) {
         setToastBanner({ title: "No se pudo activar el micrófono", detail: error?.name === "NotAllowedError" ? "Permite el micrófono para contestar." : "Comprueba el micrófono y la cámara." });
         return;
