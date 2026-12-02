@@ -2328,7 +2328,8 @@ export default function VicetagramPage() {
     <main
       className="vt-shell"
       style={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
+        height: "100dvh",
         backgroundColor: theme.bgOuter,
         color: theme.text,
         fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
@@ -2339,7 +2340,8 @@ export default function VicetagramPage() {
     >
       <style>{`
         .vt-shell {
-          min-height: 100svh !important;
+          min-height: 100dvh !important;
+          height: 100dvh !important;
           padding: 0 !important;
           align-items: stretch;
           overscroll-behavior-y: contain;
@@ -2347,11 +2349,30 @@ export default function VicetagramPage() {
         .vt-device {
           width: min(100%, 520px) !important;
           max-width: 520px !important;
-          min-height: 100svh !important;
+          min-height: 100dvh !important;
+          height: 100dvh !important;
+          max-height: 100dvh !important;
           border-radius: 0 !important;
           border-left: 0 !important;
           border-right: 0 !important;
           padding-bottom: env(safe-area-inset-bottom);
+        }
+        .vt-app-content {
+          flex: 1 1 auto !important;
+          min-height: 0 !important;
+          overflow-y: auto !important;
+          overflow-x: hidden !important;
+          overscroll-behavior-y: contain;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+        }
+        .vt-app-content::-webkit-scrollbar { display: none; }
+        .vt-bottom-nav-shell {
+          position: relative !important;
+          flex: 0 0 auto !important;
+          z-index: 1000 !important;
+          padding: 8px 14px calc(8px + env(safe-area-inset-bottom)) !important;
+          background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.82) 38%, rgba(0,0,0,.98) 100%);
         }
         .vt-device button, .vt-device a {
           -webkit-tap-highlight-color: transparent;
@@ -2368,7 +2389,9 @@ export default function VicetagramPage() {
             align-items: flex-start;
           }
           .vt-device {
-            min-height: calc(100svh - 48px) !important;
+            min-height: calc(100dvh - 48px) !important;
+            height: calc(100dvh - 48px) !important;
+            max-height: calc(100dvh - 48px) !important;
             border-radius: 28px !important;
             border: 1px solid rgba(255,255,255,.12) !important;
             box-shadow: 0 24px 80px rgba(0,0,0,.38);
@@ -4438,7 +4461,7 @@ export default function VicetagramPage() {
 
         {screen === "app" && (
           <>
-            <div style={{ padding: navTab === "settings" ? "0 0 88px" : "12px 14px 88px", display: "grid", gap: "12px", flex: 1 }}>
+            <div className="vt-app-content" style={{ padding: navTab === "settings" ? "0 0 16px" : "12px 14px 16px", display: "grid", alignContent: "start", gap: "12px", flex: 1, minHeight: 0 }}>
               {inspectedUser ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -6535,19 +6558,7 @@ export default function VicetagramPage() {
             </div>
 
             {!activeChatHandle && (
-              <div
-                style={{
-                  position: "sticky",
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  zIndex: 25,
-                  padding: "8px 14px 12px",
-                  background: "linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.82) 38%, rgba(0,0,0,0.96) 100%)",
-                  display: "flex",
-                  alignItems: "center",
-                }}
-              >
+              <div className="vt-bottom-nav-shell" style={{ display: "flex", alignItems: "center" }}>
                 <nav
                   aria-label="Navegación principal"
                   style={{
