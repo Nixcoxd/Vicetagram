@@ -1484,6 +1484,7 @@ export default function VicetagramPage() {
       });
       const row = Array.isArray(created) ? created[0] : created;
       createdSignalId = row?.id || null;
+      if (!createdSignalId) throw new Error("Supabase no devolvió el identificador de la llamada.");
       if (createdSignalId) {
         seenCallSignalIdsRef.current.add(createdSignalId);
         if (pc) {
@@ -1502,6 +1503,14 @@ export default function VicetagramPage() {
       }
     } catch (error) {
       stopLocalMediaTracks();
+      if (createdSignalId) {
+        try {
+          await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(createdSignalId)}&status=eq.ringing`, {
+            method:"PATCH",
+            body:JSON.stringify({ status:"failed", updated_at:new Date().toISOString() }),
+          });
+        } catch (signalError) { console.error("Vicetagram: no se pudo cerrar la señal fallida", signalError); }
+      }
       setToastBanner({ title: "No se pudo iniciar la llamada", detail: error?.message || "No se pudo crear la señal de llamada." });
       return;
     }
