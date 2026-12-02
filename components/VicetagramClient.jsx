@@ -161,7 +161,7 @@ async function resolveVicetagramImage(source) {
   if (value.startsWith("captures-private/")) { bucket = "captures-private"; objectPath = value.slice("captures-private/".length); }
   else if (value.includes("/storage/v1/object/public/captures-private/")) { bucket = "captures-private"; objectPath = decodeURIComponent(value.split("/storage/v1/object/public/captures-private/")[1] || ""); }
   else if (value.includes("/storage/v1/object/public/captures/")) { bucket = "captures"; objectPath = decodeURIComponent(value.split("/storage/v1/object/public/captures/")[1] || ""); }
-  else if (/^https?:\\/\\//i.test(value)) return value;
+  else if (/^https?:\/\//i.test(value)) return value;
   else return value;
   if (!objectPath) return "";
   const { data: { session } } = await supabase.auth.getSession();
