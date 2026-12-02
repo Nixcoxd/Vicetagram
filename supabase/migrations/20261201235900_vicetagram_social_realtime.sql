@@ -375,3 +375,11 @@ as $function$
     false
   );
 $function$;
+
+
+-- Text-only stories are supported by the composer and viewer.
+alter table public.stories
+  drop constraint if exists stories_media_type_check;
+alter table public.stories
+  add constraint stories_media_type_check
+  check (media_type = any (array['image'::text, 'video'::text, 'text'::text]));
