@@ -54,3 +54,49 @@ begin
   end if;
 end
 $$;
+
+
+-- Persist notifications without allowing users to write notifications for arbitrary recipients.
+grant insert on table public.notifications to authenticated;
+
+drop policy if exists notifications_insert_actor on public.notifications;
+create policy notifications_insert_actor
+on public.notifications
+for insert
+to authenticated
+with check (
+  actor_player = public.current_vicetagram_player_id()
+  and recipient_player <> public.current_vicetagram_player_id()
+  and not private.current_vicetagram_is_restricted()
+  and exists (
+    select 1 from public.profiles actor
+    where actor.player_id = public.current_vicetagram_player_id()
+      and coalesce(actor.is_banned, false) = false
+  )
+  and exists (
+    select 1 from public.profiles recipient
+    where recipient.player_id = notifications.recipient_player
+      and coalesce(recipient.is_banned, false) = false
+  )
+  and not private.is_vicetagram_blocked(notifications.recipient_player)
+);
+
+drop policy if exists notifications_insert_recipient_self on public.notifications;
+create policy notifications_insert_recipient_self
+on public.notifications
+for insert
+to authenticated
+with check (
+  recipient_player = public.current_vicetagram_player_id()
+  and (
+    actor_player is null
+    or (
+      exists (
+        select 1 from public.profiles actor
+        where actor.player_id = notifications.actor_player
+          and coalesce(actor.is_banned, false) = false
+      )
+      and not private.is_vicetagram_blocked(notifications.actor_player)
+    )
+  )
+);
