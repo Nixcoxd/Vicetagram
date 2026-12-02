@@ -163,6 +163,7 @@ async function resolveVicetagramImage(source) {
   const value = String(source);
   let bucket = "", objectPath = "";
   if (value.startsWith("captures-private/")) { bucket = "captures-private"; objectPath = value.slice("captures-private/".length); }
+  else if (value.startsWith("reels-private/")) { bucket = "reels-private"; objectPath = value.slice("reels-private/".length); }
   else if (value.includes("/storage/v1/object/public/captures-private/")) { bucket = "captures-private"; objectPath = decodeURIComponent(value.split("/storage/v1/object/public/captures-private/")[1] || ""); }
   else if (value.includes("/storage/v1/object/public/captures/")) { bucket = "captures"; objectPath = decodeURIComponent(value.split("/storage/v1/object/public/captures/")[1] || ""); }
   else if (/^https?:\/\//i.test(value)) return value;
@@ -1458,12 +1459,14 @@ export default function VicetagramPage() {
       let uploadedStoryUrl = "";
       if (storyImageFile) {
         const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
+        const storyIsVideo = storyImageFile.type.startsWith("video/");
+        const storyBucket = storyIsVideo ? "reels-private" : "captures-private";
+        await sbFetch(`/storage/v1/object/${storyBucket}/${safeName}`, {
           method: "POST",
           isUpload: true,
           body: storyImageFile,
         });
-        uploadedStoryUrl = `captures-private/${safeName}`;
+        uploadedStoryUrl = `${storyBucket}/${safeName}`;
       }
 
       const createdAt = Date.now();
@@ -2124,13 +2127,15 @@ export default function VicetagramPage() {
           : selectedFile;
 
       const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
+      const postIsVideo = fileToUpload.type.startsWith("video/");
+      const postBucket = postIsVideo ? "reels-private" : "captures-private";
+      await sbFetch(`/storage/v1/object/${postBucket}/${safeName}`, {
         method: "POST",
         isUpload: true,
         body: fileToUpload,
       });
 
-      const publicImageUrl = `captures-private/${safeName}`;
+      const publicImageUrl = `${postBucket}/${safeName}`;
 
       try {
         await sbFetch("/rest/v1/posts", {
