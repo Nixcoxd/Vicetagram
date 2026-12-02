@@ -50,6 +50,10 @@ function validatePassword(pwd) {
   };
 }
 
+function isSupportedVicetagramMedia(file) {
+  return Boolean(file && ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm", "video/quicktime"].includes(file.type));
+}
+
 function isInGameScreenshot(file) {
   if (!file) return false;
   const validTypes = ["image/png", "image/jpeg", "image/webp"];
@@ -178,6 +182,7 @@ async function resolveVicetagramImage(source) {
 }
 
 function VicetagramMediaImage({ src, alt = "", style = {}, onClick, className }) {
+  const isVideo = /\\.(mp4|webm|mov)(?:[?#]|$)/i.test(String(src || ""));
   const [resolved, setResolved] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -188,7 +193,8 @@ function VicetagramMediaImage({ src, alt = "", style = {}, onClick, className })
   }, [src]);
   if (!src || failed) return null;
   if (!resolved) return <div aria-label="Cargando imagen" style={{ ...style, background: "rgba(255,255,255,.06)" }} />;
-  return <img src={resolved} alt={alt} className={className} onClick={onClick} onError={() => setFailed(true)} style={style} />;
+  if (isVideo) return <video src={resolved} aria-label={alt || "Video de Vicetagram"} className={className} controls playsInline preload="metadata" onError={() => setFailed(true)} style={{ background: "#08080B", ...style }} />;
+  return <img src={resolved} alt={alt} className={className} loading="lazy" decoding="async" onClick={onClick} onError={() => setFailed(true)} style={style} />;
 }
 
 function AvatarImage({ src, label, size = 48, ring = false, greenRing = false }) {
@@ -1442,6 +1448,11 @@ export default function VicetagramPage() {
       return;
     }
 
+    if (storyImageFile && (!isSupportedVicetagramMedia(storyImageFile) || storyImageFile.size > 50 * 1024 * 1024)) {
+      setErrorMsg("La historia debe ser PNG, JPG, WEBP, MP4, WEBM o MOV y no superar 50 MB.");
+      return;
+    }
+
     setLoading(true);
     try {
       let uploadedStoryUrl = "";
@@ -2043,7 +2054,7 @@ export default function VicetagramPage() {
     setErrorMsg("");
     try {
       const safeName = `avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+      await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
         method: "POST",
         isUpload: true,
         body: file,
@@ -2076,14 +2087,20 @@ export default function VicetagramPage() {
       return;
     }
 
-    if (aiFilterEnabled && !isInGameScreenshot(file)) {
+    if (!isSupportedVicetagramMedia(file)) {
+      setSelectedFile(null); setErrorMsg("Formato no compatible. Usa PNG, JPG, WEBP, MP4, WEBM o MOV."); e.target.value = ""; return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setSelectedFile(null); setErrorMsg("El archivo supera el límite de 50 MB."); e.target.value = ""; return;
+    }
+    if (aiFilterEnabled && file.type.startsWith("image/") && !isInGameScreenshot(file)) {
       setSelectedFile(null);
       setErrorMsg("Filtro anti-IA: solo se admiten capturas de pantalla del juego (PNG, JPG o WEBP).");
       return;
     }
 
     setSelectedFile(file);
-    setInfoMsg(`Captura validada: ${file.name}`);
+    setInfoMsg(`${file.type.startsWith("video/") ? "Video" : "Imagen"} validado: ${file.name}`);
   }
 
   async function handlePublishCapture(e) {
@@ -2093,19 +2110,19 @@ export default function VicetagramPage() {
     setInfoMsg("");
 
     if (!selectedFile) {
-      setErrorMsg("Selecciona una captura de pantalla del juego.");
+      setErrorMsg("Selecciona una foto o video para publicar.");
       return;
     }
 
     setLoading(true);
     try {
       const fileToUpload =
-        aiFilterEnabled && aiFilterApplied
+        aiFilterEnabled && aiFilterApplied && selectedFile.type.startsWith("image/")
           ? await applyVisualAiFilterToFile(selectedFile)
           : selectedFile;
 
       const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+      await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
         method: "POST",
         isUpload: true,
         body: fileToUpload,
@@ -3584,7 +3601,7 @@ export default function VicetagramPage() {
             <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
                 onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
                 style={{ fontSize: "12px", color: theme.text }}
               />
@@ -5509,7 +5526,7 @@ export default function VicetagramPage() {
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
                     <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
                     <input
                       type="text"
                       value={caption}
@@ -5999,7 +6016,7 @@ export default function VicetagramPage() {
                       </label>
                       <label style={{ fontSize: "11px", color: theme.muted }}>
                         Foto de perfil:
-                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
+                        <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
                       </label>
                       <button
                         type="submit"
