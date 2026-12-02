@@ -1042,8 +1042,9 @@ export default function VicetagramPage() {
         if (!pc.remoteDescription && pc.signalingState === "stable") {
           await pc.setRemoteDescription(new RTCSessionDescription(sig.offer_sdp));
         }
-        if (pc.remoteDescription?.type === "offer" && pc.signalingState === "have-remote-offer") {
+        if (pc.remoteDescription?.type === "offer") {
           if (pc.localDescription?.type !== "answer") {
+            if (pc.signalingState !== "have-remote-offer") return;
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
           }
