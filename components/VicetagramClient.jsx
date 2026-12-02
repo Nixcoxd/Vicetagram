@@ -509,6 +509,7 @@ export default function VicetagramPage() {
   const callSyncInFlightRef = useRef(false);
   const callNegotiationInFlightRef = useRef("");
   const callNegotiationErrorRef = useRef("");
+  const acceptingCallRef = useRef("");
 
   const [allStories, setAllStories] = useState([]);
   const [highlights, setHighlights] = useState([]);
@@ -1432,17 +1433,17 @@ export default function VicetagramPage() {
           });
           stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
           pc.ontrack = async (ev) => {
-            const remote = ev.streams?.[0];
-            if (remoteAudioRef.current && remote) {
+            const remote = ev.streams?.[0] || new MediaStream([ev.track]);
+            if (remoteAudioRef.current && (ev.track.kind === "audio" || remote.getAudioTracks().length)) {
               remoteAudioRef.current.srcObject = remote;
-              try { await remoteAudioRef.current.play(); setCallState((p) => ({ ...p, audioNeedsTap: false })); }
-              catch { setCallState((p) => ({ ...p, audioNeedsTap: true })); }
+              try { await remoteAudioRef.current.play(); setCallState((p) => p.signalId === createdSignalId ? { ...p, audioNeedsTap:false } : p); }
+              catch { setCallState((p) => p.signalId === createdSignalId ? { ...p, audioNeedsTap:true } : p); }
             }
-            if (remoteVideoRef.current && remote) remoteVideoRef.current.srcObject = remote;
+            if (remoteVideoRef.current && (ev.track.kind === "video" || remote.getVideoTracks().length)) remoteVideoRef.current.srcObject = remote;
           };
           pc.onconnectionstatechange = () => {
             const state = pc.connectionState;
-            setCallState((p) => ({ ...p, connection: state, ...(state === "connected" ? { status: "connected" } : {}) }));
+            setCallState((p) => p.signalId === createdSignalId ? { ...p, connection:state, ...(state === "connected" ? { status:"connected" } : {}) } : p);
           };
           peerConnRef.current = pc;
         }
@@ -1514,81 +1515,88 @@ export default function VicetagramPage() {
   }
 
   async function acceptIncomingCall() {
-    const peer = callState.peer;
-    const type = callState.type;
-    const sigId = callState.signalId;
-    let mediaMode = "simulated";
+    const snapshot = callState;
+    const peer = snapshot.peer;
+    const type = snapshot.type;
+    const sigId = snapshot.signalId;
+    if (!sigId || snapshot.status !== "ringing_in" || acceptingCallRef.current === sigId) return;
+    acceptingCallRef.current = sigId;
+    unlockAudioContext();
 
-    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: type === "video",
-        });
-        localStreamRef.current = stream;
-        mediaMode = "real";
-        if (localVideoRef.current && type === "video") {
-          localVideoRef.current.srcObject = stream;
-        }
-        if (typeof RTCPeerConnection === "undefined") throw new Error("Este navegador no admite llamadas WebRTC.");
-        if (typeof RTCPeerConnection !== "undefined") {
-          const pc = new RTCPeerConnection({
-            iceServers: await getCallIceServers(),
-          });
-          stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-          pc.ontrack = async (ev) => {
-            const remote = ev.streams?.[0];
-            if (remoteAudioRef.current && remote) {
-              remoteAudioRef.current.srcObject = remote;
-              try { await remoteAudioRef.current.play(); setCallState((p) => ({ ...p, audioNeedsTap: false })); }
-              catch { setCallState((p) => ({ ...p, audioNeedsTap: true })); }
-            }
-            if (remoteVideoRef.current && remote) remoteVideoRef.current.srcObject = remote;
-          };
-          pc.onconnectionstatechange = () => {
-            const state = pc.connectionState;
-            setCallState((p) => ({ ...p, connection: state, ...(state === "connected" ? { status: "connected" } : {}) }));
-          };
-          if (sigId) {
-            pc.onicecandidate = (ev) => {
-              if (ev.candidate) {
-                appendIceCandidateToSignal(sigId, "callee", ev.candidate.toJSON());
-              }
-            };
-          }
-          peerConnRef.current = pc;
-        }
-        if (!peerConnRef.current) throw new Error("No se pudo crear la conexión WebRTC.");
-      } catch (error) {
-        setToastBanner({ title: "No se pudo activar el micrófono", detail: error?.name === "NotAllowedError" ? "Permite el micrófono para contestar." : "Comprueba el micrófono y la cámara." });
-        return;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+        throw new Error("Este navegador no permite llamadas WebRTC o acceso al micrófono.");
       }
-    } else {
-      setToastBanner({ title: "Llamadas no disponibles", detail: "Este navegador no permite acceder al micrófono." });
-      return;
-    }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true },
+        video: type === "video" ? { facingMode:{ ideal:"user" } } : false,
+      });
+      localStreamRef.current = stream;
+      const pc = new RTCPeerConnection({ iceServers: await getCallIceServers() });
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      pc.ontrack = async (event) => {
+        const remote = event.streams?.[0] || new MediaStream([event.track]);
+        if (remoteAudioRef.current && (event.track.kind === "audio" || remote.getAudioTracks().length)) {
+          remoteAudioRef.current.srcObject = remote;
+          try {
+            await remoteAudioRef.current.play();
+            setCallState((prev) => prev.signalId === sigId ? { ...prev, audioNeedsTap:false } : prev);
+          } catch {
+            setCallState((prev) => prev.signalId === sigId ? { ...prev, audioNeedsTap:true } : prev);
+          }
+        }
+        if (remoteVideoRef.current && (event.track.kind === "video" || remote.getVideoTracks().length)) remoteVideoRef.current.srcObject = remote;
+      };
+      pc.onconnectionstatechange = () => {
+        const state = pc.connectionState;
+        setCallState((prev) => prev.signalId === sigId
+          ? { ...prev, connection:state, ...(state === "connected" ? { status:"connected" } : {}) }
+          : prev);
+      };
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === "failed") {
+          setCallState((prev) => prev.signalId === sigId ? { ...prev, connection:"failed" } : prev);
+        }
+      };
+      pc.onicecandidate = (event) => {
+        if (event.candidate) appendIceCandidateToSignal(sigId, "callee", event.candidate.toJSON());
+      };
+      peerConnRef.current = pc;
+      if (localVideoRef.current && type === "video") localVideoRef.current.srcObject = stream;
 
-    if (sigId) {
+      setCallState((prev) => prev.signalId === sigId
+        ? { ...prev, status:"connecting", mediaMode:"real", role:"callee", connection:"checking", seconds:0 }
+        : prev);
+
+      const accepted = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.ringing`, {
+        method:"PATCH",
+        headers:{ Prefer:"return=representation" },
+        body:JSON.stringify({ status:"accepted", updated_at:new Date().toISOString() }),
+      });
+      if (!Array.isArray(accepted) || accepted.length !== 1) {
+        throw new Error("La llamada ya fue cancelada, rechazada o contestada desde otro dispositivo.");
+      }
+
+      await pollActiveCallNegotiation(sigId, "callee");
+      if (peer) {
+        setActiveChatHandle(peer);
+        setNavTab("messages");
+      }
+    } catch (error) {
+      console.error("Vicetagram: no se pudo aceptar la llamada", error);
+      stopLocalMediaTracks();
       try {
-        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "accepted", updated_at: new Date().toISOString() }),
+        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.accepted`, {
+          method:"PATCH",
+          body:JSON.stringify({ status:"failed", updated_at:new Date().toISOString() }),
         });
       } catch {}
-    }
-
-    setCallState((prev) => ({
-      ...prev,
-      status: "connecting",
-      mediaMode,
-      role: "callee",
-      connection: "checking",
-      seconds: 0,
-    }));
-    if (sigId) await pollActiveCallNegotiation(sigId, "callee");
-    if (peer) {
-      setActiveChatHandle(peer);
-      setNavTab("messages");
+      setCallState((prev) => prev.signalId === sigId
+        ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"failed", audioNeedsTap:false, startedAt:null }
+        : prev);
+      setToastBanner({ title:"No se pudo contestar la llamada", detail:error?.message || "Comprueba los permisos y vuelve a intentarlo." });
+    } finally {
+      if (acceptingCallRef.current === sigId) acceptingCallRef.current = "";
     }
   }
 
