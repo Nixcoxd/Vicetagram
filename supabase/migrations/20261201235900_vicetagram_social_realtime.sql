@@ -334,3 +334,32 @@ with check (
     )
   )
 );
+
+
+-- Explicitly reject anonymous invocation of the private SECURITY DEFINER wrappers.
+create or replace function private.current_vicetagram_player_id()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select case
+    when auth.uid() is null then null
+    else public.current_vicetagram_player_id()
+  end;
+$function$;
+
+create or replace function private.can_view_vicetagram_profile(p_target_player_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select coalesce(
+    auth.uid() is not null
+    and public.can_view_vicetagram_profile(p_target_player_id),
+    false
+  );
+$function$;
