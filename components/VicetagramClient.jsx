@@ -1152,11 +1152,32 @@ export default function VicetagramPage() {
   useEffect(() => {
     if (screen !== "app" || !activeHandle) return;
     refreshAllData();
-    const timer = setInterval(() => {
+
+    const refreshMessages = () => syncDirectMessages(activeHandle);
+    const refreshSocial = () => refreshAllData();
+    const channel = supabase
+      .channel(`vicetagram-live-${activeHandle}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `sender_id=eq.${activeHandle}` }, refreshMessages)
+      .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `recipient_id=eq.${activeHandle}` }, refreshMessages)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stories" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "post_comments" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, refreshSocial)
+      .subscribe();
+
+    // Realtime is primary; slower polling remains as a recovery path for missed events.
+    const fallbackTimer = setInterval(() => {
       syncDirectMessages(activeHandle);
-      syncCallSignals(activeHandle);
-    }, 2500);
-    return () => clearInterval(timer);
+      syncStoriesAndComments();
+    }, 15000);
+    const callTimer = setInterval(() => syncCallSignals(activeHandle), 2500);
+
+    return () => {
+      clearInterval(fallbackTimer);
+      clearInterval(callTimer);
+      supabase.removeChannel(channel);
+    };
   }, [screen, activeHandle, callState.status, callState.signalId, blockedUsers]);
 
   useEffect(() => {
@@ -1635,12 +1656,27 @@ export default function VicetagramPage() {
     }
   }
 
-  function markPeerAsRead(peerHandle) {
+  async function markPeerAsRead(peerHandle) {
     setUnreadPeers((prev) => {
       const next = prev.filter((h) => h !== peerHandle);
       writeLocalJson(`vicetagram_unread_peers_${activeHandle}`, next);
       return next;
     });
+    if (!peerHandle || !activeHandle) return;
+    try {
+      await sbFetch(
+        `/rest/v1/direct_messages?sender_id=eq.${encodeURIComponent(peerHandle)}&recipient_id=eq.${encodeURIComponent(activeHandle)}&read_at=is.null`,
+        { method: "PATCH", body: JSON.stringify({ read_at: new Date().toISOString() }) }
+      );
+      setChatThreads((prev) => {
+        const next = {
+          ...prev,
+          [peerHandle]: (prev[peerHandle] || []).map((message) => ({ ...message, read: true })),
+        };
+        writeLocalJson(`vicetagram_chats_${activeHandle}`, next);
+        return next;
+      });
+    } catch {}
   }
 
   async function toggleMessageLike(targetHandle, msgId) {
@@ -1653,7 +1689,7 @@ export default function VicetagramPage() {
     setChatThreads(nextThreads);
     writeLocalJson(`vicetagram_chats_${activeHandle}`, nextThreads);
 
-    if (typeof msgId === "number") {
+    if (msgId) {
       try {
         await sbFetch(`/rest/v1/direct_messages?id=eq.${encodeURIComponent(msgId)}`, {
           method: "PATCH",
@@ -5201,7 +5237,7 @@ export default function VicetagramPage() {
                                 <span>{m.time || ""}</span>
                                 {isLastSent && (
                                   <span>
-                                    · {m.liked ? "Visto ♥" : m.delivered !== false ? "Enviado" : "Pendiente"}
+                                    · {m.read ? "Visto" : m.delivered ? "Entregado" : "Enviado"}
                                   </span>
                                 )}
                               </div>
