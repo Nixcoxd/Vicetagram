@@ -154,6 +154,43 @@ function formatDuration(totalSec) {
   return `${mm}:${ss}`;
 }
 
+async function resolveVicetagramImage(source) {
+  if (!source) return "";
+  const value = String(source);
+  let bucket = "", objectPath = "";
+  if (value.startsWith("captures-private/")) { bucket = "captures-private"; objectPath = value.slice("captures-private/".length); }
+  else if (value.includes("/storage/v1/object/public/captures-private/")) { bucket = "captures-private"; objectPath = decodeURIComponent(value.split("/storage/v1/object/public/captures-private/")[1] || ""); }
+  else if (value.includes("/storage/v1/object/public/captures/")) { bucket = "captures"; objectPath = decodeURIComponent(value.split("/storage/v1/object/public/captures/")[1] || ""); }
+  else if (/^https?:\\/\\//i.test(value)) return value;
+  else return value;
+  if (!objectPath) return "";
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token || SUPABASE_PUBLISHABLE_KEY;
+  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${bucket}/${objectPath.split("/").map(encodeURIComponent).join("/")}`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn: 3600 }),
+  });
+  if (!response.ok) throw new Error(`No se pudo leer la imagen (HTTP ${response.status})`);
+  const data = await response.json();
+  const signed = data.signedURL || data.signedUrl;
+  return signed ? (signed.startsWith("http") ? signed : `${SUPABASE_URL}${signed}`) : "";
+}
+
+function VicetagramMediaImage({ src, alt = "", style = {}, onClick, className }) {
+  const [resolved, setResolved] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setResolved(""); setFailed(false);
+    resolveVicetagramImage(src).then(url => { if (alive) setResolved(url); }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [src]);
+  if (!src || failed) return null;
+  if (!resolved) return <div aria-label="Cargando imagen" style={{ ...style, background: "rgba(255,255,255,.06)" }} />;
+  return <img src={resolved} alt={alt} className={className} onClick={onClick} onError={() => setFailed(true)} style={style} />;
+}
+
 function AvatarImage({ src, label, size = 48, ring = false, greenRing = false }) {
   const [failed, setFailed] = useState(false);
   const initials = (label || "VC").slice(0, 2).toUpperCase();
@@ -180,12 +217,7 @@ function AvatarImage({ src, label, size = 48, ring = false, greenRing = false })
       }}
     >
       {!failed && src ? (
-        <img
-          src={src}
-          alt={label || "Avatar"}
-          onError={() => setFailed(true)}
-          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-        />
+        <VicetagramMediaImage src={src} alt={label || "Avatar"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
       ) : (
         initials
       )}
@@ -2016,7 +2048,7 @@ export default function VicetagramPage() {
         isUpload: true,
         body: file,
       });
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+      const publicUrl = `captures-private/${safeName}`;
       setAvatarUrl(publicUrl);
       mergeProfileCache(activeHandle, { avatar_url: publicUrl });
       try {
@@ -2079,7 +2111,7 @@ export default function VicetagramPage() {
         body: fileToUpload,
       });
 
-      const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+      const publicImageUrl = `captures-private/${safeName}`;
 
       try {
         await sbFetch("/rest/v1/posts", {
@@ -3350,11 +3382,7 @@ export default function VicetagramPage() {
                   }}
                   style={{ backgroundColor: "#000000", display: "flex", justifyContent: "center" }}
                 >
-                  <img
-                    src={viewedPost.image_url}
-                    alt="Captura completa"
-                    style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }}
-                  />
+                  <VicetagramMediaImage src={viewedPost.image_url} alt="Captura completa" style={{ width: "100%", maxHeight: "430px", objectFit: "contain", display: "block" }} />
                 </div>
               )}
 
@@ -3628,12 +3656,7 @@ export default function VicetagramPage() {
                         {isActive ? `En línea · ${formatTimeRemaining(st.expires_at)}` : "En Recuerdos"}
                       </div>
                       {st.image_url ? (
-                        <img
-                          src={st.image_url}
-                          alt="Recuerdo"
-                          onClick={() => setStoryViewer(st)}
-                          style={{ width: "100%", height: "120px", objectFit: "cover", borderRadius: "8px", cursor: "pointer" }}
-                        />
+                        <VicetagramMediaImage src={st.image_url} alt="Recuerdo" onClick={() => setStoryViewer(st)} style={{ width: "100%", height: "120px", objectFit: "cover", borderRadius: "8px", cursor: "pointer" }} />
                       ) : (
                         <div
                           onClick={() => setStoryViewer(st)}
@@ -3955,11 +3978,7 @@ export default function VicetagramPage() {
 
             <div style={{ textAlign: "center", display: "grid", gap: "12px", justifyItems: "center" }}>
               {storyViewer.image_url ? (
-                <img
-                  src={storyViewer.image_url}
-                  alt="Historia"
-                  style={{ width: "100%", maxHeight: "420px", objectFit: "contain", borderRadius: "14px" }}
-                />
+                <VicetagramMediaImage src={storyViewer.image_url} alt="Historia" style={{ width: "100%", maxHeight: "420px", objectFit: "contain", borderRadius: "14px" }} />
               ) : (
                 <AvatarImage src={storyViewer.avatar_url} label={storyViewer.display_name || storyViewer.player_id} size={170} ring={true} />
               )}
@@ -4624,7 +4643,7 @@ export default function VicetagramPage() {
                           onClick={() => setViewedPost(p)}
                           style={{ aspectRatio: "1 / 1", backgroundColor: theme.elevated, border: "none", padding: 0, cursor: "pointer" }}
                         >
-                          {p.image_url && <img src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {p.image_url && <VicetagramMediaImage src={p.image_url} alt="Publicación" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                         </button>
                       ))}
                     </div>
@@ -4846,12 +4865,7 @@ export default function VicetagramPage() {
                                   if (!liked) toggleLikePost(pid, p.player_id);
                                 }}
                               >
-                                <img
-                                  src={p.image_url}
-                                  className="vt-post-image"
-                                  alt="Captura de la comunidad"
-                                  style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block", cursor: "pointer" }}
-                                />
+                                <VicetagramMediaImage src={p.image_url} className="vt-post-image" alt="Captura de la comunidad" style={{ width: "100%", maxHeight: "560px", objectFit: "cover", display: "block", cursor: "pointer" }} />
                               </div>
                             )}
 
@@ -5442,7 +5456,7 @@ export default function VicetagramPage() {
                           }}
                         >
                           {p.image_url && (
-                            <img src={p.image_url} alt={p.caption || "Reel"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                            <VicetagramMediaImage src={p.image_url} alt={p.caption || "Reel"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                           )}
                           <div
                             style={{
