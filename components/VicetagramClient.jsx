@@ -1508,19 +1508,31 @@ export default function VicetagramPage() {
     }
 
     setLoading(true);
+    let uploadedStoryRef = "";
+    let storyBucket = PRIVATE_CAPTURE_BUCKET;
+    let storyObjectPath = "";
     try {
-      let uploadedStoryRef = "";
+      const isVideoStory = Boolean(storyImageFile?.type?.startsWith("video/"));
       if (storyImageFile) {
-        const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const allowed = isVideoStory
+          ? ["video/mp4", "video/webm"]
+          : ["image/jpeg", "image/png", "image/webp"];
+        const maxBytes = isVideoStory ? 100 * 1024 * 1024 : 20 * 1024 * 1024;
+        if (!allowed.includes(storyImageFile.type) || storyImageFile.size > maxBytes) {
+          throw new Error(isVideoStory ? "Usa un video MP4/WEBM de hasta 100 MB." : "Usa una imagen JPG/PNG/WEBP de hasta 20 MB.");
+        }
+        storyBucket = isVideoStory ? PRIVATE_REEL_BUCKET : PRIVATE_CAPTURE_BUCKET;
+        storyObjectPath = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         const { error: uploadError } = await supabase.storage
-          .from(PRIVATE_CAPTURE_BUCKET)
-          .upload(safeName, storyImageFile, { contentType: storyImageFile.type, upsert: false });
+          .from(storyBucket)
+          .upload(storyObjectPath, storyImageFile, { contentType: storyImageFile.type, upsert: false });
         if (uploadError) throw uploadError;
-        uploadedStoryRef = `${PRIVATE_CAPTURE_BUCKET}/${safeName}`;
+        uploadedStoryRef = `${storyBucket}/${storyObjectPath}`;
       }
       const uploadedStoryUrl = uploadedStoryRef
-        ? await resolvePrivateStorageUrl(uploadedStoryRef, PRIVATE_CAPTURE_BUCKET)
+        ? await resolvePrivateStorageUrl(uploadedStoryRef, storyBucket)
         : "";
+      if (uploadedStoryRef && !uploadedStoryUrl) throw new Error("No se pudo generar el enlace privado de la historia.");
 
       const createdAt = Date.now();
       // Leave a small margin for the database's <= 24 hour RLS check.
@@ -1531,16 +1543,15 @@ export default function VicetagramPage() {
         display_name: activeDisplayName,
         avatar_url: avatarUrl,
         text: storyTextDraft.trim(),
-        image_url: uploadedStoryUrl,
+        image_url: storyBucket === PRIVATE_CAPTURE_BUCKET ? uploadedStoryUrl : "",
+        video_url: storyBucket === PRIVATE_REEL_BUCKET ? uploadedStoryUrl : "",
+        media_type: storyImageFile ? (isVideoStory ? "video" : "image") : "text",
         close_friends: storyCloseFriendsOnly,
+        close_friends_only: storyCloseFriendsOnly,
         created_at: createdAt,
         expires_at: expiresAt,
         viewers: [],
       };
-
-      const nextStories = [newStory, ...allStories];
-      setAllStories(nextStories);
-      writeLocalJson("vicetagram_stories_global", nextStories);
 
       try {
         await sbFetch("/rest/v1/stories", {
@@ -1551,14 +1562,24 @@ export default function VicetagramPage() {
             display_name: activeDisplayName,
             avatar_url: avatarUrl,
             text: storyTextDraft.trim(),
-            image_url: uploadedStoryRef,
+            image_url: storyBucket === PRIVATE_CAPTURE_BUCKET ? uploadedStoryRef : null,
+            video_url: storyBucket === PRIVATE_REEL_BUCKET ? uploadedStoryRef : null,
             close_friends: storyCloseFriendsOnly,
             close_friends_only: storyCloseFriendsOnly,
-            media_type: storyImageFile ? "image" : "text",
+            media_type: newStory.media_type,
             expires_at: new Date(expiresAt).toISOString(),
           }),
         });
-      } catch {}
+      } catch (insertError) {
+        if (storyObjectPath) {
+          try { await supabase.storage.from(storyBucket).remove([storyObjectPath]); } catch {}
+        }
+        throw insertError;
+      }
+
+      const nextStories = [newStory, ...allStories];
+      setAllStories(nextStories);
+      writeLocalJson("vicetagram_stories_global", nextStories);
 
       setStoryTextDraft("");
       setStoryImageFile(null);
@@ -2170,9 +2191,9 @@ export default function VicetagramPage() {
       setErrorMsg(isVideo ? "El video supera el límite de 100 MB." : "La imagen supera el límite de 20 MB.");
       return;
     }
-    if (isVideo && !["video/mp4", "video/webm"].includes(file.type)) {
+    if (!isVideo && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
       setSelectedFile(null);
-      setErrorMsg("Para Reels utiliza video MP4 o WEBM.");
+      setErrorMsg("Formato de imagen no compatible. Usa PNG, JPG o WEBP.");
       return;
     }
     if (!isVideo && aiFilterEnabled && !isInGameScreenshot(file)) {
@@ -3771,7 +3792,7 @@ export default function VicetagramPage() {
             <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"
                 onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
                 style={{ fontSize: "12px", color: theme.text }}
               />
