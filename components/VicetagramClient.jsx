@@ -7,6 +7,41 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const LOGIN_BG_SRC = "/login-bg.jpg";
+const PRIVATE_CAPTURE_BUCKET = "captures-private";
+const PRIVATE_REEL_BUCKET = "reels-private";
+
+function storageObjectPath(reference, bucket) {
+  if (typeof reference !== "string" || !reference) return null;
+  const prefix = `${bucket}/`;
+  if (reference.startsWith(prefix)) return reference.slice(prefix.length);
+  const publicMarker = `/storage/v1/object/public/${bucket}/`;
+  const privateMarker = `/storage/v1/object/${bucket}/`;
+  const marker = reference.includes(publicMarker) ? publicMarker : reference.includes(privateMarker) ? privateMarker : null;
+  return marker ? reference.slice(reference.indexOf(marker) + marker.length) : null;
+}
+
+async function resolvePrivateStorageUrl(reference, bucket) {
+  const path = storageObjectPath(reference, bucket);
+  if (!path) return reference || "";
+  try {
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60);
+    if (error) throw error;
+    return data?.signedUrl || "";
+  } catch {
+    return "";
+  }
+}
+
+async function resolveVicetagramMedia(reference) {
+  if (typeof reference !== "string" || !reference) return "";
+  if (reference.startsWith(`${PRIVATE_CAPTURE_BUCKET}/`) || reference.includes(`/storage/v1/object/${PRIVATE_CAPTURE_BUCKET}/`)) {
+    return resolvePrivateStorageUrl(reference, PRIVATE_CAPTURE_BUCKET);
+  }
+  if (reference.startsWith(`${PRIVATE_REEL_BUCKET}/`) || reference.includes(`/storage/v1/object/${PRIVATE_REEL_BUCKET}/`)) {
+    return resolvePrivateStorageUrl(reference, PRIVATE_REEL_BUCKET);
+  }
+  return reference;
+}
 
 async function sbFetch(path, options = {}) {
   const url = `${SUPABASE_URL}${path}`;
@@ -749,7 +784,7 @@ export default function VicetagramPage() {
         const textBody = row.body || "";
         const fromMe = sender === forHandle;
         const peer = fromMe ? recipient : sender;
-        if (!peer || !textBody) continue;
+        if (!peer || (!textBody && !row.media_path)) continue;
         if (!fromMe && blockedUsers.includes(sender)) continue;
 
         if (!grouped[peer]) grouped[peer] = [];
@@ -758,7 +793,12 @@ export default function VicetagramPage() {
           fromMe,
           text: textBody,
           liked: Boolean(row.liked),
-          delivered: true,
+          delivered: Boolean(row.delivered_at),
+          read: Boolean(row.read_at),
+          mediaType: row.media_type || "text",
+          mediaUrl: row.media_path ? await resolvePrivateStorageUrl(row.media_path, "dm-media") : "",
+          mediaMimeType: row.media_mime_type || "",
+          durationSeconds: Number(row.duration_seconds) || 0,
           time: formatMessageTime(row.created_at),
         });
 
@@ -774,6 +814,18 @@ export default function VicetagramPage() {
             sender
           );
         }
+      }
+
+      const undeliveredIds = rows
+        .filter((row) => row.recipient_id === forHandle && !row.delivered_at && row.id)
+        .map((row) => row.id);
+      if (undeliveredIds.length) {
+        try {
+          await sbFetch(
+            `/rest/v1/direct_messages?id=in.(${undeliveredIds.map(encodeURIComponent).join(",")})&recipient_id=eq.${encodeURIComponent(forHandle)}`,
+            { method: "PATCH", body: JSON.stringify({ delivered_at: new Date().toISOString() }) }
+          );
+        } catch {}
       }
 
       writeLocalJson(`vicetagram_seen_dm_ids_${forHandle}`, nextSeen.slice(-200));
@@ -801,14 +853,16 @@ export default function VicetagramPage() {
     try {
       const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
       if (Array.isArray(storyRows) && storyRows.length > 0) {
-        const normalized = storyRows.map((s) => ({
+        const normalized = await Promise.all(storyRows.map(async (s) => ({
           ...s,
+          image_url: await resolveVicetagramMedia(s.image_url),
+          video_url: await resolveVicetagramMedia(s.video_url),
           created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
           expires_at:
             typeof s.expires_at === "number"
               ? s.expires_at
               : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
-        }));
+        })));
         setAllStories(normalized);
         writeLocalJson("vicetagram_stories_global", normalized);
       }
@@ -960,8 +1014,14 @@ export default function VicetagramPage() {
     let remoteProfiles = [];
 
     try {
-      const rows = await sbFetch("/rest/v1/profiles?select=*&order=created_at.desc");
-      if (Array.isArray(rows)) remoteProfiles = rows;
+      const profileFields = "player_id,display_name,bio,note_bubble,music_track,avatar_url,is_private,warning_stars,is_banned,account_type,created_at,followers_count,following_count,account_tier,stars,website";
+      const rows = await sbFetch(`/rest/v1/profiles?select=${profileFields}&order=created_at.desc`);
+      if (Array.isArray(rows)) {
+        remoteProfiles = await Promise.all(rows.map(async (profile) => ({
+          ...profile,
+          avatar_url: await resolvePrivateStorageUrl(profile.avatar_url, PRIVATE_CAPTURE_BUCKET),
+        })));
+      }
     } catch {}
 
     const combinedByHandle = new Map();
@@ -988,7 +1048,13 @@ export default function VicetagramPage() {
 
     try {
       const postRows = await sbFetch("/rest/v1/posts?select=*&order=created_at.desc");
-      if (Array.isArray(postRows)) setPosts(postRows);
+      if (Array.isArray(postRows)) {
+        setPosts(await Promise.all(postRows.map(async (post) => ({
+          ...post,
+          image_url: await resolveVicetagramMedia(post.image_url),
+          video_url: await resolveVicetagramMedia(post.video_url),
+        }))));
+      }
     } catch {}
 
     try {
@@ -1019,7 +1085,7 @@ export default function VicetagramPage() {
 
     try {
       const rows = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=*`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=player_id,display_name,bio,note_bubble,music_track,avatar_url,is_private,warning_stars,is_banned,account_type,created_at,followers_count,following_count,account_tier,stars,website`
       );
       if (Array.isArray(rows) && rows.length > 0) {
         const prof = rows[0];
@@ -1029,7 +1095,7 @@ export default function VicetagramPage() {
         nextBio = prof.bio ?? nextBio;
         nextNote = prof.note_bubble ?? nextNote;
         nextMusic = prof.music_track ?? nextMusic;
-        nextAvatar = prof.avatar_url ?? nextAvatar;
+        nextAvatar = await resolvePrivateStorageUrl(prof.avatar_url ?? nextAvatar, PRIVATE_CAPTURE_BUCKET);
         nextType = prof.account_type || nextType;
         if (typeof prof.is_private === "boolean") nextPrivate = prof.is_private;
       }
@@ -1412,19 +1478,22 @@ export default function VicetagramPage() {
 
     setLoading(true);
     try {
-      let uploadedStoryUrl = "";
+      let uploadedStoryRef = "";
       if (storyImageFile) {
-        const safeName = `stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-          method: "POST",
-          isUpload: true,
-          body: storyImageFile,
-        });
-        uploadedStoryUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+        const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const { error: uploadError } = await supabase.storage
+          .from(PRIVATE_CAPTURE_BUCKET)
+          .upload(safeName, storyImageFile, { contentType: storyImageFile.type, upsert: false });
+        if (uploadError) throw uploadError;
+        uploadedStoryRef = `${PRIVATE_CAPTURE_BUCKET}/${safeName}`;
       }
+      const uploadedStoryUrl = uploadedStoryRef
+        ? await resolvePrivateStorageUrl(uploadedStoryRef, PRIVATE_CAPTURE_BUCKET)
+        : "";
 
       const createdAt = Date.now();
-      const expiresAt = createdAt + TWENTY_FOUR_HOURS_MS;
+      // Leave a small margin for the database's <= 24 hour RLS check.
+      const expiresAt = Date.now() + TWENTY_FOUR_HOURS_MS - 5000;
       const newStory = {
         id: createdAt,
         player_id: activeHandle,
@@ -1451,8 +1520,10 @@ export default function VicetagramPage() {
             display_name: activeDisplayName,
             avatar_url: avatarUrl,
             text: storyTextDraft.trim(),
-            image_url: uploadedStoryUrl,
+            image_url: uploadedStoryRef,
             close_friends: storyCloseFriendsOnly,
+            close_friends_only: storyCloseFriendsOnly,
+            media_type: storyImageFile ? "image" : "text",
             expires_at: new Date(expiresAt).toISOString(),
           }),
         });
@@ -2010,19 +2081,20 @@ export default function VicetagramPage() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const safeName = `avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-        method: "POST",
-        isUpload: true,
-        body: file,
-      });
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
-      setAvatarUrl(publicUrl);
-      mergeProfileCache(activeHandle, { avatar_url: publicUrl });
+      const safeName = `${activeHandle}/avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const { error: uploadError } = await supabase.storage
+        .from(PRIVATE_CAPTURE_BUCKET)
+        .upload(safeName, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const storageRef = `${PRIVATE_CAPTURE_BUCKET}/${safeName}`;
+      const signedUrl = await resolvePrivateStorageUrl(storageRef, PRIVATE_CAPTURE_BUCKET);
+      if (!signedUrl) throw new Error("No se pudo generar el enlace privado de la imagen.");
+      setAvatarUrl(signedUrl);
+      mergeProfileCache(activeHandle, { avatar_url: storageRef });
       try {
         await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
           method: "PATCH",
-          body: JSON.stringify({ avatar_url: publicUrl }),
+          body: JSON.stringify({ avatar_url: storageRef }),
         });
       } catch {}
       setInfoMsg("Foto de perfil subida y guardada.");
@@ -2072,14 +2144,15 @@ export default function VicetagramPage() {
           ? await applyVisualAiFilterToFile(selectedFile)
           : selectedFile;
 
-      const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      await sbFetch(`/storage/v1/object/captures/${safeName}`, {
-        method: "POST",
-        isUpload: true,
-        body: fileToUpload,
-      });
+      const safeName = `${activeHandle}/posts/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const { error: uploadError } = await supabase.storage
+        .from(PRIVATE_CAPTURE_BUCKET)
+        .upload(safeName, fileToUpload, { contentType: fileToUpload.type, upsert: false });
+      if (uploadError) throw uploadError;
 
-      const publicImageUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+      const storageRef = `${PRIVATE_CAPTURE_BUCKET}/${safeName}`;
+      const publicImageUrl = await resolvePrivateStorageUrl(storageRef, PRIVATE_CAPTURE_BUCKET);
+      if (!publicImageUrl) throw new Error("No se pudo generar el enlace privado de la captura.");
 
       try {
         await sbFetch("/rest/v1/posts", {
@@ -2088,7 +2161,7 @@ export default function VicetagramPage() {
           body: JSON.stringify({
             player_id: activeHandle,
             caption: caption.trim() || "",
-            image_url: publicImageUrl,
+            image_url: storageRef,
             ai_filter_applied: Boolean(aiFilterEnabled && aiFilterApplied),
           }),
         });
