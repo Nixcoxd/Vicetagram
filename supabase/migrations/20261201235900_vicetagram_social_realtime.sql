@@ -225,10 +225,22 @@ begin
     from pg_policies
     where schemaname in ('public', 'storage')
       and (
-        coalesce(qual, '') ilike '%current_vicetagram_player_id()%'
-        or coalesce(with_check, '') ilike '%current_vicetagram_player_id()%'
-        or coalesce(qual, '') ilike '%can_view_vicetagram_profile(%'
-        or coalesce(with_check, '') ilike '%can_view_vicetagram_profile(%'
+        (
+          coalesce(qual, '') ilike '%current_vicetagram_player_id()%'
+          and coalesce(qual, '') not ilike '%private.current_vicetagram_player_id()%'
+        )
+        or (
+          coalesce(with_check, '') ilike '%current_vicetagram_player_id()%'
+          and coalesce(with_check, '') not ilike '%private.current_vicetagram_player_id()%'
+        )
+        or (
+          coalesce(qual, '') ilike '%can_view_vicetagram_profile(%'
+          and coalesce(qual, '') not ilike '%private.can_view_vicetagram_profile(%'
+        )
+        or (
+          coalesce(with_check, '') ilike '%can_view_vicetagram_profile(%'
+          and coalesce(with_check, '') not ilike '%private.can_view_vicetagram_profile(%'
+        )
       )
   loop
     if r.qual is not null then
