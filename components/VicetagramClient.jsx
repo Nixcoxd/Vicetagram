@@ -4760,9 +4760,12 @@ export default function VicetagramPage() {
                         }}
                         style={{ flex: 1, padding: "9px", borderRadius: "8px", border: "1px solid #3F3F46", backgroundColor: "#1C1C1E", color: "#FFFFFF", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
                       >
-                        Permiso Push
+                        Permiso navegador
                       </button>
                     )}
+                  </div>
+                  <div style={{ fontSize:"11px", color:"#A1A1AA", lineHeight:1.5 }}>
+                    Las alertas del navegador funcionan cuando Vicetagram sigue abierto en el navegador. Para recibir llamadas con la aplicación cerrada se necesita Web Push configurado en el servidor.
                   </div>
                 </div>
 
