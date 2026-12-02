@@ -4084,7 +4084,7 @@ export default function VicetagramPage() {
                         setActiveChatHandle(n.target);
                         setNavTab("messages");
                       } else if (n.actionType === "post" && n.target) {
-                        const foundP = posts.find((p) => p.id === n.target);
+                        const foundP = posts.find((p) => String(p.id) === String(n.target));
                         if (foundP) setViewedPost(foundP);
                       }
                     }}
