@@ -285,3 +285,89 @@ button, [role="button"] {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Screen-specific polish for the nine-package mobile experience */
+.vt-reels-screen,
+.vt-explore-screen,
+.vt-profile-screen,
+.vt-chat-screen {
+  width: 100%;
+  min-width: 0;
+}
+.vt-reels-screen > div:first-child,
+.vt-explore-screen > div:first-child,
+.vt-profile-screen > div:first-child,
+.vt-chat-screen > div:first-child {
+  min-width: 0;
+}
+.vt-reels-screen > div:nth-child(2) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+.vt-reels-screen > div:nth-child(2) > button {
+  min-width: 0;
+  aspect-ratio: 9 / 15 !important;
+  border-radius: 15px !important;
+  background: #111116;
+  box-shadow: 0 8px 24px rgba(0,0,0,.24);
+}
+.vt-explore-screen input {
+  min-height: 44px;
+  border-radius: 14px !important;
+}
+.vt-explore-screen > div:nth-child(3) {
+  letter-spacing: .01em;
+}
+.vt-explore-screen > div:nth-child(4) > div {
+  border-radius: 15px !important;
+  border-color: rgba(216,180,254,.15) !important;
+  background: linear-gradient(145deg, rgba(35,25,45,.92), rgba(17,17,22,.98)) !important;
+  padding: 11px !important;
+}
+.vt-profile-screen > div:first-child {
+  min-height: 42px;
+}
+.vt-profile-screen button {
+  touch-action: manipulation;
+}
+.vt-profile-screen img {
+  max-width: 100%;
+}
+.vt-chat-screen {
+  min-height: 0;
+  gap: 12px !important;
+}
+.vt-chat-screen > div:nth-child(2) {
+  min-height: min(42vh, 320px) !important;
+  max-height: min(54vh, 520px) !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.vt-chat-screen form {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0 max(6px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, #111114 22%);
+}
+.vt-chat-screen input,
+.vt-chat-screen textarea {
+  min-height: 42px;
+  border-radius: 14px !important;
+}
+.vt-post,
+.vt-explore-screen > div > div,
+.vt-profile-screen article {
+  min-width: 0;
+}
+@media (max-width: 390px) {
+  .vt-reels-screen > div:nth-child(2) { gap: 6px !important; }
+  .vt-reels-screen > div:nth-child(2) > button { border-radius: 11px !important; }
+  .vt-chat-screen > div:nth-child(2) {
+    min-height: min(38vh, 280px) !important;
+    max-height: 48vh !important;
+  }
+}
+@media (min-width: 700px) {
+  .vt-reels-screen > div:nth-child(2) { gap: 10px !important; }
+}
