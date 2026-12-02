@@ -1414,13 +1414,13 @@ export default function VicetagramPage() {
     try {
       let uploadedStoryUrl = "";
       if (storyImageFile) {
-        const safeName = `stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        await sbFetch(`/storage/v1/object/captures/${safeName}`, {
+        const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
           method: "POST",
           isUpload: true,
           body: storyImageFile,
         });
-        uploadedStoryUrl = `${SUPABASE_URL}/storage/v1/object/public/captures/${safeName}`;
+        uploadedStoryUrl = `captures-private/${safeName}`;
       }
 
       const createdAt = Date.now();
