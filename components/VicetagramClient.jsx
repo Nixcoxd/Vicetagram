@@ -916,20 +916,27 @@ export default function VicetagramPage() {
     } catch {}
   }
 
-  async function syncStoriesAndComments() {
+  async function syncStoriesAndComments(profileRows = directoryProfiles) {
     try {
       const storyRows = await sbFetch("/rest/v1/stories?select=*&order=created_at.desc");
       if (Array.isArray(storyRows) && storyRows.length > 0) {
-        const normalized = await Promise.all(storyRows.map(async (s) => ({
-          ...s,
-          image_url: await resolveVicetagramMedia(s.image_url),
-          video_url: await resolveVicetagramMedia(s.video_url),
-          created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
-          expires_at:
-            typeof s.expires_at === "number"
-              ? s.expires_at
-              : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
-        })));
+        const normalized = await Promise.all(storyRows.map(async (s) => {
+          const owner = profileRows.find((profile) => profile.player_id === s.player_id);
+          return {
+            ...s,
+            text: s.story_text || s.text || "",
+            display_name: s.display_name || s.username || owner?.display_name || s.player_id,
+            avatar_url: await resolvePrivateStorageUrl(s.avatar_url || owner?.avatar_url || "", PRIVATE_CAPTURE_BUCKET),
+            close_friends: Boolean(s.close_friends_only ?? s.close_friends),
+            image_url: await resolveVicetagramMedia(s.image_url),
+            video_url: await resolveVicetagramMedia(s.video_url),
+            created_at: typeof s.created_at === "number" ? s.created_at : Date.parse(s.created_at) || Date.now(),
+            expires_at:
+              typeof s.expires_at === "number"
+                ? s.expires_at
+                : Date.parse(s.expires_at) || Date.now() + TWENTY_FOUR_HOURS_MS,
+          };
+        }));
         setAllStories(normalized);
         writeLocalJson("vicetagram_stories_global", normalized);
       }
@@ -1138,7 +1145,7 @@ export default function VicetagramPage() {
       if (Array.isArray(reqRows)) setFriendRequests(reqRows);
     } catch {}
 
-    await syncStoriesAndComments();
+    await syncStoriesAndComments(remoteProfiles);
     await syncNotifications(activeHandle);
     await syncDirectMessages(activeHandle);
     await syncCallSignals(activeHandle);
@@ -1632,12 +1639,9 @@ export default function VicetagramPage() {
           headers: { Prefer: "return=representation" },
           body: JSON.stringify({
             player_id: activeHandle,
-            display_name: activeDisplayName,
-            avatar_url: avatarUrl,
-            text: storyTextDraft.trim(),
-            image_url: storyBucket === PRIVATE_CAPTURE_BUCKET ? uploadedStoryRef : null,
-            video_url: storyBucket === PRIVATE_REEL_BUCKET ? uploadedStoryRef : null,
-            close_friends: storyCloseFriendsOnly,
+            story_text: storyTextDraft.trim(),
+            image_url: storyBucket === PRIVATE_CAPTURE_BUCKET ? uploadedStoryRef || null : null,
+            video_url: storyBucket === PRIVATE_REEL_BUCKET ? uploadedStoryRef || null : null,
             close_friends_only: storyCloseFriendsOnly,
             media_type: newStory.media_type,
             expires_at: new Date(expiresAt).toISOString(),
