@@ -319,7 +319,7 @@ button, [role="button"] {
 .vt-explore-screen > div:nth-child(3) {
   letter-spacing: .01em;
 }
-.vt-explore-screen > div:nth-child(4) > div {
+.vt-explore-screen > div:nth-child(3) > div {
   border-radius: 15px !important;
   border-color: rgba(216,180,254,.15) !important;
   background: linear-gradient(145deg, rgba(35,25,45,.92), rgba(17,17,22,.98)) !important;
