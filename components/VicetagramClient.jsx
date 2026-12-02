@@ -1511,8 +1511,8 @@ export default function VicetagramPage() {
     let uploadedStoryRef = "";
     let storyBucket = PRIVATE_CAPTURE_BUCKET;
     let storyObjectPath = "";
+    const isVideoStory = Boolean(storyImageFile?.type?.startsWith("video/"));
     try {
-      const isVideoStory = Boolean(storyImageFile?.type?.startsWith("video/"));
       if (storyImageFile) {
         const allowed = isVideoStory
           ? ["video/mp4", "video/webm"]
