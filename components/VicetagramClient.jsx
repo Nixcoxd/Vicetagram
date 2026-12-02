@@ -1038,17 +1038,27 @@ export default function VicetagramPage() {
         }
       }
 
-      if (role === "callee" && sig.offer_sdp && !appliedRemoteOfferRef.current && pc.signalingState === "stable") {
-        await pc.setRemoteDescription(new RTCSessionDescription(sig.offer_sdp));
-        appliedRemoteOfferRef.current = true;
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        const localAnswer = pc.localDescription?.toJSON?.() || { type: pc.localDescription?.type, sdp: pc.localDescription?.sdp };
-        if (!localAnswer?.sdp) throw new Error("WebRTC no generó una respuesta SDP válida.");
-        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&status=eq.accepted`, {
-          method: "PATCH",
-          body: JSON.stringify({ answer_sdp: localAnswer, updated_at: new Date().toISOString() }),
-        });
+      if (role === "callee" && sig.offer_sdp && !appliedRemoteOfferRef.current) {
+        if (!pc.remoteDescription && pc.signalingState === "stable") {
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.offer_sdp));
+        }
+        if (pc.remoteDescription?.type === "offer" && pc.signalingState === "have-remote-offer") {
+          if (pc.localDescription?.type !== "answer") {
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+          }
+          const localAnswer = pc.localDescription?.toJSON?.() || { type:pc.localDescription?.type, sdp:pc.localDescription?.sdp };
+          if (!localAnswer?.sdp) throw new Error("WebRTC no generó una respuesta SDP válida.");
+          const savedAnswer = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(signalId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.accepted`, {
+            method:"PATCH",
+            headers:{ Prefer:"return=representation" },
+            body:JSON.stringify({ answer_sdp:localAnswer, updated_at:new Date().toISOString() }),
+          });
+          if (!Array.isArray(savedAnswer) || savedAnswer.length !== 1) {
+            throw new Error("La respuesta de llamada no se pudo guardar en Supabase.");
+          }
+          appliedRemoteOfferRef.current = true;
+        }
       }
 
       const remoteCandidates = role === "caller"
