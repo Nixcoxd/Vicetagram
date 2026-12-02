@@ -146,3 +146,38 @@ with check (
   )
   and not private.is_vicetagram_blocked(notifications.recipient_player)
 );
+
+
+-- Keep likes scoped to posts the signed-in player is actually allowed to view.
+drop policy if exists post_likes_select_visible on public.post_likes;
+create policy post_likes_select_visible
+on public.post_likes
+for select
+to authenticated
+using (
+  exists (
+    select 1 from public.posts p
+    where p.id::text = post_likes.post_id
+      and public.can_view_vicetagram_profile(p.player_id)
+  )
+);
+
+drop policy if exists post_likes_insert_self on public.post_likes;
+create policy post_likes_insert_self
+on public.post_likes
+for insert
+to authenticated
+with check (
+  player_id = public.current_vicetagram_player_id()
+  and not private.current_vicetagram_is_restricted()
+  and exists (
+    select 1 from public.profiles me
+    where me.player_id = public.current_vicetagram_player_id()
+      and coalesce(me.is_banned, false) = false
+  )
+  and exists (
+    select 1 from public.posts p
+    where p.id::text = post_likes.post_id
+      and public.can_view_vicetagram_profile(p.player_id)
+  )
+);
