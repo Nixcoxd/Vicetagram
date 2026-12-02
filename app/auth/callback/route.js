@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { createClient } from "../../../lib/supabase/server";
 
 function safePath(value, fallback = "/") {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : fallback;
+  if (!value || typeof value !== "string") return fallback;
+  try {
+    const target = new URL(value, "https://vicetagram.invalid");
+    if (target.origin !== "https://vicetagram.invalid") return fallback;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return fallback;
+  }
 }
 
 function redirect(requestUrl, path) {
