@@ -2989,8 +2989,11 @@ export default function VicetagramPage() {
 
         {screen === "app" && callState.status !== "idle" && (
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={callState.status === "ringing_in" ? "Llamada entrante" : "Llamada Vicetagram"}
             style={{
-              position: "absolute",
+              position: "fixed",
               inset: 0,
               zIndex: 60,
               background: "linear-gradient(180deg, #1E1B4B 0%, #09090B 65%, #000000 100%)",
@@ -2998,11 +3001,12 @@ export default function VicetagramPage() {
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
-              padding: "24px 18px",
+              padding: "max(28px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom))",
+              overflowY: "auto",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", color: "#D4D4D8" }}>
-              <span>{callState.type === "video" ? "📹 Videollamada Vicetagram" : "📞 Llamada de voz Vicetagram"}</span>
+              <span>{callState.status === "ringing_in" ? "📲 LLAMADA ENTRANTE" : callState.type === "video" ? "📹 Videollamada Vicetagram" : "📞 Llamada de voz Vicetagram"}</span>
               <span>
                 {callState.status === "connected"
                   ? formatDuration(callState.seconds)
@@ -3042,7 +3046,8 @@ export default function VicetagramPage() {
               )}
 
               <div>
-                <div style={{ fontSize: "20px", fontWeight: 900 }}>@{callState.peer}</div>
+                <div style={{ fontSize: "20px", fontWeight: 900 }}>{directoryProfiles.find((p) => p.player_id === callState.peer)?.display_name || callState.peer}</div>
+                <div style={{ fontSize: "13px", color: "#D4D4D8", marginTop: "3px" }}>@{callState.peer}</div>
                 <div style={{ fontSize: "12px", color: "#A1A1AA", marginTop: "4px" }}>
                   {callState.status === "connected"
                     ? `En línea · ${callState.mediaMode === "real" ? "Audio/Video WebRTC" : "Sala activa"}`
