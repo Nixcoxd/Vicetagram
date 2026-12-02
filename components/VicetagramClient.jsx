@@ -1576,10 +1576,6 @@ export default function VicetagramPage() {
       peerConnRef.current = pc;
       if (localVideoRef.current && type === "video") localVideoRef.current.srcObject = stream;
 
-      setCallState((prev) => prev.signalId === sigId
-        ? { ...prev, status:"connecting", mediaMode:"real", role:"callee", connection:"checking", seconds:0 }
-        : prev);
-
       const accepted = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.ringing`, {
         method:"PATCH",
         headers:{ Prefer:"return=representation" },
@@ -1589,6 +1585,9 @@ export default function VicetagramPage() {
         throw new Error("La llamada ya fue cancelada, rechazada o contestada desde otro dispositivo.");
       }
       acceptedByThisDevice = true;
+      setCallState((prev) => prev.signalId === sigId
+        ? { ...prev, status:"connecting", mediaMode:"real", role:"callee", connection:"checking", seconds:0 }
+        : prev);
 
       await pollActiveCallNegotiation(sigId, "callee");
       if (peer) {
