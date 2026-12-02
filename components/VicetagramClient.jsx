@@ -1064,9 +1064,20 @@ export default function VicetagramPage() {
   async function syncCallSignals(forHandle = activeHandle) {
     if (!forHandle) return;
 
-    if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connecting" || callState.status === "connected")) {
-      const role = callState.status === "ringing_out" ? "caller" : (callState.role || "callee");
-      await pollActiveCallNegotiation(callState.signalId, role);
+    if (callState.signalId && callState.status === "ringing_in") {
+      try {
+        const pending = await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(callState.signalId)}&select=status`);
+        const remoteStatus = Array.isArray(pending) ? pending[0]?.status : null;
+        if (remoteStatus && remoteStatus !== "ringing") {
+          setCallState({status:"idle",type:"audio",peer:"",signalId:null,role:null,seconds:0,muted:false,speakerOn:true,cameraOff:false,facingMode:"user",mediaMode:"real",connection:"closed",audioNeedsTap:false,startedAt:null});
+          if (remoteStatus === "cancelled" || remoteStatus === "missed") setToastBanner({title:"Llamada perdida",detail:"La llamada entrante ya no está disponible."});
+        }
+      } catch {}
+    } else if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connecting" || callState.status === "connected")) {
+      const role = callState.role || (callState.status === "ringing_out" ? "caller" : "callee");
+      if (role === "caller" && callState.status === "ringing_out" && callState.startedAt && Date.now() - callState.startedAt > 45000) {
+        try { await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(callState.signalId)}`, {method:"PATCH",body:JSON.stringify({status:"missed",updated_at:new Date().toISOString()})}); } catch {}
+      } else await pollActiveCallNegotiation(callState.signalId, role);
     }
 
     if (callState.status !== "idle") return;
@@ -1091,6 +1102,8 @@ export default function VicetagramPage() {
         type: isVideo ? "video" : "audio",
         peer: incoming.caller_id,
         signalId: incoming.id,
+        role: "callee",
+        startedAt: Date.now(),
         seconds: 0,
         muted: false,
         cameraOff: !isVideo,
@@ -1335,6 +1348,9 @@ export default function VicetagramPage() {
       } catch {}
       peerConnRef.current = null;
     }
+    if (remoteAudioRef.current) { remoteAudioRef.current.pause(); remoteAudioRef.current.srcObject = null; }
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
+    if (localVideoRef.current) localVideoRef.current.srcObject = null;
     appliedRemoteOfferRef.current = false;
     appliedRemoteAnswerRef.current = false;
     addedRemoteIceCountRef.current = 0;
@@ -1441,6 +1457,8 @@ export default function VicetagramPage() {
       type,
       peer: targetHandle,
       signalId: createdSignalId,
+      role: "caller",
+      startedAt: Date.now(),
       seconds: 0,
       muted: false,
       cameraOff: videoOff,
@@ -1513,7 +1531,6 @@ export default function VicetagramPage() {
           method: "PATCH",
           body: JSON.stringify({ status: "accepted", updated_at: new Date().toISOString() }),
         });
-        await pollActiveCallNegotiation(sigId, "callee");
       } catch {}
     }
 
@@ -1525,6 +1542,7 @@ export default function VicetagramPage() {
       connection: "checking",
       seconds: 0,
     }));
+    if (sigId) await pollActiveCallNegotiation(sigId, "callee");
     if (peer) {
       setActiveChatHandle(peer);
       setNavTab("messages");
