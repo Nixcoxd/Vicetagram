@@ -1532,6 +1532,7 @@ export default function VicetagramPage() {
     const sigId = snapshot.signalId;
     if (!sigId || snapshot.status !== "ringing_in" || acceptingCallRef.current === sigId) return;
     acceptingCallRef.current = sigId;
+    let acceptedByThisDevice = false;
     unlockAudioContext();
 
     try {
@@ -1587,6 +1588,7 @@ export default function VicetagramPage() {
       if (!Array.isArray(accepted) || accepted.length !== 1) {
         throw new Error("La llamada ya fue cancelada, rechazada o contestada desde otro dispositivo.");
       }
+      acceptedByThisDevice = true;
 
       await pollActiveCallNegotiation(sigId, "callee");
       if (peer) {
@@ -1596,14 +1598,18 @@ export default function VicetagramPage() {
     } catch (error) {
       console.error("Vicetagram: no se pudo aceptar la llamada", error);
       stopLocalMediaTracks();
-      try {
-        await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.accepted`, {
-          method:"PATCH",
-          body:JSON.stringify({ status:"failed", updated_at:new Date().toISOString() }),
-        });
-      } catch {}
+      if (acceptedByThisDevice) {
+        try {
+          await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(sigId)}&callee_id=eq.${encodeURIComponent(activeHandle)}&status=eq.accepted`, {
+            method:"PATCH",
+            body:JSON.stringify({ status:"failed", updated_at:new Date().toISOString() }),
+          });
+        } catch {}
+      }
       setCallState((prev) => prev.signalId === sigId
-        ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"failed", audioNeedsTap:false, startedAt:null }
+        ? acceptedByThisDevice
+          ? { status:"idle", type:"audio", peer:"", signalId:null, role:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"failed", audioNeedsTap:false, startedAt:null }
+          : { ...prev, status:"ringing_in", connection:"new", mediaMode:"real" }
         : prev);
       setToastBanner({ title:"No se pudo contestar la llamada", detail:error?.message || "Comprueba los permisos y vuelve a intentarlo." });
     } finally {
