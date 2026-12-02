@@ -449,6 +449,8 @@ export default function VicetagramPage() {
   const [inspectedTab, setInspectedTab] = useState("posts");
 
   const [viewedPost, setViewedPost] = useState(null);
+  const [reelViewer, setReelViewer] = useState(null);
+  const [reelMuted, setReelMuted] = useState(true);
   const [enlargedAvatar, setEnlargedAvatar] = useState(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -2539,6 +2541,12 @@ export default function VicetagramPage() {
   const unreadDmCount = unreadPeers.length;
 
   const myPosts = posts.filter((p) => p.player_id === activeHandle);
+  const videoReels = posts.filter((p) => Boolean(p.video_url));
+  const reelFeed = (() => {
+    if (!reelViewer) return [];
+    const startIndex = videoReels.findIndex((p) => String(p.id) === String(reelViewer.id));
+    return startIndex < 0 ? videoReels : [...videoReels.slice(startIndex), ...videoReels.slice(0, startIndex)];
+  })();
   const myFollowersList = friendRequests
     .filter((r) => r.to_player === activeHandle)
     .map((r) => r.from_player);
@@ -4000,6 +4008,62 @@ export default function VicetagramPage() {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {screen === "app" && reelViewer && (
+          <div
+            role="dialog"
+            aria-label="Reels"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 120,
+              background: "#000000",
+              color: "#FFFFFF",
+              height: "100dvh",
+              overflowY: "auto",
+              overscrollBehavior: "contain",
+              scrollSnapType: "y mandatory",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setReelViewer(null)}
+              aria-label="Cerrar Reels"
+              style={{ position: "fixed", top: "max(14px, env(safe-area-inset-top))", left: "14px", zIndex: 5, width: "40px", height: "40px", border: "1px solid rgba(255,255,255,0.25)", borderRadius: "999px", background: "rgba(0,0,0,0.55)", color: "#FFFFFF", fontSize: "22px" }}
+            >
+              ×
+            </button>
+            {reelFeed.map((reel, index) => (
+              <section
+                key={reel.id}
+                onDoubleClick={() => toggleLikePost(reel.id, reel.player_id)}
+                style={{ position: "relative", width: "100%", maxWidth: "560px", height: "100dvh", minHeight: "100dvh", margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "center", background: "#000000", scrollSnapAlign: "start", overflow: "hidden" }}
+              >
+                <video
+                  src={reel.video_url}
+                  controls
+                  autoPlay={index === 0}
+                  muted={reelMuted}
+                  loop
+                  playsInline
+                  preload={index === 0 ? "auto" : "metadata"}
+                  style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000000" }}
+                />
+                <div style={{ position: "absolute", left: "16px", right: "84px", bottom: "max(28px, env(safe-area-inset-bottom))", display: "grid", gap: "8px", pointerEvents: "none", textShadow: "0 1px 5px rgba(0,0,0,0.9)" }}>
+                  <strong>@{reel.player_id}</strong>
+                  {reel.caption && <span style={{ fontSize: "13px", lineHeight: 1.4 }}>{reel.caption}</span>}
+                </div>
+                <div style={{ position: "absolute", right: "12px", bottom: "max(34px, env(safe-area-inset-bottom))", display: "grid", gap: "18px", justifyItems: "center" }}>
+                  <button type="button" onClick={() => toggleLikePost(reel.id, reel.player_id)} aria-label="Me gusta" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: likedPostIds.includes(reel.id) ? "#F43F5E" : "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "23px" }}>{likedPostIds.includes(reel.id) ? "♥" : "♡"}</button>
+                  <button type="button" onClick={() => { setReelViewer(null); setViewedPost(reel); }} aria-label="Ver comentarios" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "21px" }}>▢</button>
+                  <button type="button" onClick={() => { setViewedPost(reel); setShareModalOpen(true); }} aria-label="Compartir Reel" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "21px" }}>↗</button>
+                  <button type="button" onClick={() => setReelMuted((value) => !value)} aria-label={reelMuted ? "Activar sonido" : "Silenciar"} style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "19px" }}>{reelMuted ? "🔇" : "🔊"}</button>
+                  <button type="button" onClick={() => { const creator = directoryProfiles.find((p) => p.player_id === reel.player_id) || { player_id: reel.player_id, display_name: reel.player_id }; setReelViewer(null); setInspectedUser(creator); setNavTab("profile"); }} aria-label="Ver perfil del creador" style={{ border: "2px solid #FFFFFF", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "13px", fontWeight: 800 }}>@</button>
+                </div>
+              </section>
+            ))}
           </div>
         )}
 
@@ -5772,7 +5836,7 @@ export default function VicetagramPage() {
               ) : navTab === "reels" ? (
                 <div style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "16px" }}>Reels y Capturas</strong>
+                    <strong style={{ fontSize: "16px" }}>Reels</strong>
                     <button
                       type="button"
                       onClick={() => setNavTab("create")}
@@ -5782,17 +5846,17 @@ export default function VicetagramPage() {
                     </button>
                   </div>
 
-                  {posts.length === 0 ? (
+                  {videoReels.length === 0 ? (
                     <div style={{ padding: "28px 12px", textAlign: "center", color: theme.muted, fontSize: "13px" }}>
-                      Aún no hay capturas publicadas.
+                      Aún no hay Reels publicados. Comparte un video MP4 o WEBM para comenzar.
                     </div>
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "6px" }}>
-                      {posts.map((p, idx) => (
+                      {videoReels.map((p, idx) => (
                         <button
                           key={p.id || idx}
                           type="button"
-                          onClick={() => setViewedPost(p)}
+                          onClick={() => { setReelMuted(true); setReelViewer(p); }}
                           style={{
                             position: "relative",
                             aspectRatio: "9 / 14",
@@ -5804,11 +5868,7 @@ export default function VicetagramPage() {
                             cursor: "pointer",
                           }}
                         >
-                          {p.video_url ? (
-                            <video src={p.video_url} muted loop playsInline autoPlay preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          ) : p.image_url ? (
-                            <img src={p.image_url} alt={p.caption || "Reel"} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                          ) : null}
+                          <video src={p.video_url} muted loop playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                           <div
                             style={{
                               position: "absolute",
