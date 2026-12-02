@@ -2377,9 +2377,10 @@ export default function VicetagramPage() {
         voiceRecorderRef.current = null;
         setIsRecordingVoice(false);
         const duration = Math.max(1, Math.round((Date.now() - voiceStartedAtRef.current) / 1000));
-        const type = recorder.mimeType || "audio/webm";
+        const recordedType = recorder.mimeType || "audio/webm";
+        const type = recordedType.split(";")[0].trim();
         const extension = type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : "webm";
-        const voiceBlob = new Blob(voiceChunksRef.current, { type });
+        const voiceBlob = new Blob(voiceChunksRef.current, { type: recordedType });
         if (voiceBlob.size) {
           const voiceFile = new File([voiceBlob], `nota-de-voz-${Date.now()}.${extension}`, { type });
           await sendRemoteMediaMessage(activeChatHandle, voiceFile, duration);
