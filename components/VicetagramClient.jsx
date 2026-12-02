@@ -722,9 +722,30 @@ export default function VicetagramPage() {
     if (actorHandle && (blockedUsers.includes(actorHandle) || mutedUsers.includes(actorHandle))) {
       return;
     }
-    if (category && notifPrefs[category] === false) {
-      return;
-    }
+
+    const isPostInteraction = actionType === "post" && actorHandle && actorHandle !== activeHandle;
+    if (!isPostInteraction && category && notifPrefs[category] === false) return;
+
+    const recipientPlayer = isPostInteraction ? actorHandle : activeHandle;
+    const actorPlayer = isPostInteraction ? activeHandle : (actorHandle || activeHandle);
+    const notificationPayload = {
+      recipient_player: recipientPlayer,
+      actor_player: actorPlayer,
+      category: category || "messagesAndCalls",
+      action_type: actionType,
+      target_id: target ? String(target) : null,
+      title,
+      detail: detail || null,
+      is_read: false,
+    };
+
+    sbFetch("/rest/v1/notifications", {
+      method: "POST",
+      body: JSON.stringify(notificationPayload),
+    }).catch(() => {});
+
+    // Likes and comments notify the post owner, not the player who performed the action.
+    if (recipientPlayer !== activeHandle) return;
 
     const newNotif = {
       id: Date.now() + Math.random(),
@@ -732,6 +753,8 @@ export default function VicetagramPage() {
       detail,
       actionType,
       target,
+      category,
+      actorHandle: actorPlayer,
       read: false,
       createdAt: Date.now(),
       time: formatMessageTime(new Date()),
@@ -757,6 +780,41 @@ export default function VicetagramPage() {
         } catch {}
       }
     }
+  }
+
+  async function syncNotifications(forHandle = activeHandle) {
+    if (!forHandle) return;
+    try {
+      const rows = await sbFetch(
+        `/rest/v1/notifications?recipient_player=eq.${encodeURIComponent(forHandle)}&order=created_at.desc&limit=60`
+      );
+      if (!Array.isArray(rows)) return;
+
+      const remote = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        detail: row.detail || "",
+        actionType: row.action_type || "info",
+        target: row.target_id || "",
+        category: row.category || "messagesAndCalls",
+        actorHandle: row.actor_player || "",
+        read: Boolean(row.is_read),
+        createdAt: Date.parse(row.created_at) || Date.now(),
+        time: formatMessageTime(new Date(row.created_at)),
+      }));
+      const local = readLocalJson(`vicetagram_notifs_${forHandle}`, []);
+      const legacy = local.filter((item) =>
+        !remote.some((row) =>
+          row.actionType === item.actionType &&
+          String(row.target || "") === String(item.target || "") &&
+          row.title === item.title &&
+          Math.abs(row.createdAt - (Number(item.createdAt) || 0)) < 60000
+        )
+      );
+      const merged = [...remote, ...legacy].slice(0, 60);
+      setNotifications(merged);
+      writeLocalJson(`vicetagram_notifs_${forHandle}`, merged);
+    } catch {}
   }
 
   useEffect(() => {
@@ -1070,6 +1128,7 @@ export default function VicetagramPage() {
     } catch {}
 
     await syncStoriesAndComments();
+    await syncNotifications(activeHandle);
     await syncDirectMessages(activeHandle);
     await syncCallSignals(activeHandle);
   }
@@ -1180,6 +1239,7 @@ export default function VicetagramPage() {
     const fallbackTimer = setInterval(() => {
       syncDirectMessages(activeHandle);
       syncStoriesAndComments();
+      syncNotifications(activeHandle);
     }, 15000);
     const callTimer = setInterval(() => syncCallSignals(activeHandle), 2500);
 
@@ -3966,6 +4026,10 @@ export default function VicetagramPage() {
                     const marked = notifications.map((n) => ({ ...n, read: true }));
                     setNotifications(marked);
                     writeLocalJson(`vicetagram_notifs_${activeHandle}`, marked);
+                    sbFetch(
+                      `/rest/v1/notifications?recipient_player=eq.${encodeURIComponent(activeHandle)}&is_read=eq.false`,
+                      { method: "PATCH", body: JSON.stringify({ is_read: true }) }
+                    ).catch(() => {});
                   }}
                   style={{
                     border: `1px solid ${theme.border}`,
@@ -4002,6 +4066,19 @@ export default function VicetagramPage() {
                     type="button"
                     onClick={() => {
                       setNotificationsOpen(false);
+                      if (!n.read) {
+                        setNotifications((prev) => {
+                          const updated = prev.map((item) => item.id === n.id ? { ...item, read: true } : item);
+                          writeLocalJson(`vicetagram_notifs_${activeHandle}`, updated);
+                          return updated;
+                        });
+                        if (typeof n.id === "string") {
+                          sbFetch(
+                            `/rest/v1/notifications?id=eq.${encodeURIComponent(n.id)}&recipient_player=eq.${encodeURIComponent(activeHandle)}`,
+                            { method: "PATCH", body: JSON.stringify({ is_read: true }) }
+                          ).catch(() => {});
+                        }
+                      }
                       if ((n.actionType === "chat" || n.actionType === "call") && n.target) {
                         markPeerAsRead(n.target);
                         setActiveChatHandle(n.target);
@@ -4248,14 +4325,7 @@ export default function VicetagramPage() {
                   `Respondió a tu historia: ${storyReply.trim()}`
                 );
                 if (storyViewer.player_id !== activeHandle) {
-                  pushNotification(
-                    `@${activeHandle} respondió a tu historia`,
-                    storyReply.trim(),
-                    "chat",
-                    activeHandle,
-                    "stories",
-                    activeHandle
-                  );
+                  // The story owner receives the direct-message notification when their inbox syncs.
                 }
                 setInfoMsg(`Respuesta enviada a @${storyViewer.player_id}.`);
                 setStoryReply("");
