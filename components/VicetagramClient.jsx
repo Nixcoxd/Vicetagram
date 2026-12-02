@@ -1017,8 +1017,10 @@ export default function VicetagramPage() {
       const sig = Array.isArray(rows) ? rows[0] : null;
       if (!sig) return;
 
-      if (sig.status === "ended" || sig.status === "declined") {
-        endOrDeclineCall();
+      if (["ended", "declined", "missed", "cancelled", "failed"].includes(sig.status)) {
+        stopLocalMediaTracks();
+        setCallState({ status:"idle", type:"audio", peer:"", signalId:null, seconds:0, muted:false, speakerOn:true, cameraOff:false, facingMode:"user", mediaMode:"real", connection:"closed", audioNeedsTap:false });
+        setToastBanner({ title:"Llamada finalizada", detail:sig.status === "missed" ? "Llamada perdida." : sig.status === "declined" ? "La llamada fue rechazada." : "La otra persona finalizó la llamada." });
         return;
       }
 
@@ -1062,8 +1064,8 @@ export default function VicetagramPage() {
   async function syncCallSignals(forHandle = activeHandle) {
     if (!forHandle) return;
 
-    if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connected")) {
-      const role = callState.status === "ringing_out" ? "caller" : "callee";
+    if (callState.signalId && (callState.status === "ringing_out" || callState.status === "connecting" || callState.status === "connected")) {
+      const role = callState.status === "ringing_out" ? "caller" : (callState.role || "callee");
       await pollActiveCallNegotiation(callState.signalId, role);
     }
 
@@ -1332,6 +1334,18 @@ export default function VicetagramPage() {
     addedRemoteIceCountRef.current = 0;
   }
 
+  async function getCallIceServers() {
+    const fallback = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+    try {
+      const response = await fetch("/api/calls/turn-credentials", { method: "POST", cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data.iceServers) && data.iceServers.length) return [...fallback, ...data.iceServers];
+      }
+    } catch {}
+    return fallback;
+  }
+
   async function startCallWithPeer(targetHandle, type = "audio") {
     if (!targetHandle || targetHandle === activeHandle || isBanned) return;
     stopLocalMediaTracks();
@@ -1355,9 +1369,7 @@ export default function VicetagramPage() {
         }
         if (typeof RTCPeerConnection !== "undefined") {
           pc = new RTCPeerConnection({
-            iceServers: [
-              { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
-            ],
+            iceServers: await getCallIceServers(),
           });
           stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
           pc.ontrack = async (ev) => {
@@ -1451,7 +1463,7 @@ export default function VicetagramPage() {
         }
         if (typeof RTCPeerConnection !== "undefined") {
           const pc = new RTCPeerConnection({
-            iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
+            iceServers: await getCallIceServers(),
           });
           stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
           pc.ontrack = async (ev) => {
@@ -1497,8 +1509,10 @@ export default function VicetagramPage() {
 
     setCallState((prev) => ({
       ...prev,
-      status: "connected",
+      status: "connecting",
       mediaMode,
+      role: "callee",
+      connection: "checking",
       seconds: 0,
     }));
     if (peer) {
@@ -1516,7 +1530,7 @@ export default function VicetagramPage() {
         await sbFetch(`/rest/v1/call_signals?id=eq.${encodeURIComponent(prev.signalId)}`, {
           method: "PATCH",
           body: JSON.stringify({
-            status: prev.status === "connected" ? "ended" : "declined",
+            status: prev.status === "connected" || prev.status === "connecting" ? "ended" : prev.status === "ringing_out" ? "cancelled" : "declined",
             duration_seconds: prev.seconds,
             updated_at: new Date().toISOString(),
           }),
