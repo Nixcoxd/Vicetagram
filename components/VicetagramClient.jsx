@@ -1125,6 +1125,15 @@ export default function VicetagramPage() {
     } catch {}
 
     try {
+      const likeRows = await sbFetch(`/rest/v1/post_likes?player_id=eq.${encodeURIComponent(activeHandle)}&select=post_id`);
+      if (Array.isArray(likeRows)) {
+        const likedIds = likeRows.map((row) => String(row.post_id));
+        setLikedPostIds(likedIds);
+        writeLocalJson(`vicetagram_likes_${activeHandle}`, likedIds);
+      }
+    } catch {}
+
+    try {
       const reqRows = await sbFetch("/rest/v1/friend_requests?select=*&order=created_at.desc");
       if (Array.isArray(reqRows)) setFriendRequests(reqRows);
     } catch {}
@@ -1233,6 +1242,7 @@ export default function VicetagramPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "direct_messages", filter: `recipient_id=eq.${activeHandle}` }, refreshMessages)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `recipient_player=eq.${activeHandle}` }, refreshNotifications)
       .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, refreshSocial)
+      .on("postgres_changes", { event: "*", schema: "public", table: "post_likes" }, refreshSocial)
       .on("postgres_changes", { event: "*", schema: "public", table: "stories" }, refreshSocial)
       .on("postgres_changes", { event: "*", schema: "public", table: "post_comments" }, refreshSocial)
       .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, refreshSocial)
@@ -2465,13 +2475,39 @@ export default function VicetagramPage() {
     await sendRemoteDirectMessage(activeChatHandle, text);
   }
 
-  function toggleLikePost(pid, postAuthor = "") {
-    const isAlreadyLiked = likedPostIds.includes(pid);
-    setLikedPostIds((prev) => {
-      const next = isAlreadyLiked ? prev.filter((x) => x !== pid) : [...prev, pid];
-      writeLocalJson(`vicetagram_likes_${activeHandle}`, next);
-      return next;
-    });
+  function isPostLiked(pid) {
+    return likedPostIds.some((id) => String(id) === String(pid));
+  }
+
+  async function toggleLikePost(pid, postAuthor = "") {
+    if (isBanned || !activeHandle || !pid) return;
+    const isAlreadyLiked = isPostLiked(pid);
+    const previous = likedPostIds;
+    const next = isAlreadyLiked
+      ? previous.filter((id) => String(id) !== String(pid))
+      : [...previous, String(pid)];
+    setLikedPostIds(next);
+    writeLocalJson(`vicetagram_likes_${activeHandle}`, next);
+
+    try {
+      if (isAlreadyLiked) {
+        await sbFetch(
+          `/rest/v1/post_likes?post_id=eq.${encodeURIComponent(pid)}&player_id=eq.${encodeURIComponent(activeHandle)}`,
+          { method: "DELETE" }
+        );
+      } else {
+        await sbFetch("/rest/v1/post_likes", {
+          method: "POST",
+          body: JSON.stringify({ post_id: String(pid), player_id: activeHandle }),
+        });
+      }
+    } catch (err) {
+      setLikedPostIds(previous);
+      writeLocalJson(`vicetagram_likes_${activeHandle}`, previous);
+      setErrorMsg(`No se pudo actualizar el Me gusta: ${err?.message || "Error"}`);
+      return;
+    }
+
     if (!isAlreadyLiked && postAuthor && postAuthor !== activeHandle) {
       pushNotification(
         `A @${activeHandle} le gustó tu publicación`,
@@ -2501,29 +2537,46 @@ export default function VicetagramPage() {
   }
 
   async function addCommentToPost(pid, text, postAuthor = "") {
-    if (!text.trim()) return;
+    if (!text.trim() || isBanned || !activeHandle) return;
     const cleanComment = text.trim();
-    const commentObj = { id: Date.now(), author: activeHandle, text: cleanComment };
+    const commentObj = { id: `local-${Date.now()}`, author: activeHandle, text: cleanComment };
 
     setPostComments((prev) => {
-      const next = {
-        ...prev,
-        [pid]: [...(prev[pid] || []), commentObj],
-      };
+      const next = { ...prev, [pid]: [...(prev[pid] || []), commentObj] };
       writeLocalJson("vicetagram_comments_global", next);
       return next;
     });
 
     try {
-      await sbFetch("/rest/v1/post_comments", {
+      const inserted = await sbFetch("/rest/v1/post_comments", {
         method: "POST",
+        headers: { Prefer: "return=representation" },
         body: JSON.stringify({
-          post_id: pid,
+          post_id: String(pid),
           author_id: activeHandle,
           body: cleanComment,
         }),
       });
-    } catch {}
+      const saved = Array.isArray(inserted) ? inserted[0] : inserted;
+      if (saved?.id) {
+        setPostComments((prev) => {
+          const next = {
+            ...prev,
+            [pid]: (prev[pid] || []).map((item) => item.id === commentObj.id ? { ...item, id: saved.id } : item),
+          };
+          writeLocalJson("vicetagram_comments_global", next);
+          return next;
+        });
+      }
+    } catch (err) {
+      setPostComments((prev) => {
+        const next = { ...prev, [pid]: (prev[pid] || []).filter((item) => item.id !== commentObj.id) };
+        writeLocalJson("vicetagram_comments_global", next);
+        return next;
+      });
+      setErrorMsg(`No se pudo guardar el comentario: ${err?.message || "Error"}`);
+      return;
+    }
 
     if (postAuthor && postAuthor !== activeHandle) {
       pushNotification(
@@ -3675,7 +3728,7 @@ export default function VicetagramPage() {
               {(viewedPost.image_url || viewedPost.video_url) && (
                 <div
                   onDoubleClick={() => {
-                    if (!likedPostIds.includes(viewedPost.id)) {
+                    if (!isPostLiked(viewedPost.id)) {
                       toggleLikePost(viewedPost.id, viewedPost.player_id);
                       setInfoMsg("Te gustó esta publicación ♥");
                     }
@@ -3699,13 +3752,13 @@ export default function VicetagramPage() {
                       style={{
                         border: "none",
                         background: "transparent",
-                        color: likedPostIds.includes(viewedPost.id) ? "#EF4444" : theme.text,
+                        color: isPostLiked(viewedPost.id) ? "#EF4444" : theme.text,
                         fontSize: "20px",
                         cursor: "pointer",
                         padding: 0,
                       }}
                     >
-                      {likedPostIds.includes(viewedPost.id) ? "♥" : "♡"}
+                      {isPostLiked(viewedPost.id) ? "♥" : "♡"}
                     </button>
                     <button
                       type="button"
@@ -4056,7 +4109,7 @@ export default function VicetagramPage() {
                   {reel.caption && <span style={{ fontSize: "13px", lineHeight: 1.4 }}>{reel.caption}</span>}
                 </div>
                 <div style={{ position: "absolute", right: "12px", bottom: "max(34px, env(safe-area-inset-bottom))", display: "grid", gap: "18px", justifyItems: "center" }}>
-                  <button type="button" onClick={() => toggleLikePost(reel.id, reel.player_id)} aria-label="Me gusta" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: likedPostIds.includes(reel.id) ? "#F43F5E" : "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "23px" }}>{likedPostIds.includes(reel.id) ? "♥" : "♡"}</button>
+                  <button type="button" onClick={() => toggleLikePost(reel.id, reel.player_id)} aria-label="Me gusta" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: isPostLiked(reel.id) ? "#F43F5E" : "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "23px" }}>{isPostLiked(reel.id) ? "♥" : "♡"}</button>
                   <button type="button" onClick={() => { setReelViewer(null); setViewedPost(reel); }} aria-label="Ver comentarios" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "21px" }}>▢</button>
                   <button type="button" onClick={() => { setViewedPost(reel); setShareModalOpen(true); }} aria-label="Compartir Reel" style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "21px" }}>↗</button>
                   <button type="button" onClick={() => setReelMuted((value) => !value)} aria-label={reelMuted ? "Activar sonido" : "Silenciar"} style={{ border: "none", background: "rgba(0,0,0,0.45)", color: "#FFFFFF", borderRadius: "999px", width: "46px", height: "46px", fontSize: "19px" }}>{reelMuted ? "🔇" : "🔊"}</button>
@@ -5202,7 +5255,7 @@ export default function VicetagramPage() {
                       .filter((p) => !blockedUsers.includes(p.player_id))
                       .map((p, idx) => {
                         const pid = p.id || idx;
-                        const liked = likedPostIds.includes(pid);
+                        const liked = isPostLiked(pid);
                         const saved = savedPostIds.includes(pid);
                         const reposted = repostedPostIds.includes(pid);
                         const commentsForPost = postComments[pid] || [];
