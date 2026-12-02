@@ -4995,7 +4995,7 @@ export default function VicetagramPage() {
                 </div>
               ) : navTab === "messages" ? (
                 activeChatHandle ? (
-                  <div style={{ display: "grid", gap: "10px" }}>
+                  <div className="vt-chat-screen" style={{ display: "grid", gap: "10px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: "8px", borderBottom: `1px solid ${theme.border}` }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
                         <button
@@ -5444,7 +5444,7 @@ export default function VicetagramPage() {
                   </div>
                 )
               ) : navTab === "reels" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
+                <div className="vt-reels-screen" style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <strong style={{ fontSize: "16px" }}>Reels y Capturas</strong>
                     <button
@@ -5571,7 +5571,7 @@ export default function VicetagramPage() {
                   </button>
                 </div>
               ) : navTab === "search" ? (
-                <div style={{ display: "grid", gap: "12px" }}>
+                <div className="vt-explore-screen" style={{ display: "grid", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "8px" }}>
                     <input
                       type="text"
@@ -5706,7 +5706,7 @@ export default function VicetagramPage() {
                   )}
                 </div>
               ) : navTab === "profile" ? (
-                <div style={{ display: "grid", gap: "11px" }}>
+                <div className="vt-profile-screen" style={{ display: "grid", gap: "11px" }}>
                   <div
                     style={{
                       display: "grid",
