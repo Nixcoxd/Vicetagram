@@ -1095,7 +1095,11 @@ export default function VicetagramPage() {
         muted: false,
         cameraOff: !isVideo,
         facingMode: "user",
-        mediaMode: "simulated",
+        mediaMode: "real",
+        role: "callee",
+        speakerOn: true,
+        connection: "new",
+        audioNeedsTap: false,
       });
       pushNotification(
         isVideo ? `Videollamada entrante de @${incoming.caller_id}` : `Llamada entrante de @${incoming.caller_id}`,
@@ -1440,6 +1444,10 @@ export default function VicetagramPage() {
       cameraOff: videoOff,
       facingMode: "user",
       mediaMode,
+      role: "caller",
+      speakerOn: true,
+      connection: "checking",
+      audioNeedsTap: false,
     });
 
   }
@@ -1614,40 +1622,35 @@ export default function VicetagramPage() {
   }
 
   async function toggleCallCamera() {
-    const nextOff = !callState.cameraOff;
-    if (localStreamRef.current) {
-      localStreamRef.current.getVideoTracks().forEach((tr) => {
-        tr.enabled = !nextOff;
-      });
-    } else if (!nextOff && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: !callState.muted,
-          video: { facingMode: callState.facingMode || "user" },
-        });
-        localStreamRef.current = stream;
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-      } catch {}
+    const track = localStreamRef.current?.getVideoTracks()?.[0];
+    if (track) {
+      track.enabled = callState.cameraOff;
+      setCallState((prev) => ({ ...prev, cameraOff: !prev.cameraOff }));
+      return;
     }
-    setCallState((prev) => ({ ...prev, cameraOff: nextOff, type: !nextOff ? "video" : prev.type }));
+    setToastBanner({ title: "Videollamada", detail: "Para activar video, inicia una videollamada. No se puede añadir cámara a una llamada de voz sin renegociar la conexión." });
   }
 
   async function switchCallCameraFacing() {
     const nextFacing = callState.facingMode === "user" ? "environment" : "user";
-    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((tr) => tr.stop());
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: !callState.muted,
-          video: { facingMode: nextFacing },
-        });
-        localStreamRef.current = stream;
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-      } catch {}
+    try {
+      const cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: nextFacing } } });
+      const nextTrack = cameraStream.getVideoTracks()[0];
+      const sender = peerConnRef.current?.getSenders().find((item) => item.track?.kind === "video");
+      if (!sender) {
+        nextTrack.stop();
+        setToastBanner({ title: "Cámara no disponible", detail: "Esta llamada no tiene un canal de video. Inicia una videollamada para cambiar la cámara." });
+        return;
+      }
+      await sender.replaceTrack(nextTrack);
+      const oldTrack = localStreamRef.current?.getVideoTracks()?.[0];
+      if (oldTrack) { localStreamRef.current.removeTrack(oldTrack); oldTrack.stop(); }
+      localStreamRef.current?.addTrack(nextTrack);
+      if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+      setCallState((prev) => ({ ...prev, facingMode: nextFacing, cameraOff: false }));
+    } catch {
+      setToastBanner({ title: "No se pudo cambiar la cámara", detail: "El dispositivo no tiene disponible esa cámara." });
     }
-    setCallState((prev) => ({ ...prev, facingMode: nextFacing }));
   }
 
   const nowTs = Date.now();
