@@ -252,12 +252,12 @@ function AvatarImage({ src, label, size = 48, ring = false, greenRing = false })
 
 function StarRatingIcon({ filled = false, size = 18 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="vt-gta-star" data-active={filled ? "true" : "false"} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <polygon
-        points="12,2.4 14.9,8.4 21.5,9.3 16.7,14 17.9,20.6 12,17.4 6.1,20.6 7.3,14 2.5,9.3 9.1,8.4"
-        fill={filled ? "#F59E0B" : "#FFFFFF"}
-        stroke="#111827"
-        strokeWidth="2.1"
+        points="12,1.6 14.8,8.5 22.2,8.9 16.5,13.8 18.2,21.3 12,17.2 5.8,21.3 7.5,13.8 1.8,8.9 9.2,8.5"
+        fill={filled ? "#F8FAFC" : "#30343B"}
+        stroke="#08090D"
+        strokeWidth="2.2"
         strokeLinejoin="round"
       />
     </svg>
@@ -459,7 +459,7 @@ export default function VicetagramPage() {
   const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
 
   const [toastBanner, setToastBanner] = useState(null);
-  const [soundTone, setSoundTone] = useState("pop_ig");
+  const [soundTone, setSoundTone] = useState("gta_alert");
   const [soundVolume, setSoundVolume] = useState(0.75);
   const [muteNotifications, setMuteNotifications] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState({
@@ -504,6 +504,8 @@ export default function VicetagramPage() {
   const localStreamRef = useRef(null);
   const peerConnRef = useRef(null);
   const audioCtxRef = useRef(null);
+  const seenNotificationIdsRef = useRef(new Set());
+  const notificationsPrimedRef = useRef(false);
   const seenCallSignalIdsRef = useRef(new Set());
   const appliedRemoteOfferRef = useRef(false);
   const appliedRemoteAnswerRef = useRef(false);
@@ -547,7 +549,7 @@ export default function VicetagramPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [accountType, setAccountType] = useState("cuenta básica");
+  const [accountType, setAccountType] = useState("comunidad");
   const [generatedCode, setGeneratedCode] = useState("");
   const [codeInput, setCodeInput] = useState("");
   const [pendingUser, setPendingUser] = useState(null);
@@ -813,6 +815,32 @@ export default function VicetagramPage() {
           Math.abs(row.createdAt - (Number(item.createdAt) || 0)) < 60000
         )
       );
+      // Prime the ID set on first load so old notifications never sound.
+      if (!notificationsPrimedRef.current) {
+        remote.forEach((row) => seenNotificationIdsRef.current.add(String(row.id)));
+        notificationsPrimedRef.current = true;
+      } else {
+        const fresh = remote.filter((row) => {
+          const id = String(row.id);
+          if (seenNotificationIdsRef.current.has(id)) return false;
+          seenNotificationIdsRef.current.add(id);
+          const localEcho = legacy.some((item) =>
+            item.actionType === row.actionType &&
+            String(item.target || "") === String(row.target || "") &&
+            item.title === row.title &&
+            Math.abs(row.createdAt - (Number(item.createdAt) || 0)) < 60000
+          );
+          return !localEcho && row.actorHandle !== forHandle;
+        });
+        if (fresh.length && !muteNotifications) {
+          const latest = fresh[0];
+          playNotificationTone("gta_alert", soundVolume, false);
+          setToastBanner(latest);
+          if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted" && document.hidden) {
+            try { new Notification(latest.title, { body: latest.detail }); } catch {}
+          }
+        }
+      }
       const merged = [...remote, ...legacy].slice(0, 60);
       setNotifications(merged);
       writeLocalJson(`vicetagram_notifs_${forHandle}`, merged);
@@ -2068,19 +2096,17 @@ export default function VicetagramPage() {
         email: cleanEmail,
         password,
         options: {
-          data: { player_id: cleanId, display_name: cleanDisplay, account_type: accountType },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          data: { player_id: cleanId, display_name: cleanDisplay },
         },
       });
       if (error) throw error;
       if (data.session && data.user) {
-        const loggedUser = { id: data.user.id, player_id: cleanId, display_name: cleanDisplay, email: cleanEmail, account_type: accountType };
+        const loggedUser = { id: data.user.id, player_id: cleanId, display_name: cleanDisplay, email: cleanEmail, account_type: "comunidad" };
         setCurrentUser(loggedUser);
         setScreen("app");
         window.location.assign("/");
       } else {
-        setInfoMsg("Cuenta creada. Revisa tu correo para confirmar la dirección y luego inicia sesión.");
-        setAuthTab("login");
+        throw new Error("Supabase todavía exige confirmación de correo. Desactiva Confirm email en Authentication → Providers → Email para permitir el acceso inmediato.");
       }
     } catch (err) {
       setErrorMsg(`No se pudo crear la cuenta: ${err?.message || "Error de autenticación"}`);
@@ -2201,7 +2227,7 @@ export default function VicetagramPage() {
       note_bubble: noteBubble,
       music_track: musicTrack,
       avatar_url: avatarStorageRef || avatarUrl,
-      account_type: accountType,
+      account_type: accountType || "comunidad",
       is_private: privateAccount,
     };
 
@@ -3463,22 +3489,6 @@ export default function VicetagramPage() {
                     <span>{pwdChecks.hasUpper ? "✓ 1 mayúscula" : "1 mayúscula"}</span>
                     <span>{pwdChecks.hasNumber ? "✓ 1 número" : "1 número"}</span>
                   </div>
-                  <select
-                    value={accountType}
-                    onChange={(e) => setAccountType(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "10px 12px",
-                      borderRadius: "10px",
-                      border: "1px solid rgba(255,255,255,0.18)",
-                      backgroundColor: "rgba(28, 28, 30, 0.88)",
-                      color: "#FFFFFF",
-                      fontSize: "13px",
-                    }}
-                  >
-                    <option value="cuenta básica">cuenta básica</option>
-                    <option value="creador de capturas">creador de capturas</option>
-                  </select>
                   <button
                     type="submit"
                     disabled={loading}
@@ -4556,7 +4566,8 @@ export default function VicetagramPage() {
                       }}
                       style={{ padding: "9px", borderRadius: "8px", backgroundColor: "#1C1C1E", color: "#FFFFFF", border: "1px solid #3F3F46" }}
                     >
-                      <option value="pop_ig">Pop suave estilo IG</option>
+                      <option value="gta_alert">Alerta GTA · Vicetagram</option>
+                      <option value="pop_ig">Pop suave</option>
                       <option value="campanilla">Campanilla</option>
                       <option value="pulso_vice">Pulso Vice</option>
                       <option value="chime_corto">Chime corto</option>
