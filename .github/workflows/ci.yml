@@ -1,4 +1,4 @@
-name: Vicetagram CI
+name: Vicetagram CI - branch verification
 
 on:
   push:
