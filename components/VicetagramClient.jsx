@@ -1470,7 +1470,6 @@ export default function VicetagramPage() {
       cameraOff: videoOff,
       facingMode: "user",
       mediaMode,
-      role: "caller",
       speakerOn: true,
       connection: "checking",
       audioNeedsTap: false,
