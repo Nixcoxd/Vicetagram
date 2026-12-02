@@ -183,3 +183,105 @@ textarea {
     padding: 22px 21px !important;
   }
 }
+
+
+/* Vicetagram mobile-first experience — shared interaction and responsive safeguards */
+html, body {
+  width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+body {
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+button, a, input, textarea, select {
+  touch-action: manipulation;
+}
+button, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 2px solid #d8b4fe;
+  outline-offset: 3px;
+}
+.vt-shell {
+  width: 100%;
+  min-width: 0;
+  min-height: 100dvh !important;
+  height: 100dvh !important;
+  overflow: hidden;
+}
+.vt-device {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 0 !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.vt-app-content {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: max(16px, env(safe-area-inset-bottom)) !important;
+}
+.vt-app-content::-webkit-scrollbar { display: none; }
+.vt-bottom-nav-shell {
+  position: relative;
+  z-index: 30;
+  flex: 0 0 auto !important;
+  width: 100%;
+  padding: 7px 12px max(8px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(9,9,11,.92), #09090b 34%);
+  border-top: 1px solid rgba(255,255,255,.07);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.vt-bottom-nav-shell nav {
+  max-width: 520px;
+  margin-inline: auto;
+}
+.vt-app-content img, .vt-app-content video {
+  max-width: 100%;
+}
+.vt-app-content input, .vt-app-content textarea, .vt-app-content select {
+  max-width: 100%;
+  min-width: 0;
+}
+.vt-app-content button {
+  min-height: 36px;
+}
+@media (max-width: 420px) {
+  .vt-device { border-radius: 0 !important; }
+  .vt-app-content { padding-left: 12px !important; padding-right: 12px !important; }
+  .vt-app-content [style*="grid-template-columns: repeat(3"] { min-width: 0; }
+  .vt-bottom-nav-shell { padding-left: 10px; padding-right: 10px; }
+}
+@media (max-width: 360px) {
+  .vt-bottom-nav-shell { padding-left: 7px; padding-right: 7px; }
+  .vt-bottom-nav-shell nav { height: 50px !important; }
+  .vt-app-content { padding-left: 9px !important; padding-right: 9px !important; }
+}
+@media (min-width: 700px) {
+  .vt-device {
+    max-width: 520px !important;
+    margin-inline: auto;
+    border-inline: 1px solid rgba(255,255,255,.1) !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
