@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -16,7 +15,7 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let active = true;
-    const flow = searchParams.get("flow");
+    const flow = new URLSearchParams(window.location.search).get("flow");
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY" && session?.user && active) {
         setAuthorized(true);
@@ -49,7 +48,7 @@ export default function ResetPasswordPage() {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [searchParams]);
+  }, []);
 
   async function submit(event) {
     event.preventDefault();
