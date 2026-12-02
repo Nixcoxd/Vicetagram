@@ -999,7 +999,7 @@ export default function VicetagramPage() {
     let remoteProfiles = [];
 
     try {
-      const rows = await sbFetch("/rest/v1/profiles?select=*&order=created_at.desc");
+      const rows = await sbFetch("/rest/v1/profiles?select=id,username,user_id,player_id,display_name,bio,avatar_url,stars,created_at,account_tier,followers_count,following_count,account_type,warning_stars,is_banned,is_private,note_bubble,music_track,is_owner,role,website&order=created_at.desc");
       if (Array.isArray(rows)) remoteProfiles = rows;
     } catch {}
 
@@ -1058,7 +1058,7 @@ export default function VicetagramPage() {
 
     try {
       const rows = await sbFetch(
-        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=*`
+        `/rest/v1/profiles?player_id=eq.${encodeURIComponent(handle)}&select=id,username,user_id,player_id,display_name,bio,avatar_url,stars,created_at,account_tier,followers_count,following_count,account_type,warning_stars,is_banned,is_private,note_bubble,music_track,is_owner,role,website`
       );
       if (Array.isArray(rows) && rows.length > 0) {
         const prof = rows[0];
@@ -1990,7 +1990,6 @@ export default function VicetagramPage() {
             body: JSON.stringify({
               player_id: cleanProfile.player_id,
               display_name: cleanProfile.display_name,
-              email: cleanProfile.email,
               account_type: cleanProfile.account_type,
               warning_stars: 0,
               is_banned: false,
