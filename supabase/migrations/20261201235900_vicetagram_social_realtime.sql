@@ -181,3 +181,10 @@ with check (
       and public.can_view_vicetagram_profile(p.player_id)
   )
 );
+
+
+-- The comments table uses a BY DEFAULT identity id; expose only the columns
+-- required for reading and creating comments.
+grant usage on sequence public.posts_id_seq, public.post_comments_id_seq to authenticated;
+grant select (id, post_id, author_id, body, created_at) on table public.post_comments to authenticated;
+grant insert (post_id, author_id, body) on table public.post_comments to authenticated;
