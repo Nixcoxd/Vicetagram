@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
@@ -14,15 +14,72 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [confirmationPending, setConfirmationPending] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("password_updated") === "1") {
+      setMessage("Tu contraseña se actualizó correctamente. Ya puedes iniciar sesión con la nueva contraseña.");
+    } else if (params.get("error") === "auth_callback") {
+      setError(params.get("reason") === "expired"
+        ? "El enlace venció o ya fue utilizado. Solicita uno nuevo."
+        : "No pudimos verificar el enlace. Solicita uno nuevo e inténtalo desde el mismo navegador.");
+    }
+  }, []);
+
+  function recoveryRedirect() {
+    const callback = new URL("/auth/callback", window.location.origin);
+    callback.searchParams.set("next", "/reset-password");
+    callback.searchParams.set("flow", "recovery");
+    return callback.toString();
+  }
+
+  function signupRedirect() {
+    const callback = new URL("/auth/callback", window.location.origin);
+    callback.searchParams.set("next", "/");
+    return callback.toString();
+  }
 
   async function sendRecovery() {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Introduce un correo electrónico válido para recibir el enlace.");
+      return;
+    }
     setBusy(true); setError(""); setMessage("");
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: `${window.location.origin}/auth/callback?next=/reset-password` });
-      if (error) throw error;
-      setMessage("Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.");
-    } catch (err) { setError(err?.message || "No se pudo enviar el correo de recuperación."); }
-    finally { setBusy(false); }
+      const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: recoveryRedirect(),
+      });
+      if (recoveryError) throw recoveryError;
+      setMessage("Si la dirección puede recibir correos de Vicetagram, enviaremos un enlace para restablecer tu contraseña. Revisa también spam.");
+    } catch (err) {
+      setError(err?.message || "No se pudo solicitar la recuperación. Inténtalo nuevamente.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Introduce el correo utilizado al crear la cuenta.");
+      return;
+    }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: "signup",
+        email: cleanEmail,
+        options: { emailRedirectTo: signupRedirect() },
+      });
+      if (resendError) throw resendError;
+      setMessage("Si la cuenta necesita confirmación, enviaremos un nuevo correo. Revisa tu bandeja y spam.");
+    } catch (err) {
+      setError(err?.message || "No se pudo reenviar el correo de confirmación.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event) {
@@ -37,7 +94,13 @@ export default function LoginPage() {
           email: cleanEmail,
           password,
         });
-        if (authError) throw authError;
+        if (authError) {
+          if (/email not confirmed/i.test(authError.message || "")) {
+            setConfirmationPending(true);
+            throw new Error("Tu correo todavía no está confirmado. Revisa tu bandeja o solicita otro correo de verificación.");
+          }
+          throw authError;
+        }
         const next = new URLSearchParams(window.location.search).get("next");
         router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
         router.refresh();
@@ -53,6 +116,7 @@ export default function LoginPage() {
           email: cleanEmail,
           password,
           options: {
+            emailRedirectTo: signupRedirect(),
             data: {
               player_id: cleanHandle,
               display_name: displayName.trim() || cleanHandle,
@@ -64,7 +128,9 @@ export default function LoginPage() {
           router.replace("/");
           router.refresh();
         } else {
-          throw new Error("Supabase todavía exige confirmación de correo. Desactiva Confirm email en Authentication → Providers → Email para permitir el acceso inmediato.");
+          setConfirmationPending(true);
+          setMessage("Cuenta creada. Te enviamos un correo para verificar la dirección antes de iniciar sesión. Abre el enlace desde este mismo navegador.");
+          setPassword("");
         }
       }
     } catch (err) {
@@ -82,8 +148,8 @@ export default function LoginPage() {
           <p style={{ color: "#d4d4d8", fontSize: 13, marginTop: 8 }}>GTA VI Online · Tu comunidad</p>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", marginBottom: 20, borderBottom: "1px solid #3f3f46" }}>
-          <button type="button" onClick={() => { setMode("login"); setError(""); setMessage(""); }} style={{ padding: 12, color: "#fff", background: "transparent", border: 0, borderBottom: mode === "login" ? "2px solid #e879f9" : "2px solid transparent", fontWeight: 700 }}>Iniciar sesión</button>
-          <button type="button" onClick={() => { setMode("signup"); setError(""); setMessage(""); }} style={{ padding: 12, color: "#fff", background: "transparent", border: 0, borderBottom: mode === "signup" ? "2px solid #e879f9" : "2px solid transparent", fontWeight: 700 }}>Crear cuenta</button>
+          <button type="button" onClick={() => { setMode("login"); setError(""); setMessage(""); setConfirmationPending(false); }} style={{ padding: 12, color: "#fff", background: "transparent", border: 0, borderBottom: mode === "login" ? "2px solid #e879f9" : "2px solid transparent", fontWeight: 700 }}>Iniciar sesión</button>
+          <button type="button" onClick={() => { setMode("signup"); setError(""); setMessage(""); setConfirmationPending(false); }} style={{ padding: 12, color: "#fff", background: "transparent", border: 0, borderBottom: mode === "signup" ? "2px solid #e879f9" : "2px solid transparent", fontWeight: 700 }}>Crear cuenta</button>
         </div>
         <form onSubmit={submit} style={{ display: "grid", gap: 12 }}>
           {mode === "signup" && <>
@@ -96,7 +162,8 @@ export default function LoginPage() {
           {error && <p role="alert" style={{ color: "#fca5a5", fontSize: 13, margin: 0 }}>{error}</p>}
           {message && <p role="status" style={{ color: "#86efac", fontSize: 13, margin: 0 }}>{message}</p>}
           <button disabled={busy} type="submit" style={{ padding: 13, border: 0, borderRadius: 10, background: "linear-gradient(90deg,#7e22ce,#db2777)", color: "#fff", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>{busy ? "Procesando..." : mode === "login" ? "Entrar" : "Crear cuenta"}</button>
-          {mode === "login" && <button type="button" disabled={busy || !email.includes("@")} onClick={sendRecovery} style={{ border: 0, background: "transparent", color: "#f0abfc", padding: 8, cursor: "pointer" }}>¿Olvidaste tu contraseña?</button>}
+          {mode === "login" && <button type="button" disabled={busy || !email.trim()} onClick={sendRecovery} style={{ border: 0, background: "transparent", color: "#f0abfc", padding: 8, cursor: "pointer" }}>¿Olvidaste tu contraseña?</button>}
+          {confirmationPending && <button type="button" disabled={busy} onClick={resendConfirmation} style={{ border: "1px solid #a855f7", background: "transparent", color: "#e9d5ff", padding: 10, borderRadius: 9, cursor: "pointer" }}>Reenviar correo de verificación</button>}
         </form>
         <p style={{ color: "#a1a1aa", fontSize: 11, textAlign: "center", marginTop: 18 }}>Autenticación segura protegida por Supabase.</p>
       </section>
