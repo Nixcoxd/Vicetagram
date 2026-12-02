@@ -51,7 +51,7 @@ function validatePassword(pwd) {
 }
 
 function isSupportedVicetagramMedia(file) {
-  return Boolean(file && ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm", "video/quicktime"].includes(file.type));
+  return Boolean(file && ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm"].includes(file.type));
 }
 
 function isInGameScreenshot(file) {
@@ -1449,8 +1449,8 @@ export default function VicetagramPage() {
       return;
     }
 
-    if (storyImageFile && (!isSupportedVicetagramMedia(storyImageFile) || storyImageFile.size > 50 * 1024 * 1024)) {
-      setErrorMsg("La historia debe ser PNG, JPG, WEBP, MP4, WEBM o MOV y no superar 50 MB.");
+    if (storyImageFile && (!isSupportedVicetagramMedia(storyImageFile) || storyImageFile.size > (storyImageFile.type.startsWith("video/") ? 100 : 20) * 1024 * 1024)) {
+      setErrorMsg("La historia debe ser PNG, JPG, WEBP, MP4 o WEBM y respetar el límite de 20 MB (imagen) o 100 MB (video).");
       return;
     }
 
@@ -1501,6 +1501,7 @@ export default function VicetagramPage() {
             video_url: storyImageFile && storyImageFile.type.startsWith("video/") ? uploadedStoryUrl : null,
             media_type: storyImageFile && storyImageFile.type.startsWith("video/") ? "video" : storyImageFile ? "image" : "text",
             close_friends: storyCloseFriendsOnly,
+            close_friends_only: storyCloseFriendsOnly,
             expires_at: new Date(expiresAt).toISOString(),
           }),
         });
@@ -2058,7 +2059,7 @@ export default function VicetagramPage() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const safeName = `avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const safeName = `${activeHandle}/avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
         method: "POST",
         isUpload: true,
@@ -2095,8 +2096,8 @@ export default function VicetagramPage() {
     if (!isSupportedVicetagramMedia(file)) {
       setSelectedFile(null); setErrorMsg("Formato no compatible. Usa PNG, JPG, WEBP, MP4, WEBM o MOV."); e.target.value = ""; return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      setSelectedFile(null); setErrorMsg("El archivo supera el límite de 50 MB."); e.target.value = ""; return;
+    if (file.size > (file.type.startsWith("video/") ? 100 : 20) * 1024 * 1024) {
+      setSelectedFile(null); setErrorMsg("El archivo supera el límite permitido (20 MB para imágenes y 100 MB para videos)."); e.target.value = ""; return;
     }
     if (aiFilterEnabled && file.type.startsWith("image/") && !isInGameScreenshot(file)) {
       setSelectedFile(null);
@@ -2126,7 +2127,7 @@ export default function VicetagramPage() {
           ? await applyVisualAiFilterToFile(selectedFile)
           : selectedFile;
 
-      const safeName = `${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const safeName = `${activeHandle}/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const postIsVideo = fileToUpload.type.startsWith("video/");
       const postBucket = postIsVideo ? "reels-private" : "captures-private";
       await sbFetch(`/storage/v1/object/${postBucket}/${safeName}`, {
@@ -3610,7 +3611,7 @@ export default function VicetagramPage() {
             <form onSubmit={handlePublishStory} style={{ display: "grid", gap: "10px" }}>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"
                 onChange={(e) => setStoryImageFile(e.target.files?.[0] || null)}
                 style={{ fontSize: "12px", color: theme.text }}
               />
@@ -5535,7 +5536,7 @@ export default function VicetagramPage() {
                     style={{ display: "grid", gap: "12px", padding: "14px", borderRadius: "14px", backgroundColor: theme.card, border: `1px solid ${theme.border}` }}
                   >
                     <div style={{ fontWeight: 800, fontSize: "14px" }}>Nueva publicación en tu cuadrícula</div>
-                    <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleFileChange} style={{ fontSize: "12px", color: theme.text }} />
                     <input
                       type="text"
                       value={caption}
@@ -6025,7 +6026,7 @@ export default function VicetagramPage() {
                       </label>
                       <label style={{ fontSize: "11px", color: theme.muted }}>
                         Foto de perfil:
-                        <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
+                        <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
                       </label>
                       <button
                         type="submit"
