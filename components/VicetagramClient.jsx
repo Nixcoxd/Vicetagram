@@ -510,6 +510,7 @@ export default function VicetagramPage() {
   const callNegotiationInFlightRef = useRef("");
   const callNegotiationErrorRef = useRef("");
   const acceptingCallRef = useRef("");
+  const startingCallRef = useRef(false);
 
   const [allStories, setAllStories] = useState([]);
   const [highlights, setHighlights] = useState([]);
@@ -1418,6 +1419,11 @@ export default function VicetagramPage() {
 
   async function startCallWithPeer(targetHandle, type = "audio") {
     if (!targetHandle || targetHandle === activeHandle || isBanned) return;
+    if (callState.status !== "idle" || startingCallRef.current) {
+      setToastBanner({ title:"Llamada en curso", detail:"Finaliza la llamada actual antes de iniciar otra." });
+      return;
+    }
+    startingCallRef.current = true;
     stopLocalMediaTracks();
     unlockAudioContext();
 
@@ -1461,10 +1467,12 @@ export default function VicetagramPage() {
         if (!pc) throw new Error("No se pudo crear la conexión WebRTC.");
       } catch (error) {
         setToastBanner({ title: "No se pudo activar el micrófono", detail: error?.name === "NotAllowedError" ? "Permite el acceso al micrófono para llamar." : "Comprueba que el micrófono esté conectado y disponible." });
+        startingCallRef.current = false;
         return;
       }
     } else {
       setToastBanner({ title: "Llamadas no disponibles", detail: "Este navegador no permite acceder al micrófono." });
+      startingCallRef.current = false;
       return;
     }
 
@@ -1512,6 +1520,7 @@ export default function VicetagramPage() {
         } catch (signalError) { console.error("Vicetagram: no se pudo cerrar la señal fallida", signalError); }
       }
       setToastBanner({ title: "No se pudo iniciar la llamada", detail: error?.message || "No se pudo crear la señal de llamada." });
+      startingCallRef.current = false;
       return;
     }
 
@@ -1531,6 +1540,7 @@ export default function VicetagramPage() {
       connection: "checking",
       audioNeedsTap: false,
     });
+    startingCallRef.current = false;
 
   }
 
