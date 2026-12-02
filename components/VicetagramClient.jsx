@@ -525,7 +525,13 @@ export default function VicetagramPage() {
   const [chatInput, setChatInput] = useState("");
   const [captureGuardOpen, setCaptureGuardOpen] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const messagesEndRef = useRef(null);
+  const chatMediaInputRef = useRef(null);
+  const voiceRecorderRef = useRef(null);
+  const voiceStreamRef = useRef(null);
+  const voiceChunksRef = useRef([]);
+  const voiceStartedAtRef = useRef(0);
 
   const [playerId, setPlayerId] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -2237,6 +2243,102 @@ export default function VicetagramPage() {
         method: "DELETE",
       });
     } catch {}
+  }
+
+  async function sendRemoteMediaMessage(targetHandle, file, durationSeconds = 0) {
+    if (isBanned || sendingMsg || !targetHandle || !file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      setErrorMsg("El archivo supera el límite de 20 MB para mensajes.");
+      return;
+    }
+    const mimeType = file.type || "application/octet-stream";
+    const mediaType = mimeType.startsWith("image/")
+      ? "image"
+      : mimeType.startsWith("video/")
+        ? "video"
+        : mimeType.startsWith("audio/")
+          ? "audio"
+          : "file";
+    const extension = (file.name?.split(".").pop() || (mediaType === "audio" ? "webm" : "bin"))
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "") || "bin";
+    const objectPath = `${activeHandle}/${targetHandle}/messages/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+
+    setSendingMsg(true);
+    setErrorMsg("");
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from("dm-media")
+        .upload(objectPath, file, { contentType: mimeType, upsert: false });
+      if (uploadError) throw uploadError;
+
+      const mediaPath = `dm-media/${objectPath}`;
+      const bodyText = mediaType === "audio" ? "Nota de voz" : mediaType === "video" ? "Video" : mediaType === "image" ? "Imagen" : "Archivo";
+      await sbFetch("/rest/v1/direct_messages", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          sender_id: activeHandle,
+          recipient_id: targetHandle,
+          body: bodyText,
+          media_type: mediaType,
+          media_path: mediaPath,
+          media_mime_type: mimeType,
+          media_size_bytes: file.size,
+          duration_seconds: durationSeconds || null,
+          liked: false,
+        }),
+      });
+      await syncDirectMessages(activeHandle);
+    } catch (err) {
+      setErrorMsg(`No se pudo enviar el archivo: ${err?.message || "Error de almacenamiento"}`);
+    } finally {
+      setSendingMsg(false);
+    }
+  }
+
+  async function toggleVoiceRecording() {
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") {
+      voiceRecorderRef.current.stop();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setErrorMsg("Este navegador no admite grabación de notas de voz.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      const supportedType = candidates.find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, supportedType ? { mimeType: supportedType } : undefined);
+      voiceStreamRef.current = stream;
+      voiceRecorderRef.current = recorder;
+      voiceChunksRef.current = [];
+      voiceStartedAtRef.current = Date.now();
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) voiceChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => setErrorMsg("La grabación de voz se interrumpió.");
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        voiceStreamRef.current = null;
+        voiceRecorderRef.current = null;
+        setIsRecordingVoice(false);
+        const duration = Math.max(1, Math.round((Date.now() - voiceStartedAtRef.current) / 1000));
+        const type = recorder.mimeType || "audio/webm";
+        const extension = type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : "webm";
+        const voiceBlob = new Blob(voiceChunksRef.current, { type });
+        if (voiceBlob.size) {
+          const voiceFile = new File([voiceBlob], `nota-de-voz-${Date.now()}.${extension}`, { type });
+          await sendRemoteMediaMessage(activeChatHandle, voiceFile, duration);
+        }
+      };
+      recorder.start(250);
+      setIsRecordingVoice(true);
+    } catch (err) {
+      setErrorMsg(`No se pudo iniciar el micrófono: ${err?.message || "permiso denegado"}`);
+    }
   }
 
   async function handleSendChatMessage(e) {
@@ -5221,7 +5323,16 @@ export default function VicetagramPage() {
                                   wordBreak: "break-word",
                                 }}
                               >
-                                {m.text}
+                                {m.mediaUrl && m.mediaType === "image" && (
+                                  <img src={m.mediaUrl} alt="Imagen adjunta" style={{ display: "block", maxWidth: "100%", maxHeight: "260px", borderRadius: "10px", objectFit: "contain" }} />
+                                )}
+                                {m.mediaUrl && m.mediaType === "video" && (
+                                  <video src={m.mediaUrl} controls playsInline preload="metadata" style={{ display: "block", maxWidth: "100%", maxHeight: "260px", borderRadius: "10px" }} />
+                                )}
+                                {m.mediaUrl && m.mediaType === "audio" && (
+                                  <audio src={m.mediaUrl} controls preload="metadata" style={{ display: "block", maxWidth: "100%", minWidth: "210px" }} />
+                                )}
+                                {m.text && <div>{m.text}</div>}
                               </div>
                               <div
                                 style={{
@@ -5248,7 +5359,20 @@ export default function VicetagramPage() {
                       <div ref={messagesEndRef} />
                     </div>
 
-                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                      <input
+                        ref={chatMediaInputRef}
+                        type="file"
+                        accept="image/*,video/mp4,video/webm,audio/*"
+                        style={{ display: "none" }}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) sendRemoteMediaMessage(activeChatHandle, file);
+                          event.target.value = "";
+                        }}
+                      />
+                      <button type="button" disabled={sendingMsg} onClick={() => chatMediaInputRef.current?.click()} aria-label="Adjuntar foto, video o audio" title="Adjuntar multimedia" style={{ border: `1px solid ${theme.border}`, background: theme.elevated, color: theme.text, borderRadius: "999px", width: "38px", height: "38px", fontSize: "20px", cursor: "pointer" }}>＋</button>
+                      <button type="button" disabled={sendingMsg} onClick={toggleVoiceRecording} aria-label={isRecordingVoice ? "Detener nota de voz" : "Grabar nota de voz"} title={isRecordingVoice ? "Detener grabación" : "Nota de voz"} style={{ border: "none", background: isRecordingVoice ? "#DC2626" : theme.elevated, color: theme.text, borderRadius: "999px", width: "38px", height: "38px", fontSize: "15px", cursor: "pointer" }}>{isRecordingVoice ? "■" : "🎙"}</button>
                       <input
                         type="text"
                         value={chatInput}
