@@ -1,6 +1,7 @@
 "use client";
 
 import { isSupportedVicetagramMedia, getVicetagramMediaMaxBytes, getVicetagramMediaBucket, isVicetagramVideoSource } from "../lib/vicetagram-media.mjs";
+import { createVicetagramSignedMediaUrl } from "../lib/vicetagram-storage.mjs";
 
 import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
@@ -168,16 +169,13 @@ async function resolveVicetagramImage(source) {
   else return value;
   if (!objectPath) return "";
   const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token || SUPABASE_PUBLISHABLE_KEY;
-  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${bucket}/${objectPath.split("/").map(encodeURIComponent).join("/")}`, {
-    method: "POST",
-    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ expiresIn: 3600 }),
+  return createVicetagramSignedMediaUrl({
+    supabaseUrl: SUPABASE_URL,
+    publishableKey: SUPABASE_PUBLISHABLE_KEY,
+    accessToken: session?.access_token || SUPABASE_PUBLISHABLE_KEY,
+    bucket,
+    objectPath,
   });
-  if (!response.ok) throw new Error(`No se pudo leer la imagen (HTTP ${response.status})`);
-  const data = await response.json();
-  const signed = data.signedURL || data.signedUrl;
-  return signed ? (signed.startsWith("http") ? signed : `${SUPABASE_URL}${signed}`) : "";
 }
 
 function VicetagramMediaImage({ src, alt = "", style = {}, onClick, className }) {
