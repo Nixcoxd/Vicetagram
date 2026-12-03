@@ -2078,10 +2078,14 @@ export default function VicetagramPage() {
         body: file,
       });
       const privatePath = `captures-private/${safeName}`;
-      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
+      const updatedProfiles = await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}&select=player_id,avatar_url`, {
         method: "PATCH",
+        headers: { Prefer: "return=representation" },
         body: JSON.stringify({ avatar_url: privatePath }),
       });
+      if (!Array.isArray(updatedProfiles) || updatedProfiles.length !== 1 || updatedProfiles[0]?.player_id !== activeHandle) {
+        throw new Error("Supabase no confirmó la actualización del perfil.");
+      }
       setAvatarUrl(privatePath);
       mergeProfileCache(activeHandle, { avatar_url: privatePath });
       setInfoMsg("Foto de perfil subida y guardada.");
