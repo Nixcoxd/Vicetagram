@@ -2057,8 +2057,19 @@ export default function VicetagramPage() {
   async function handleAvatarUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setLoading(true);
     setErrorMsg("");
+    setInfoMsg("");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setErrorMsg("La foto de perfil debe ser PNG, JPG o WEBP.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setErrorMsg("La foto de perfil no puede superar los 20 MB.");
+      e.target.value = "";
+      return;
+    }
+    setLoading(true);
     try {
       const safeName = `${activeHandle}/avatars/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       await sbFetch(`/storage/v1/object/captures-private/${safeName}`, {
@@ -2066,20 +2077,19 @@ export default function VicetagramPage() {
         isUpload: true,
         body: file,
       });
-      const publicUrl = `captures-private/${safeName}`;
-      setAvatarUrl(publicUrl);
-      mergeProfileCache(activeHandle, { avatar_url: publicUrl });
-      try {
-        await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ avatar_url: publicUrl }),
-        });
-      } catch {}
+      const privatePath = `captures-private/${safeName}`;
+      await sbFetch(`/rest/v1/profiles?player_id=eq.${encodeURIComponent(activeHandle)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ avatar_url: privatePath }),
+      });
+      setAvatarUrl(privatePath);
+      mergeProfileCache(activeHandle, { avatar_url: privatePath });
       setInfoMsg("Foto de perfil subida y guardada.");
     } catch (err) {
-      setErrorMsg(`No se pudo subir la foto de perfil: ${err?.message || "Error"}`);
+      setErrorMsg(`No se pudo guardar la foto de perfil: ${err?.message || "Error"}`);
     } finally {
       setLoading(false);
+      if (e.target) e.target.value = "";
     }
   }
 
@@ -2095,7 +2105,7 @@ export default function VicetagramPage() {
     }
 
     if (!isSupportedVicetagramMedia(file)) {
-      setSelectedFile(null); setErrorMsg("Formato no compatible. Usa PNG, JPG, WEBP, MP4, WEBM o MOV."); e.target.value = ""; return;
+      setSelectedFile(null); setErrorMsg("Formato no compatible. Usa PNG, JPG, WEBP, MP4 o WEBM."); e.target.value = ""; return;
     }
     if (file.size > (file.type.startsWith("video/") ? 100 : 20) * 1024 * 1024) {
       setSelectedFile(null); setErrorMsg("El archivo supera el límite permitido (20 MB para imágenes y 100 MB para videos)."); e.target.value = ""; return;
@@ -6029,7 +6039,7 @@ export default function VicetagramPage() {
                       </label>
                       <label style={{ fontSize: "11px", color: theme.muted }}>
                         Foto de perfil:
-                        <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
+                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} style={{ marginTop: "4px", display: "block", fontSize: "11px" }} />
                       </label>
                       <button
                         type="submit"
