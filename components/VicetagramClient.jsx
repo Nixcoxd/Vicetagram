@@ -1,5 +1,7 @@
 "use client";
 
+import { isSupportedVicetagramMedia, getVicetagramMediaMaxBytes, getVicetagramMediaBucket, isVicetagramVideoSource } from "../lib/vicetagram-media.mjs";
+
 import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -48,10 +50,6 @@ function validatePassword(pwd) {
     hasUpper: /[A-Z]/.test(pwd),
     hasNumber: /[0-9]/.test(pwd),
   };
-}
-
-function isSupportedVicetagramMedia(file) {
-  return Boolean(file && ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm"].includes(file.type));
 }
 
 function isInGameScreenshot(file) {
@@ -183,7 +181,7 @@ async function resolveVicetagramImage(source) {
 }
 
 function VicetagramMediaImage({ src, alt = "", style = {}, onClick, className }) {
-  const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(String(src || ""));
+  const isVideo = isVicetagramVideoSource(src);
   const [resolved, setResolved] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -1449,7 +1447,7 @@ export default function VicetagramPage() {
       return;
     }
 
-    if (storyImageFile && (!isSupportedVicetagramMedia(storyImageFile) || storyImageFile.size > (storyImageFile.type.startsWith("video/") ? 100 : 20) * 1024 * 1024)) {
+    if (storyImageFile && (!isSupportedVicetagramMedia(storyImageFile) || storyImageFile.size > getVicetagramMediaMaxBytes(storyImageFile))) {
       setErrorMsg("La historia debe ser PNG, JPG, WEBP, MP4 o WEBM y respetar el límite de 20 MB (imagen) o 100 MB (video).");
       return;
     }
@@ -1460,7 +1458,7 @@ export default function VicetagramPage() {
       if (storyImageFile) {
         const safeName = `${activeHandle}/stories/${Date.now()}-${storyImageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         const storyIsVideo = storyImageFile.type.startsWith("video/");
-        const storyBucket = storyIsVideo ? "reels-private" : "captures-private";
+        const storyBucket = getVicetagramMediaBucket(storyImageFile);
         await sbFetch(`/storage/v1/object/${storyBucket}/${safeName}`, {
           method: "POST",
           isUpload: true,
@@ -2111,7 +2109,7 @@ export default function VicetagramPage() {
     if (!isSupportedVicetagramMedia(file)) {
       setSelectedFile(null); setErrorMsg("Formato no compatible. Usa PNG, JPG, WEBP, MP4 o WEBM."); e.target.value = ""; return;
     }
-    if (file.size > (file.type.startsWith("video/") ? 100 : 20) * 1024 * 1024) {
+    if (file.size > getVicetagramMediaMaxBytes(file)) {
       setSelectedFile(null); setErrorMsg("El archivo supera el límite permitido (20 MB para imágenes y 100 MB para videos)."); e.target.value = ""; return;
     }
     if (aiFilterEnabled && file.type.startsWith("image/") && !isInGameScreenshot(file)) {
@@ -2144,7 +2142,7 @@ export default function VicetagramPage() {
 
       const safeName = `${activeHandle}/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const postIsVideo = fileToUpload.type.startsWith("video/");
-      const postBucket = postIsVideo ? "reels-private" : "captures-private";
+      const postBucket = getVicetagramMediaBucket(fileToUpload);
       await sbFetch(`/storage/v1/object/${postBucket}/${safeName}`, {
         method: "POST",
         isUpload: true,
